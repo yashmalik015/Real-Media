@@ -248,9 +248,9 @@ export function FuturisticPortfolio({ portfolio = [], isStandalone = false, onNa
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 20 }}>
           <div>
             <AnimatedSectionTitle
-              label={isStandalone ? "COMPLETE WORK ARCHIVE" : "SECTION 09 // OUR WORK"}
-              title={isStandalone ? "OUR FULL PORTFOLIO & RECENT PROJECTS" : "BUILT WITH PURPOSE. DELIVERED WITH PRECISION."}
-              sub={isStandalone ? `Explore all ${portfolio.length} video edits, web apps, VFX reels, and brand campaigns delivered by Assets Weber.` : "Real production deployments, web applications, AI systems, and creative technology reels delivered by Assets Weber."}
+              label={isStandalone ? "COMPLETE WORK ARCHIVE" : "SECTION 09 // SELECTED WORK"}
+              title={isStandalone ? "OUR FULL PORTFOLIO & RECENT PROJECTS" : "REAL BUILDS. DELIVERED WITH PRECISION."}
+              sub={isStandalone ? `Explore all ${portfolio.length} video edits, web apps, VFX reels, and brand campaigns delivered by Assets Weber.` : "Real client web platforms, cinematic edits, VFX reels, and digital campaigns from the Assets Weber database."}
               animationStyle="portfolio"
             />
           </div>

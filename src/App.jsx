@@ -10,17 +10,22 @@ import { FuturisticCursor } from "./components/futuristic/FuturisticCursor.jsx";
 import { FuturisticBackground } from "./components/futuristic/FuturisticBackground.jsx";
 import { FuturisticNavbar } from "./components/futuristic/FuturisticNavbar.jsx";
 import { FlagshipHero } from "./components/aw/FlagshipHero.jsx";
-import { SystemStatusMarquee } from "./components/aw/SystemStatusMarquee.jsx";
-import { CodeToAppShowcase } from "./components/aw/CodeToAppShowcase.jsx";
-import { CapabilitiesDivisions } from "./components/aw/CapabilitiesDivisions.jsx";
+import { TechSolutionsSection } from "./components/aw/TechSolutionsSection.jsx";
 import { AIEngineeringSection } from "./components/aw/AIEngineeringSection.jsx";
 import { SoftwareProductsSection } from "./components/aw/SoftwareProductsSection.jsx";
 import { CreativeTechnologySection } from "./components/aw/CreativeTechnologySection.jsx";
+import { AcademyShowcaseSection } from "./components/aw/AcademyShowcaseSection.jsx";
+import { CodeToAppShowcase } from "./components/aw/CodeToAppShowcase.jsx";
 import { IndustriesSection } from "./components/aw/IndustriesSection.jsx";
 import { FinalCTASection } from "./components/aw/FinalCTASection.jsx";
+import { SolutionsPage } from "./components/aw/pages/SolutionsPage.jsx";
+import { IndustriesPage } from "./components/aw/pages/IndustriesPage.jsx";
+import { ProductsPage } from "./components/aw/pages/ProductsPage.jsx";
+import { AcademyPage } from "./components/aw/pages/AcademyPage.jsx";
+import { WorkPage } from "./components/aw/pages/WorkPage.jsx";
+import { AboutPage } from "./components/aw/pages/AboutPage.jsx";
 import { HolographicServices } from "./components/futuristic/HolographicServices.jsx";
 import { FuturisticPortfolio } from "./components/futuristic/FuturisticPortfolio.jsx";
-import { LearningPlatformHUD } from "./components/futuristic/LearningPlatformHUD.jsx";
 import { FuturisticPipeline } from "./components/futuristic/FuturisticPipeline.jsx";
 import { HolographicTestimonials } from "./components/futuristic/HolographicTestimonials.jsx";
 import { FuturisticPricing } from "./components/futuristic/FuturisticPricing.jsx";
@@ -3049,14 +3054,20 @@ export default function App() {
         return;
       }
       if (pageParam === 'pricing') { setPage('pricing'); return; }
+      if (pageParam === 'solutions') { setPage('solutions'); return; }
+      if (pageParam === 'industries') { setPage('industries'); return; }
+      if (pageParam === 'products') { setPage('products'); return; }
+      if (pageParam === 'academy') { setPage('learning'); return; }
+      if (pageParam === 'work' || pageParam === 'portfolio') { setPage('portfolio'); return; }
+      if (pageParam === 'about') { setPage('about'); return; }
       if (pageParam === 'services') { setPage('services'); return; }
-      if (pageParam === 'portfolio') { setPage('portfolio'); return; }
       if (pageParam === 'contact') { setPage('contact'); return; }
       if (pageParam === 'process' || pageParam === 'pipeline') { setPage('process'); return; }
       if (pageParam === 'testimonials' || pageParam === 'reviews') { setPage('testimonials'); return; }
 
-      // 2. If pathname is root, do not trigger 404
+      // 2. Root pathname shows Home
       if (rawPath === '/' || rawPath === '') {
+        setPage('home');
         return;
       }
 
@@ -3077,13 +3088,17 @@ export default function App() {
         return;
       }
 
-      // 4. Standard path routes
-      if (rawPath === '/learning' || rawPath === '/courses') {
+      // 4. Dedicated multi-page routes & preserved legacy paths
+      if (rawPath === '/solutions') { setPage('solutions'); return; }
+      if (rawPath === '/industries') { setPage('industries'); return; }
+      if (rawPath === '/products') { setPage('products'); return; }
+      if (rawPath === '/academy' || rawPath === '/learning' || rawPath === '/courses') {
         setPage('learning');
         return;
       }
+      if (rawPath === '/work' || rawPath === '/portfolio') { setPage('portfolio'); return; }
+      if (rawPath === '/about') { setPage('about'); return; }
       if (rawPath === '/pricing') { setPage('pricing'); return; }
-      if (rawPath === '/portfolio') { setPage('portfolio'); return; }
       if (rawPath === '/contact') { setPage('contact'); return; }
       if (rawPath === '/services') { setPage('services'); return; }
       if (rawPath === '/process' || rawPath === '/pipeline') { setPage('process'); return; }
@@ -3091,8 +3106,8 @@ export default function App() {
 
       // 5. Catch accidentally shared video text in pathname (e.g. /%20Watch%20"What%20REALLY%20Happens...)
       const lowerPath = rawPath.toLowerCase();
-      if (lowerPath.includes('watch') || lowerPath.includes('academy') || lowerPath.includes('lesson') || lowerPath.includes('video') || lowerPath.includes('course')) {
-        window.history.replaceState({}, '', '/?page=learning');
+      if (lowerPath.includes('watch') || lowerPath.includes('lesson') || lowerPath.includes('video') || lowerPath.includes('course')) {
+        window.history.replaceState({}, '', '/academy');
         setPage('learning');
         return;
       }
@@ -3204,26 +3219,31 @@ export default function App() {
     }
   };
 
-  const requestPage = (target) => {
-    setPage(target);
-    if (window.location.pathname.startsWith("/services/")) window.history.pushState({}, "", "/");
-    window.scrollTo({ top: 0, behavior: "auto" });
+  const ROUTE_PATHS = {
+    home: "/",
+    solutions: "/solutions",
+    industries: "/industries",
+    products: "/products",
+    learning: "/academy",
+    academy: "/academy",
+    portfolio: "/work",
+    work: "/work",
+    about: "/about",
+    contact: "/contact",
+    pricing: "/pricing",
+    services: "/services",
+    process: "/process",
+    testimonials: "/testimonials",
   };
 
-  const scrollToSection = (sectionId) => {
-    const cleanId = String(sectionId || "").replace(/^#/, "");
-    if (!cleanId) return;
-    if (page !== "home") {
-      setPage("home");
-      if (window.location.pathname.startsWith("/services/")) window.history.pushState({}, "", "/");
-      window.setTimeout(() => {
-        const el = document.getElementById(cleanId);
-        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 90);
-      return;
+  const requestPage = (target, explicitPath) => {
+    const normalized = target === "academy" ? "learning" : target === "work" ? "portfolio" : target;
+    setPage(normalized);
+    const nextUrl = explicitPath || ROUTE_PATHS[normalized] || "/";
+    if (typeof window !== "undefined" && window.location.pathname !== nextUrl) {
+      window.history.pushState({}, "", nextUrl);
     }
-    const el = document.getElementById(cleanId);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.scrollTo({ top: 0, behavior: "auto" });
   };
 
   const openService = (title) => {
@@ -3257,11 +3277,10 @@ export default function App() {
       <div className={`site-shell ${showAuth || showVerification ? "site-shell--blurred" : ""}`}>
         <Toast msg={toast.msg} show={toast.show} />
 
-        {/* Floating Engineering HUD Navbar */}
+        {/* Floating Engineering HUD Navbar (Real Separate Pages) */}
         <FuturisticNavbar
           page={page}
           onNavigate={requestPage}
-          onScrollSection={scrollToSection}
           session={session}
           onOpenAuth={() => setShowAuth(true)}
           onLogout={onLogout}
@@ -3286,15 +3305,17 @@ export default function App() {
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "learning" ? (
-          <div className="page" key="learning-page" style={{ paddingTop: 100 }}>
-            <LearningPage
-              user={session}
-              onBack={() => requestPage("home")}
-              showToast={showToast}
-              initialCourseId={deepLinkCourseId}
-              initialLessonId={deepLinkLessonId}
-              onRequireAuth={() => setShowAuth(true)}
-            />
+          <div className="page" key="learning-page" style={{ paddingTop: 0 }}>
+            <AcademyPage>
+              <LearningPage
+                user={session}
+                onBack={() => requestPage("home", "/")}
+                showToast={showToast}
+                initialCourseId={deepLinkCourseId}
+                initialLessonId={deepLinkLessonId}
+                onRequireAuth={() => setShowAuth(true)}
+              />
+            </AcademyPage>
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "client-portal" || page === "orders" || (page === "profile" && session?.role === "client") ? (
@@ -3352,8 +3373,52 @@ export default function App() {
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "portfolio" ? (
-          <div className="page" style={{ paddingTop: 100 }}>
-            <FuturisticPortfolio portfolio={portfolio} isStandalone={true} onNavigate={requestPage} />
+          <div className="page" style={{ paddingTop: 0 }}>
+            <WorkPage onStartProject={() => setShowInquiry(true)}>
+              <FuturisticPortfolio portfolio={portfolio} isStandalone={true} onNavigate={requestPage} />
+            </WorkPage>
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "solutions" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <SolutionsPage
+              onPickService={openService}
+              onStartProject={() => setShowInquiry(true)}
+              onNavigate={requestPage}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "industries" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <IndustriesPage
+              onStartProjectForIndustry={(industry) => {
+                setSelectedPlan({
+                  plan: `${industry?.name || 'Custom'} Engineering Solution`,
+                  service: 'Custom Digital Solutions',
+                });
+                setShowInquiry(true);
+              }}
+              onNavigate={requestPage}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "products" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <ProductsPage
+              onRequestEarlyAccess={(product) => {
+                setSelectedPlan({
+                  plan: product?.name || 'Software Product Early Access',
+                  service: 'Proprietary Product Early Access',
+                });
+                setShowInquiry(true);
+              }}
+              onNavigate={requestPage}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "about" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <AboutPage onNavigate={requestPage} onStartProject={() => setShowInquiry(true)} />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "testimonials" ? (
@@ -3379,72 +3444,72 @@ export default function App() {
         ) : page === "404" ? (
           <NotFound />
         ) : (
-          /* ASSETS WEBER — FLAGSHIP TECHNOLOGY LAB & STUDIO EXPERIENCE */
-          <div className="page page--home" style={{ paddingTop: 0, backgroundColor: '#050505' }}>
-            {/* SECTION 01: Cinematic Interactive 3D Hero */}
+          /* ASSETS WEBER — MULTICOLOR 3D ENGINEERING & CREATIVE STUDIO HOMEPAGE */
+          <div className="page page--home" style={{ paddingTop: 0, backgroundColor: '#050609' }}>
+            {/* 01. HERO: Exploded Workstation 3D Environment */}
             <FlagshipHero
-              onExploreSolutions={() => scrollToSection('solutions')}
+              onExploreSolutions={() => requestPage("solutions", "/solutions")}
               onStartProject={() => setShowInquiry(true)}
             />
 
-            {/* SECTION 02: Technical Identity Marquee */}
-            <SystemStatusMarquee />
-
-            {/* SECTION 03: Engineering Process (IDEA -> APPLICATION) */}
-            <CodeToAppShowcase />
-
-            {/* SECTION 04: Capabilities & Technology Divisions */}
-            <CapabilitiesDivisions
+            {/* 02. TECHNOLOGY SOLUTIONS: 3D Software Stack & Cloud */}
+            <TechSolutionsSection
               onPickService={openService}
-              onNavigate={requestPage}
-              onScrollSection={scrollToSection}
+              onExploreSolutionsPage={() => requestPage("solutions", "/solutions")}
             />
 
-            {/* SECTION 05: AI Engineering & Workflow Simulation */}
-            <AIEngineeringSection onBuildAI={() => setShowInquiry(true)} />
+            {/* 03. AI & AUTOMATION: 3D NPU Matrix & Workflow Simulation */}
+            <AIEngineeringSection
+              onBuildAI={() => setShowInquiry(true)}
+              onOpenSolutions={() => requestPage("solutions", "/solutions")}
+            />
 
-            {/* SECTION 06: Proprietary Software Products */}
+            {/* 04. PRODUCTS: Proprietary Assets Weber Software Suite */}
             <SoftwareProductsSection
-              onRequestEarlyAccess={(product) => {
-                setSelectedPlan({
-                  plan: product?.name || 'Software Product Early Access',
-                  service: 'Proprietary Product Early Access',
-                });
-                setShowInquiry(true);
-              }}
+              onOpenProductsPage={() => requestPage("products", "/products")}
             />
 
-            {/* SECTION 07: Creative Technology Division */}
+            {/* 05. CREATIVE TECHNOLOGY: 3D Cinema Camera, Timeline & Game Controller */}
             <CreativeTechnologySection
               portfolio={portfolio}
-              onOpenWork={() => requestPage('portfolio')}
+              onOpenWork={() => requestPage("portfolio", "/work")}
             />
 
-            {/* SECTION 08: Industries & Who We Serve */}
+            {/* 06. ACADEMY: 3D Coding Workstation & Live Courses */}
+            <AcademyShowcaseSection
+              courses={homeCourses}
+              onOpenAcademyPage={() => requestPage("learning", "/academy")}
+            />
+
+            {/* 07. ENGINEERING PROCESS: Pinned GSAP ScrollTrigger Transformation */}
+            <CodeToAppShowcase />
+
+            {/* 08. INDUSTRIES: Domain Systems Per Sector */}
             <IndustriesSection
-              onStartProjectForIndustry={(industry) => {
+              onStartProjectForIndustry={(industryName) => {
                 setSelectedPlan({
-                  plan: `${industry?.name || 'Custom'} Engineering Track`,
+                  plan: `${industryName || 'Custom'} Engineering Track`,
                   service: 'Custom Digital Solutions',
                 });
                 setShowInquiry(true);
               }}
+              onOpenIndustriesPage={() => requestPage("industries", "/industries")}
             />
 
-            {/* SECTION 09: Real Client Work & Portfolio */}
+            {/* 09. SELECTED WORK: Real Client Portfolio Projects */}
             <FuturisticPortfolio portfolio={portfolio} isStandalone={false} onNavigate={requestPage} />
 
-            {/* SECTION 10: Assets Weber Academy */}
-            <LearningPlatformHUD courses={homeCourses} onOpenLearning={() => requestPage('learning')} />
-
-            {/* Verified Client Feedback (rendered when real DB reviews exist) */}
+            {/* Verified Client Feedback (only when DB reviews exist) */}
             {testimonials.length > 0 && <HolographicTestimonials testimonials={testimonials} />}
 
-            {/* SECTION 11: Final Call To Action */}
-            <FinalCTASection onStartProject={() => setShowInquiry(true)} />
+            {/* 10. FINAL CTA */}
+            <FinalCTASection
+              onStartProject={() => setShowInquiry(true)}
+              onOpenContact={() => requestPage("contact", "/contact")}
+            />
 
             {/* Footer */}
-            <FuturisticFooter onNavigate={requestPage} onScrollSection={scrollToSection} />
+            <FuturisticFooter onNavigate={requestPage} />
           </div>
         )}
       </div>

@@ -6,7 +6,6 @@ import { LogOut, Volume2, VolumeX, Menu, X, ArrowUpRight } from 'lucide-react';
 export function FuturisticNavbar({
   page,
   onNavigate,
-  onScrollSection,
   session,
   onOpenAuth,
   onLogout,
@@ -15,7 +14,6 @@ export function FuturisticNavbar({
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [audioMuted, setAudioMuted] = useState(isAudioMuted());
-  const [activeSection, setActiveSection] = useState('home');
 
   useEffect(() => {
     const handleScroll = () => {
@@ -26,87 +24,35 @@ export function FuturisticNavbar({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Track active section while scrolling homepage
-  useEffect(() => {
-    if (page !== 'home') {
-      return;
-    }
-    const sectionIds = ['hero', 'engineering', 'solutions', 'products', 'industries', 'work', 'academy'];
-    const sectionMap = {
-      hero: 'home',
-      engineering: 'about',
-      solutions: 'solutions',
-      products: 'products',
-      industries: 'industries',
-      work: 'work',
-      academy: 'academy',
-    };
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const mapped = sectionMap[entry.target.id];
-            if (mapped) setActiveSection(mapped);
-          }
-        }
-      },
-      { rootMargin: '-35% 0px -50% 0px', threshold: 0.01 }
-    );
-
-    sectionIds.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    });
-    return () => observer.disconnect();
-  }, [page]);
-
   const navItems = [
-    { label: 'Home', value: 'home', targetSection: 'hero' },
-    { label: 'Solutions', value: 'solutions', targetSection: 'solutions' },
-    { label: 'Industries', value: 'industries', targetSection: 'industries' },
-    { label: 'Products', value: 'products', targetSection: 'products' },
-    { label: 'Academy', value: 'learning', targetSection: 'academy' },
-    { label: 'Work', value: 'portfolio', targetSection: 'work' },
-    { label: 'About', value: 'about', targetSection: 'engineering' },
+    { label: 'Home', pageKey: 'home', path: '/', accent: '#FF174F' },
+    { label: 'Solutions', pageKey: 'solutions', path: '/solutions', accent: '#3478F6' },
+    { label: 'Industries', pageKey: 'industries', path: '/industries', accent: '#00D5FF' },
+    { label: 'Products', pageKey: 'products', path: '/products', accent: '#9164FF' },
+    { label: 'Academy', pageKey: 'learning', path: '/academy', accent: '#45D483' },
+    { label: 'Work', pageKey: 'portfolio', path: '/work', accent: '#FF963D' },
+    { label: 'About', pageKey: 'about', path: '/about', accent: '#D4DAE6' },
   ];
 
-  const handleItemClick = (item) => {
+  const handleItemClick = (e, item) => {
+    if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return;
+    if (e) e.preventDefault();
     playClickSound();
     setMobileOpen(false);
-
-    if (item.value === 'learning' || item.value === 'portfolio') {
-      if (page === 'home' && onScrollSection && item.targetSection) {
-        onScrollSection(item.targetSection);
-      } else {
-        onNavigate(item.value);
-      }
-      return;
-    }
-
-    if (item.value === 'home') {
-      if (page === 'home') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
-        onNavigate('home');
-      }
-      return;
-    }
-
-    if (onScrollSection && item.targetSection) {
-      onScrollSection(item.targetSection);
-    } else {
-      onNavigate('home');
-    }
+    onNavigate(item.pageKey, item.path);
   };
 
   const isNavActive = (item) => {
-    if (page !== 'home') {
-      return page.toLowerCase() === item.value;
+    if (item.pageKey === 'solutions' && (page === 'solutions' || page === 'services' || page === 'service')) {
+      return true;
     }
-    if (item.value === 'learning') return activeSection === 'academy';
-    if (item.value === 'portfolio') return activeSection === 'work';
-    return activeSection === item.value;
+    if (item.pageKey === 'learning' && (page === 'learning' || page === 'academy')) {
+      return true;
+    }
+    if (item.pageKey === 'portfolio' && (page === 'portfolio' || page === 'work')) {
+      return true;
+    }
+    return page.toLowerCase() === item.pageKey;
   };
 
   const handleAudioToggle = () => {
@@ -175,8 +121,8 @@ export function FuturisticNavbar({
                 display: 'grid',
                 placeItems: 'center',
                 borderRadius: 6,
-                border: '1px solid rgba(255, 23, 79, 0.35)',
-                background: 'rgba(17, 17, 22, 0.9)',
+                border: '1px solid rgba(52, 120, 246, 0.35)',
+                background: 'rgba(13, 17, 26, 0.92)',
                 transition: 'all 0.3s ease',
               }}
             >
@@ -187,7 +133,7 @@ export function FuturisticNavbar({
                   width: scrolled ? 26 : 30,
                   height: scrolled ? 26 : 30,
                   objectFit: 'contain',
-                  filter: 'drop-shadow(0 0 10px rgba(255, 23, 79, 0.55))',
+                  filter: 'drop-shadow(0 0 10px rgba(52, 120, 246, 0.45))',
                   transition: 'all 0.3s ease',
                 }}
               />
@@ -200,7 +146,7 @@ export function FuturisticNavbar({
                   right: -2,
                   width: 6,
                   height: 6,
-                  backgroundColor: '#FF174F',
+                  backgroundColor: '#00D5FF',
                   borderRadius: 1,
                 }}
               />
@@ -224,7 +170,7 @@ export function FuturisticNavbar({
                   fontSize: '0.58rem',
                   fontFamily: 'var(--aw-font-mono)',
                   letterSpacing: '0.16em',
-                  color: '#FF174F',
+                  color: '#00D5FF',
                   marginTop: 2,
                 }}
               >
@@ -233,28 +179,31 @@ export function FuturisticNavbar({
             </div>
           </button>
 
-          {/* Desktop 7-Item Navigation */}
+          {/* Desktop 7-Item Real-Page Navigation */}
           <nav className="desktop-nav" aria-label="Primary navigation" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             {navItems.map((item) => {
               const active = isNavActive(item);
               return (
-                <button
+                <a
                   key={item.label}
-                  type="button"
-                  onClick={() => handleItemClick(item)}
+                  href={item.path}
+                  onClick={(e) => handleItemClick(e, item)}
                   onMouseEnter={playHoverSound}
                   style={{
                     position: 'relative',
+                    display: 'inline-flex',
+                    alignItems: 'center',
                     padding: '8px 13px',
                     borderRadius: 5,
                     fontFamily: 'var(--aw-font-mono)',
                     fontSize: '0.74rem',
                     letterSpacing: '0.08em',
                     textTransform: 'uppercase',
+                    textDecoration: 'none',
                     fontWeight: active ? 600 : 500,
-                    color: active ? '#FFFFFF' : '#92929B',
-                    backgroundColor: active ? 'rgba(255, 23, 79, 0.12)' : 'transparent',
-                    border: active ? '1px solid rgba(255, 23, 79, 0.38)' : '1px solid transparent',
+                    color: active ? '#FFFFFF' : '#9DA5B4',
+                    backgroundColor: active ? `${item.accent}1f` : 'transparent',
+                    border: active ? `1px solid ${item.accent}55` : '1px solid transparent',
                     transition: 'color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease',
                   }}
                 >
@@ -268,11 +217,11 @@ export function FuturisticNavbar({
                         left: '20%',
                         right: '20%',
                         height: 2,
-                        backgroundColor: '#FF174F',
+                        backgroundColor: item.accent,
                       }}
                     />
                   )}
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -494,10 +443,10 @@ export function FuturisticNavbar({
             {navItems.map((item, idx) => {
               const active = isNavActive(item);
               return (
-                <button
+                <a
                   key={item.label}
-                  type="button"
-                  onClick={() => handleItemClick(item)}
+                  href={item.path}
+                  onClick={(e) => handleItemClick(e, item)}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -505,19 +454,20 @@ export function FuturisticNavbar({
                     width: '100%',
                     padding: '14px 16px',
                     borderRadius: 6,
+                    textDecoration: 'none',
                     fontFamily: 'var(--aw-font-display)',
                     fontSize: '1.75rem',
                     letterSpacing: '0.08em',
-                    color: active ? '#FF174F' : '#FFFFFF',
-                    backgroundColor: active ? 'rgba(255, 23, 79, 0.1)' : 'rgba(255, 255, 255, 0.02)',
-                    border: active ? '1px solid rgba(255, 23, 79, 0.35)' : '1px solid rgba(255, 255, 255, 0.06)',
+                    color: active ? item.accent : '#FFFFFF',
+                    backgroundColor: active ? `${item.accent}1c` : 'rgba(255, 255, 255, 0.02)',
+                    border: active ? `1px solid ${item.accent}55` : '1px solid rgba(255, 255, 255, 0.06)',
                   }}
                 >
                   <span>{item.label}</span>
                   <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', color: '#92929B' }}>
                     0{idx + 1}
                   </span>
-                </button>
+                </a>
               );
             })}
           </nav>

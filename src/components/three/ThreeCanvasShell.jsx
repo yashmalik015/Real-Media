@@ -6,13 +6,15 @@ import { isWebGLAvailable, createStudioEnvMap } from './threeUtils.js';
  * Reusable high-performance WebGL Three.js host:
  * - Auto-pauses when scrolled out of viewport (IntersectionObserver) or tab hidden
  * - Respects prefers-reduced-motion (renders static high-res frame)
- * - Caps DPR for 60fps on desktop and mobile
- * - Provides clean fallback if WebGL is unavailable
+ * - Caps DPR for smooth 60fps desktop/mobile performance
+ * - Exposes optional scrollProgress (0..1 across host container) to onTick
  */
 export function ThreeCanvasShell({
   onBuildScene,
   onTick,
   pointerParallax = true,
+  cameraPosition = null,
+  cameraFov = 40,
   fallback = null,
   className = '',
   style = {},
@@ -20,6 +22,7 @@ export function ThreeCanvasShell({
 }) {
   const containerRef = useRef(null);
   const pointerRef = useRef({ x: 0, y: 0, targetX: 0, targetY: 0 });
+  const scrollProgressRef = useRef(0);
   const tickRef = useRef(onTick);
 
   useEffect(() => {
@@ -51,7 +54,7 @@ export function ThreeCanvasShell({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
     renderer.setSize(container.clientWidth || 640, container.clientHeight || 480);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.2;
     renderer.shadowMap.enabled = !isMobile;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
@@ -65,8 +68,12 @@ export function ThreeCanvasShell({
 
     const width = container.clientWidth || 640;
     const height = container.clientHeight || 480;
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-    camera.position.set(0, 0.4, isMobile ? 9.5 : 7.8);
+    const camera = new THREE.PerspectiveCamera(cameraFov, width / height, 0.1, 100);
+    if (Array.isArray(cameraPosition) && cameraPosition.length === 3) {
+      camera.position.set(...cameraPosition);
+    } else {
+      camera.position.set(0, 0.45, isMobile ? 9.8 : 7.8);
+    }
 
     const built = onBuildScene ? onBuildScene({ scene, camera, renderer, isMobile, reducedMotion }) : {};
 
@@ -74,6 +81,17 @@ export function ThreeCanvasShell({
     let isTabHidden = document.hidden;
     let rafId = null;
     const clock = new THREE.Clock();
+
+    const updateScrollProgress = () => {
+      const rect = container.getBoundingClientRect();
+      const vh = window.innerHeight || 900;
+      const total = Math.max(1, rect.height + vh);
+      const raw = (vh - rect.top) / total;
+      scrollProgressRef.current = Math.min(1, Math.max(0, raw));
+    };
+
+    updateScrollProgress();
+    window.addEventListener('scroll', updateScrollProgress, { passive: true });
 
     const handlePointerMove = (e) => {
       if (!pointerParallax || reducedMotion) return;
@@ -102,7 +120,7 @@ export function ThreeCanvasShell({
       (entries) => {
         isVisible = entries[0]?.isIntersecting ?? true;
       },
-      { threshold: 0.05 }
+      { threshold: 0.02 }
     );
     intersectionObserver.observe(container);
 
@@ -121,6 +139,7 @@ export function ThreeCanvasShell({
         tickRef.current({
           elapsed,
           pointer: ptr,
+          scrollProgress: scrollProgressRef.current,
           scene,
           camera,
           built,
@@ -132,55 +151,51 @@ export function ThreeCanvasShell({
     };
 
     if (reducedMotion) {
-      // Render a crisp static frame for reduced-motion users
       renderFrame();
     } else {
-      const loop = () => {
-        rafId = requestAnimationFrame(loop);
+      const animate = () => {
+        rafId = requestAnimationFrame(animate);
         if (!isVisible || isTabHidden) return;
         renderFrame();
       };
-      rafId = requestAnimationFrame(loop);
+      animate();
     }
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', updateScrollProgress);
+      window.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('visibilitychange', handleVisibility);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('pointermove', handlePointerMove);
 
       scene.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
         if (obj.material) {
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach((m) => {
-              m.map?.dispose?.();
-              m.emissiveMap?.dispose?.();
-              m.roughnessMap?.dispose?.();
-              m.bumpMap?.dispose?.();
-              m.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap'].forEach((k) => {
+              if (m[k]) m[k].dispose();
             });
-          } else {
-            obj.material.map?.dispose?.();
-            obj.material.emissiveMap?.dispose?.();
-            obj.material.roughnessMap?.dispose?.();
-            obj.material.bumpMap?.dispose?.();
-            obj.material.dispose();
-          }
+            m.dispose();
+          });
         }
       });
 
       envRT.dispose();
       renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
+      if (renderer.domElement && renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [webglSupported, onBuildScene, pointerParallax]);
+  }, [webglSupported, onBuildScene, pointerParallax, cameraFov, cameraPosition]);
 
-  if (!webglSupported && fallback) {
-    return <>{fallback}</>;
+  if (!webglSupported) {
+    return fallback ? (
+      <div className={className} style={{ width: '100%', height: '100%', ...style }}>
+        {fallback}
+      </div>
+    ) : null;
   }
 
   return (

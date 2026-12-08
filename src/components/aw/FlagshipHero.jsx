@@ -1,31 +1,37 @@
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
-import { ArrowRight, Terminal, Cpu, Activity } from 'lucide-react';
+import { ArrowRight, Cpu, Code2, Layers } from 'lucide-react';
 import { MagneticButton, TechnicalTag } from './AWPrimitives.jsx';
 
 const HeroScene3D = lazy(() => import('../three/HeroScene3D.jsx'));
 
 const HOLOGRAPHIC_FRAGMENTS = [
   {
-    id: 'frag-kernel',
-    icon: Terminal,
-    label: 'CORE.RUNTIME',
-    code: 'pipeline.compile({ mode: "edge" })',
-    style: { top: '20%', right: '5%' },
+    id: 'frag-gpu',
+    icon: Cpu,
+    label: 'HARDWARE // GPU+CPU',
+    color: '#00D5FF',
+    border: 'rgba(0, 213, 255, 0.34)',
+    code: 'compute.allocate({ pipeline: "webgl" })',
+    style: { top: '18%', right: '4%' },
+  },
+  {
+    id: 'frag-code',
+    icon: Code2,
+    label: 'SOFTWARE // STACK',
+    color: '#3478F6',
+    border: 'rgba(52, 120, 246, 0.36)',
+    code: 'api.compile({ routes, auth: "jwt" })',
+    style: { bottom: '24%', right: '6%' },
   },
   {
     id: 'frag-ai',
-    icon: Cpu,
-    label: 'NEURAL.NODE',
-    code: 'agent.orchestrate(ctx => ctx.solve())',
-    style: { bottom: '24%', right: '8%' },
-  },
-  {
-    id: 'frag-bus',
-    icon: Activity,
-    label: 'SYS.STREAM',
-    code: 'bus.emit("EXECUTION_READY")',
-    style: { top: '62%', right: '34%' },
+    icon: Layers,
+    label: 'AI // WORKFLOW',
+    color: '#9164FF',
+    border: 'rgba(145, 100, 255, 0.36)',
+    code: 'agent.dispatch({ trigger: "ready" })',
+    style: { top: '60%', right: '34%' },
   },
 ];
 
@@ -43,8 +49,22 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
         {
           y: 0,
           opacity: 1,
-          duration: 0.75,
-          stagger: 0.09,
+          duration: 0.72,
+          stagger: 0.085,
+          ease: 'power3.out',
+          clearProps: 'transform,opacity',
+        }
+      );
+
+      gsap.fromTo(
+        '.aw-hero-frag',
+        { x: 36, opacity: 0 },
+        {
+          x: 0,
+          opacity: 1,
+          duration: 0.7,
+          stagger: 0.14,
+          delay: 0.25,
           ease: 'power3.out',
           clearProps: 'transform,opacity',
         }
@@ -66,24 +86,24 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
         alignItems: 'center',
         paddingTop: 108,
         paddingBottom: 72,
-        backgroundColor: '#050505',
+        backgroundColor: '#050609',
         overflow: 'hidden',
       }}
     >
-      {/* Subtle architectural crimson & depth radial lighting */}
+      {/* Multi-tonal depth studio backdrop (cool electric blue + cyan hardware lighting + subtle brand warmth) */}
       <div
         aria-hidden="true"
         style={{
           position: 'absolute',
           inset: 0,
           background:
-            'radial-gradient(circle at 72% 45%, rgba(255, 23, 79, 0.14) 0%, rgba(10, 10, 13, 0.25) 42%, #050505 78%)',
+            'radial-gradient(circle at 72% 44%, rgba(52, 120, 246, 0.18) 0%, rgba(0, 213, 255, 0.08) 28%, rgba(145, 100, 255, 0.06) 46%, #050609 78%)',
           pointerEvents: 'none',
           zIndex: 1,
         }}
       />
 
-      {/* Interactive 3D Computational Core Environment */}
+      {/* Interactive 3D Exploded PC Hardware & Glass Workstation Environment */}
       <div
         style={{
           position: 'absolute',
@@ -97,20 +117,21 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
         </Suspense>
       </div>
 
-      {/* Floating Holographic Code Fragments (Desktop) */}
+      {/* Floating Holographic Multi-Color Spec Panels (Desktop) */}
       <div className="aw-hero-fragments" aria-hidden="true">
         {HOLOGRAPHIC_FRAGMENTS.map((frag) => {
           const Icon = frag.icon;
           return (
             <div
               key={frag.id}
+              className="aw-hero-frag"
               style={{
                 position: 'absolute',
                 zIndex: 3,
                 padding: '10px 14px',
                 borderRadius: 6,
-                backgroundColor: 'rgba(10, 10, 13, 0.78)',
-                border: '1px solid rgba(255, 23, 79, 0.28)',
+                backgroundColor: 'rgba(8, 11, 18, 0.78)',
+                border: `1px solid ${frag.border}`,
                 backdropFilter: 'blur(12px)',
                 boxShadow: '0 14px 36px rgba(0, 0, 0, 0.65)',
                 pointerEvents: 'none',
@@ -125,7 +146,7 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
                   fontFamily: 'var(--aw-font-mono)',
                   fontSize: '0.64rem',
                   letterSpacing: '0.14em',
-                  color: '#FF174F',
+                  color: frag.color,
                   marginBottom: 4,
                 }}
               >
@@ -136,7 +157,7 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
                 style={{
                   fontFamily: 'var(--aw-font-mono)',
                   fontSize: '0.72rem',
-                  color: 'rgba(255, 255, 255, 0.85)',
+                  color: '#E2E8F0',
                 }}
               >
                 {frag.code}
@@ -146,13 +167,20 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
         })}
       </div>
 
-      {/* Foreground Editorial Copy & CTAs */}
+      {/* Foreground Editorial Headline & Actions */}
       <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
         <div style={{ maxWidth: 680 }}>
           <div className="aw-hero-reveal" style={{ marginBottom: 22 }}>
-            <TechnicalTag tone="red">
-              <span className="aw-status-dot" />
-              ASSETS WEBER // TECHNOLOGY &amp; AI LABORATORY
+            <TechnicalTag tone="cyan">
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  backgroundColor: '#00D5FF',
+                }}
+              />
+              ASSETS WEBER // ENGINEERING &amp; CREATIVE TECHNOLOGY
             </TechnicalTag>
           </div>
 
@@ -172,8 +200,8 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
             THE{' '}
             <span
               style={{
-                color: '#FF174F',
-                textShadow: '0 0 36px rgba(255, 23, 79, 0.28)',
+                color: '#3478F6',
+                textShadow: '0 0 32px rgba(52, 120, 246, 0.35)',
               }}
             >
               DIGITAL
@@ -182,7 +210,7 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
             <span
               style={{
                 color: '#FF174F',
-                textShadow: '0 0 36px rgba(255, 23, 79, 0.28)',
+                textShadow: '0 0 32px rgba(255, 23, 79, 0.25)',
               }}
             >
               FUTURE.
@@ -192,14 +220,14 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
           <p
             className="aw-hero-reveal"
             style={{
-              marginTop: 26,
+              marginTop: 24,
               fontFamily: 'var(--aw-font-body)',
               fontSize: 'clamp(1rem, 1.35vw, 1.18rem)',
               lineHeight: 1.65,
-              color: '#C4C4CC',
+              color: '#D4DAE6',
               maxWidth: 560,
-              backgroundColor: 'rgba(5, 5, 5, 0.45)',
-              padding: '8px 0',
+              backgroundColor: 'rgba(5, 6, 9, 0.55)',
+              padding: '8px 12px 8px 0',
               borderRadius: 4,
             }}
           >
@@ -213,51 +241,51 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
               display: 'flex',
               flexWrap: 'wrap',
               gap: 14,
-              marginTop: 34,
+              marginTop: 32,
             }}
           >
-            <MagneticButton variant="primary" onClick={onExploreSolutions}>
+            <MagneticButton variant="blue" onClick={onExploreSolutions}>
               <span>EXPLORE OUR SOLUTIONS</span>
               <ArrowRight size={15} />
             </MagneticButton>
-            <MagneticButton variant="secondary" onClick={onStartProject}>
+            <MagneticButton variant="primary" onClick={onStartProject}>
               <span>START A PROJECT</span>
             </MagneticButton>
           </div>
 
-          {/* Division Anchor Index */}
+          {/* 5 Divisions Multicolor Index Strip */}
           <div
             className="aw-hero-reveal"
             style={{
-              marginTop: 48,
-              paddingTop: 20,
+              marginTop: 44,
+              paddingTop: 18,
               borderTop: '1px solid rgba(255, 255, 255, 0.1)',
               display: 'flex',
               flexWrap: 'wrap',
-              gap: '12px 28px',
+              gap: '10px 24px',
               fontFamily: 'var(--aw-font-mono)',
-              fontSize: '0.7rem',
-              letterSpacing: '0.14em',
-              color: '#92929B',
+              fontSize: '0.68rem',
+              letterSpacing: '0.12em',
+              color: '#9DA5B4',
             }}
           >
-            <span>01 / TECHNOLOGY SOLUTIONS</span>
-            <span>02 / AI &amp; AUTOMATION</span>
-            <span>03 / PRODUCTS</span>
-            <span>04 / CREATIVE TECH</span>
-            <span>05 / ACADEMY</span>
+            <span><strong style={{ color: '#3478F6' }}>01</strong> TECH SOLUTIONS</span>
+            <span><strong style={{ color: '#9164FF' }}>02</strong> AI &amp; AUTOMATION</span>
+            <span><strong style={{ color: '#45D483' }}>03</strong> PRODUCTS</span>
+            <span><strong style={{ color: '#FF963D' }}>04</strong> CREATIVE TECH</span>
+            <span><strong style={{ color: '#00D5FF' }}>05</strong> ACADEMY</span>
           </div>
         </div>
       </div>
 
-      {/* Animated Scroll Indicator */}
+      {/* Scroll Prompt */}
       <button
         type="button"
         onClick={() => {
-          const el = document.getElementById('engineering');
+          const el = document.getElementById('tech-solutions');
           if (el) el.scrollIntoView({ behavior: 'smooth' });
         }}
-        aria-label="Scroll down to explore the engineering process"
+        aria-label="Scroll down to explore divisions"
         style={{
           position: 'absolute',
           bottom: 24,
@@ -270,43 +298,45 @@ export function FlagshipHero({ onExploreSolutions, onStartProject }) {
           gap: 8,
           background: 'none',
           border: 'none',
-          cursor: 'pointer',
           padding: 6,
+          cursor: 'pointer',
         }}
       >
         <span
           style={{
             fontFamily: 'var(--aw-font-mono)',
             fontSize: '0.62rem',
-            letterSpacing: '0.24em',
-            color: '#92929B',
+            letterSpacing: '0.2em',
+            color: '#9DA5B4',
           }}
         >
-          SCROLL TO EXPLORE
+          SCROLL EXPLORATION
         </span>
-        <div
+        <span
           style={{
+            position: 'relative',
             width: 1,
             height: 36,
-            backgroundColor: 'rgba(255, 255, 255, 0.14)',
+            backgroundColor: 'rgba(255, 255, 255, 0.15)',
             overflow: 'hidden',
-            position: 'relative',
           }}
         >
-          <div
+          <span
             className="aw-scroll-beam"
             style={{
               position: 'absolute',
               inset: 0,
-              backgroundColor: '#FF174F',
+              background: 'linear-gradient(to bottom, transparent, #00D5FF, transparent)',
             }}
           />
-        </div>
+        </span>
       </button>
 
       <style>{`
-        @media (max-width: 1080px) {
-          .aw-hero-fragments { display: none; }
+        @media (max-width: 1024px) {
+          .aw-hero-fragments {
+            display: none;
+          }
         }
       `}</style>
     </section>

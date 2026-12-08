@@ -28,19 +28,15 @@ const Linkedin = ({ size = 20 }) => (
   </svg>
 );
 
-export function FuturisticFooter({ onNavigate, onScrollSection }) {
+export function FuturisticFooter({ onNavigate }) {
   const scrollToTop = () => {
     playClickSound();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleLink = (sectionId, fallbackPage) => {
+  const handleLink = (pageKey, path) => {
     playClickSound();
-    if (onScrollSection && sectionId) {
-      onScrollSection(sectionId);
-    } else if (fallbackPage && onNavigate) {
-      onNavigate(fallbackPage);
-    }
+    if (onNavigate) onNavigate(pageKey, path);
   };
 
   const socials = [
@@ -147,29 +143,29 @@ export function FuturisticFooter({ onNavigate, onScrollSection }) {
 
           {/* Divisions */}
           <div>
-            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#FF174F', letterSpacing: '0.16em', marginBottom: 20 }}>
+            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#3478F6', letterSpacing: '0.16em', marginBottom: 20 }}>
               DIVISIONS
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: '#92929B' }}>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('solutions', 'services')}>Technology Solutions</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('ai-engineering', 'services')}>AI & Automation</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('products', 'home')}>Software Products</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('creative-tech', 'portfolio')}>Creative Technology</button>
-              <button type="button" className="aw-footer-link" onClick={() => onNavigate('learning')}>Assets Weber Academy</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('solutions', '/solutions')}>Technology Solutions</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('solutions', '/solutions')}>AI &amp; Automation</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('products', '/products')}>Software Products</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('portfolio', '/work')}>Creative Technology</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('learning', '/academy')}>Assets Weber Academy</button>
             </div>
           </div>
 
           {/* Navigation */}
           <div>
-            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#FF174F', letterSpacing: '0.16em', marginBottom: 20 }}>
-              NAVIGATION
+            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#00D5FF', letterSpacing: '0.16em', marginBottom: 20 }}>
+              PAGES
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: '#92929B' }}>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('industries', 'home')}>Industries</button>
-              <button type="button" className="aw-footer-link" onClick={() => onNavigate('portfolio')}>Work & Portfolio</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('about', 'home')}>About</button>
-              <button type="button" className="aw-footer-link" onClick={() => onNavigate('pricing')}>Pricing</button>
-              <button type="button" className="aw-footer-link" onClick={() => onNavigate('contact')}>Contact</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('industries', '/industries')}>Industries</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('portfolio', '/work')}>Work &amp; Archive</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('about', '/about')}>About Assets Weber</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('pricing', '/pricing')}>Pricing</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('contact', '/contact')}>Contact</button>
             </div>
           </div>
 

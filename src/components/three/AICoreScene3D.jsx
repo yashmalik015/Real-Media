@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { ThreeCanvasShell } from './ThreeCanvasShell.jsx';
 import { buildAINeuralCoreScene, tickAINeuralCoreScene } from './assets/AINeuralCore3D.js';
 
-function AICoreFallback() {
+function AINeuralFallback() {
   return (
     <div
       style={{
@@ -10,14 +10,15 @@ function AICoreFallback() {
         height: '100%',
         display: 'grid',
         placeItems: 'center',
-        background: 'radial-gradient(circle, rgba(255,23,79,0.12) 0%, transparent 65%)',
+        background: 'radial-gradient(circle, rgba(145,100,255,0.14) 0%, transparent 65%)',
       }}
     >
-      <svg viewBox="0 0 320 320" style={{ width: '80%', maxWidth: 280 }}>
-        <polygon points="160,30 270,95 270,225 160,290 50,225 50,95" fill="none" stroke="rgba(255,23,79,0.5)" strokeWidth="1.5" />
-        <circle cx="160" cy="160" r="56" fill="#111116" stroke="#FF174F" strokeWidth="1.5" />
-        <text x="160" y="164" textAnchor="middle" fill="#FFFFFF" fontFamily="monospace" fontSize="11" letterSpacing="2">
-          AI CORE
+      <svg viewBox="0 0 320 300" style={{ width: '78%', maxWidth: 280 }}>
+        <rect x="85" y="70" width="150" height="36" rx="4" fill="#141724" stroke="#9164FF" strokeWidth="1.5" />
+        <rect x="95" y="132" width="130" height="36" rx="4" fill="#141724" stroke="#00D5FF" strokeWidth="1.5" />
+        <rect x="105" y="194" width="110" height="36" rx="4" fill="#141724" stroke="#45D483" strokeWidth="1.5" />
+        <text x="160" y="154" textAnchor="middle" fill="#FFFFFF" fontFamily="monospace" fontSize="10" letterSpacing="1.5">
+          AW // NPU MATRIX
         </text>
       </svg>
     </div>
@@ -42,8 +43,8 @@ export default function AICoreScene3D({ activeStage = 0 }) {
       onBuildScene={handleBuild}
       onTick={handleTick}
       pointerParallax={true}
-      fallback={<AICoreFallback />}
-      ariaLabel="Interactive 3D AI neural processing core"
+      fallback={<AINeuralFallback />}
+      ariaLabel="Interactive 3D AI tensor processing blades and automation network"
     />
   );
 }

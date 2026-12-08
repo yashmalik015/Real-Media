@@ -14,48 +14,58 @@ export function isWebGLAvailable() {
 }
 
 /**
- * Generates a lightweight procedural studio environment map using PMREMGenerator
- * so metallic chips, pins, and glass surfaces have realistic specular reflections
- * without downloading external HDRI files.
+ * Generates a balanced studio environment map (silver overhead key, electric blue fill,
+ * subtle cyan/violet rim) so metals, brushed aluminum, silicon, and lenses show crisp
+ * specular highlights without washing everything in a single hue.
  */
 export function createStudioEnvMap(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x060608);
+  envScene.background = new THREE.Color(0x07090e);
 
-  const keyPanel = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 6),
-    new THREE.MeshBasicMaterial({ color: 0xe8edf5, side: THREE.DoubleSide })
+  const overheadSoftbox = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 8),
+    new THREE.MeshBasicMaterial({ color: 0xf0f4ff, side: THREE.DoubleSide })
   );
-  keyPanel.position.set(6, 7, 5);
-  keyPanel.lookAt(0, 0, 0);
-  envScene.add(keyPanel);
+  overheadSoftbox.position.set(4, 8, 5);
+  overheadSoftbox.lookAt(0, 0, 0);
+  envScene.add(overheadSoftbox);
 
-  const rimPanel = new THREE.Mesh(
-    new THREE.PlaneGeometry(12, 4),
-    new THREE.MeshBasicMaterial({ color: 0xff174f, side: THREE.DoubleSide })
+  const cyanRim = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 5),
+    new THREE.MeshBasicMaterial({ color: 0x38b6ff, side: THREE.DoubleSide })
   );
-  rimPanel.position.set(-7, 2, -6);
-  rimPanel.lookAt(0, 0, 0);
-  envScene.add(rimPanel);
+  cyanRim.position.set(-7, 2.5, -5);
+  cyanRim.lookAt(0, 0, 0);
+  envScene.add(cyanRim);
 
-  const fillPanel = new THREE.Mesh(
-    new THREE.PlaneGeometry(16, 8),
-    new THREE.MeshBasicMaterial({ color: 0x202430, side: THREE.DoubleSide })
+  const violetRim = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 5),
+    new THREE.MeshBasicMaterial({ color: 0x8f66ff, side: THREE.DoubleSide })
   );
-  fillPanel.position.set(0, -6, 4);
-  fillPanel.lookAt(0, 0, 0);
-  envScene.add(fillPanel);
+  violetRim.position.set(6, -3, -6);
+  violetRim.lookAt(0, 0, 0);
+  envScene.add(violetRim);
+
+  const groundFill = new THREE.Mesh(
+    new THREE.PlaneGeometry(16, 10),
+    new THREE.MeshBasicMaterial({ color: 0x1d2332, side: THREE.DoubleSide })
+  );
+  groundFill.position.set(0, -7, 3);
+  groundFill.lookAt(0, 0, 0);
+  envScene.add(groundFill);
 
   const envRT = pmrem.fromScene(envScene, 0.04);
-  keyPanel.geometry.dispose();
-  keyPanel.material.dispose();
-  rimPanel.geometry.dispose();
-  rimPanel.material.dispose();
-  fillPanel.geometry.dispose();
-  fillPanel.material.dispose();
+  overheadSoftbox.geometry.dispose();
+  overheadSoftbox.material.dispose();
+  cyanRim.geometry.dispose();
+  cyanRim.material.dispose();
+  violetRim.geometry.dispose();
+  violetRim.material.dispose();
+  groundFill.geometry.dispose();
+  groundFill.material.dispose();
   pmrem.dispose();
 
   return envRT;

@@ -11,12 +11,21 @@
   --aw-surface-elevated: rgba(17, 17, 22, 0.84);
   --aw-surface-glass: rgba(10, 10, 13, 0.72);
 
-  /* Brand Accents */
+  /* Brand & Domain Multi-Accent Palette */
   --aw-red: #ff174f;
   --aw-red-dark: #b90e36;
   --aw-red-soft: rgba(255, 23, 79, 0.12);
   --aw-red-border: rgba(255, 23, 79, 0.34);
   --aw-red-glow: rgba(255, 23, 79, 0.28);
+
+  --aw-blue: #3478f6;
+  --aw-cyan: #00d5ff;
+  --aw-purple: #9164ff;
+  --aw-violet: #b56bff;
+  --aw-orange: #ff963d;
+  --aw-green: #45d483;
+  --aw-silver: #d4dae6;
+  --aw-graphite: #242834;
 
   /* Ink & Borders */
   --aw-white: #ffffff;
@@ -175,6 +184,32 @@ body {
   outline-offset: 3px;
 }
 
+/* Secondary & Domain Button Variants */
+.aw-btn-blue {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 28px;
+  border-radius: var(--aw-radius-sm);
+  background: linear-gradient(135deg, #3478f6, #1d57c9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--aw-white);
+  font-family: var(--aw-font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: 0 12px 32px rgba(52, 120, 246, 0.28);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, filter 0.22s ease;
+}
+
+.aw-btn-blue:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 16px 38px rgba(0, 213, 255, 0.32);
+}
+
 .aw-btn-secondary {
   position: relative;
   display: inline-flex;
@@ -199,8 +234,8 @@ body {
 }
 
 .aw-btn-secondary:hover {
-  border-color: var(--aw-red);
-  background: rgba(255, 23, 79, 0.08);
+  border-color: var(--aw-cyan);
+  background: rgba(52, 120, 246, 0.12);
 }
 
 /* Marquee animation — compositor only, opt-in via reduced-motion check */
