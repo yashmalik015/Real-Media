@@ -19,8 +19,6 @@ const INDUSTRIES = [
   {
     id: 'education',
     name: 'Education',
-    tone: 'cyan',
-    color: '#00D5FF',
     icon: GraduationCap,
     problem: 'Fragmented student portals, manual attendance, and disconnected video course delivery.',
     solution: 'Custom LMS platforms, campus management systems, student dashboards & automated admissions.',
@@ -28,8 +26,6 @@ const INDUSTRIES = [
   {
     id: 'retail',
     name: 'Retail',
-    tone: 'orange',
-    color: '#FF963D',
     icon: ShoppingBag,
     problem: 'Slow checkout flows, unautomated WhatsApp inquiries, and disconnected inventory records.',
     solution: 'High-speed storefronts, WhatsApp ordering bots, CRM tracking & billing workflows.',
@@ -37,8 +33,6 @@ const INDUSTRIES = [
   {
     id: 'startups',
     name: 'Startups',
-    tone: 'blue',
-    color: '#3478F6',
     icon: Rocket,
     problem: 'Long engineering cycles delaying MVP launches and product validation.',
     solution: 'Full-stack web/mobile MVPs, scalable API backends, AI integrations & rapid launch systems.',
@@ -46,8 +40,6 @@ const INDUSTRIES = [
   {
     id: 'healthcare',
     name: 'Healthcare',
-    tone: 'green',
-    color: '#45D483',
     icon: HeartPulse,
     problem: 'Manual appointment scheduling, delayed patient follow-ups, and scattered intake forms.',
     solution: 'Appointment portals, automated patient reminders, intake AI assistants & secure records.',
@@ -55,8 +47,6 @@ const INDUSTRIES = [
   {
     id: 'hospitality',
     name: 'Hospitality',
-    tone: 'purple',
-    color: '#9164FF',
     icon: Hotel,
     problem: 'Missed guest inquiries outside business hours and manual booking coordination.',
     solution: '24/7 AI concierge chatbots, direct booking websites, and guest feedback automation.',
@@ -64,8 +54,6 @@ const INDUSTRIES = [
   {
     id: 'real-estate',
     name: 'Real Estate',
-    tone: 'red',
-    color: '#FF174F',
     icon: Building2,
     problem: 'Unqualified property leads and slow manual brochure/tour scheduling.',
     solution: 'Interactive property showcases, WhatsApp lead qualification agents & CRM pipelines.',
@@ -73,8 +61,6 @@ const INDUSTRIES = [
   {
     id: 'creators-media',
     name: 'Creators & Media',
-    tone: 'violet',
-    color: '#B56BFF',
     icon: Clapperboard,
     problem: 'Production bottlenecks across post-editing, VFX, and multi-channel publishing.',
     solution: 'Cinematic video editing, VFX pipelines, brand portals & content automation workflows.',
@@ -128,7 +114,7 @@ export function IndustriesSection({ onStartProjectForIndustry, onOpenIndustriesP
       ref={sectionRef}
       className="aw-section"
       style={{
-        backgroundColor: '#0A0B11',
+        backgroundColor: '#050505',
         borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
       }}
     >
@@ -137,7 +123,6 @@ export function IndustriesSection({ onStartProjectForIndustry, onOpenIndustriesP
           eyebrow="SECTION 08 // DOMAIN ENGINEERING"
           title="TECHNOLOGY FOR EVERY INDUSTRY."
           accentWord="EVERY INDUSTRY."
-          tone={active.tone}
           subtitle="Select a sector to inspect how Assets Weber resolves domain workflows with software, automation, and media systems."
           rightSlot={
             onOpenIndustriesPage && (
@@ -178,8 +163,8 @@ export function IndustriesSection({ onStartProjectForIndustry, onOpenIndustriesP
                     padding: 18,
                     borderRadius: 6,
                     textAlign: 'left',
-                    backgroundColor: isSelected ? `${ind.color}16` : '#07090F',
-                    border: `1px solid ${isSelected ? ind.color : 'rgba(255, 255, 255, 0.08)'}`,
+                    backgroundColor: isSelected ? '#111116' : '#0A0A0D',
+                    border: `1px solid ${isSelected ? '#FF174F' : 'rgba(255, 255, 255, 0.08)'}`,
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
@@ -189,8 +174,8 @@ export function IndustriesSection({ onStartProjectForIndustry, onOpenIndustriesP
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Icon size={20} color={isSelected ? ind.color : '#9DA5B4'} />
-                    <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.64rem', color: isSelected ? ind.color : '#687082' }}>
+                    <Icon size={20} color={isSelected ? '#FF174F' : '#92929B'} />
+                    <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.64rem', color: isSelected ? '#FF174F' : '#555562' }}>
                       SECTOR
                     </span>
                   </div>
@@ -214,17 +199,16 @@ export function IndustriesSection({ onStartProjectForIndustry, onOpenIndustriesP
             style={{
               padding: 28,
               borderRadius: 8,
-              backgroundColor: '#0E111A',
-              border: `1px solid ${active.color}55`,
+              backgroundColor: '#111116',
+              border: '1px solid rgba(255, 23, 79, 0.34)',
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'space-between',
               gap: 20,
-              transition: 'border-color 0.25s ease',
             }}
           >
             <div>
-              <TechnicalTag tone={active.tone}>INDUSTRY BRIEF // {active.name.toUpperCase()}</TechnicalTag>
+              <TechnicalTag tone="red">INDUSTRY BRIEF // {active.name.toUpperCase()}</TechnicalTag>
               <h3
                 style={{
                   fontFamily: 'var(--aw-font-display)',
@@ -239,16 +223,16 @@ export function IndustriesSection({ onStartProjectForIndustry, onOpenIndustriesP
               </h3>
 
               <div style={{ marginBottom: 16 }}>
-                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: '#9DA5B4', marginBottom: 6 }}>
+                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: '#92929B', marginBottom: 6 }}>
                   CORE CHALLENGE
                 </div>
-                <p style={{ margin: 0, fontSize: '0.92rem', lineHeight: 1.6, color: '#D4DAE6' }}>
+                <p style={{ margin: 0, fontSize: '0.92rem', lineHeight: 1.6, color: '#C4C4CC' }}>
                   {active.problem}
                 </p>
               </div>
 
               <div>
-                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: active.color, marginBottom: 6 }}>
+                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: '#FF174F', marginBottom: 6 }}>
                   ASSETS WEBER ARCHITECTURE
                 </div>
                 <p style={{ margin: 0, fontSize: '0.92rem', lineHeight: 1.6, color: '#FFFFFF' }}>
@@ -258,7 +242,7 @@ export function IndustriesSection({ onStartProjectForIndustry, onOpenIndustriesP
             </div>
 
             <MagneticButton
-              variant={active.tone}
+              variant="primary"
               onClick={() => onStartProjectForIndustry && onStartProjectForIndustry(active.name)}
               style={{ width: '100%' }}
             >

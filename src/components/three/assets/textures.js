@@ -101,7 +101,7 @@ export function createSiliconDieTextures(accentHex = '#00D5FF', label = 'AW-CORE
 }
 
 /**
- * Procedural dark graphite motherboard PCB substrate with copper/blue routing traces & gold vias.
+ * Procedural matte dark PCB substrate texture with copper/blue routing traces & gold vias.
  */
 export function createPcbBoardTexture(traceColor = 'rgba(52, 120, 246, 0.38)') {
   const size = 512;
@@ -159,8 +159,7 @@ export function createPcbBoardTexture(traceColor = 'rgba(52, 120, 246, 0.38)') {
 }
 
 /**
- * Generates crisp procedural software interface / IDE code / timeline screen textures
- * for translucent laptops, floating UI panels, and editing displays.
+ * Generates crisp procedural application, CRM, AI studio, IDE code, or NLE timeline textures.
  */
 export function createCodeScreenTexture(variant = 'hero') {
   const width = 640;
@@ -170,11 +169,10 @@ export function createCodeScreenTexture(variant = 'hero') {
   canvas.height = height;
   const ctx = canvas.getContext('2d');
 
-  // Deep translucent IDE surface
   ctx.fillStyle = '#090d16';
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle top bar
+  // Window Chrome
   ctx.fillStyle = '#111827';
   ctx.fillRect(0, 0, width, 34);
   ctx.fillStyle = '#FF174F';
@@ -195,13 +193,15 @@ export function createCodeScreenTexture(variant = 'hero') {
   const titleMap = {
     hero: 'ASSETS WEBER // WORKSTATION RUNTIME v4.2',
     software: 'CLOUD ARCHITECTURE // API + UI COMPILER',
-    academy: 'ACADEMY LAB // lesson-engine.tsx',
+    academy: 'ACADEMY LAB // fullstack-agent.tsx',
     timeline: 'CREATIVE STUDIO // NLE + VFX TIMELINE',
+    crm: 'ASSETS WEBER CRM // PIPELINE WORKSPACE',
+    analytics: 'UNIFIED BUSINESS OS // MODULAR CONTROL',
+    'vfx-pass': 'VFX COMPOSITOR // ALPHA + DEPTH PASS',
   };
   ctx.fillText(titleMap[variant] || titleMap.hero, 80, 21);
 
   if (variant === 'timeline') {
-    // Viewport monitor box + NLE multi-track timeline
     ctx.fillStyle = '#121521';
     ctx.fillRect(24, 48, 592, 165);
     ctx.strokeStyle = 'rgba(255, 150, 61, 0.55)';
@@ -233,15 +233,90 @@ export function createCodeScreenTexture(variant = 'hero') {
       ctx.fillText(tr.label, tr.x + 10, tr.y + 19);
     });
 
-    // Playhead
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(310, 48);
     ctx.lineTo(310, 392);
     ctx.stroke();
+  } else if (variant === 'crm') {
+    const cols = [
+      { x: 24, title: 'INCOMING BRIEF', c: '#00D5FF' },
+      { x: 224, title: 'SCOPING SPEC', c: '#3478F6' },
+      { x: 424, title: 'BUILD READY', c: '#45D483' },
+    ];
+    cols.forEach((col, ci) => {
+      ctx.fillStyle = '#0e1422';
+      ctx.fillRect(col.x, 54, 188, 322);
+      ctx.strokeStyle = col.c;
+      ctx.strokeRect(col.x, 54, 188, 322);
+      ctx.fillStyle = col.c;
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(col.title, col.x + 14, 80);
+      for (let r = 0; r < 3; r++) {
+        ctx.fillStyle = '#151e33';
+        ctx.fillRect(col.x + 12, 102 + r * 84, 164, 68);
+        ctx.fillStyle = '#E2E8F0';
+        ctx.font = '11px monospace';
+        ctx.fillText(`MODULE // 0${ci + r + 1}`, col.x + 22, 128 + r * 84);
+        ctx.fillStyle = col.c;
+        ctx.fillRect(col.x + 22, 144 + r * 84, 96, 8);
+      }
+    });
+  } else if (variant === 'analytics') {
+    ctx.fillStyle = '#0d1320';
+    ctx.fillRect(24, 52, 592, 150);
+    ctx.strokeStyle = 'rgba(145, 100, 255, 0.45)';
+    ctx.strokeRect(24, 52, 592, 150);
+
+    // Smooth SVG-style curve chart
+    ctx.strokeStyle = '#00D5FF';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(44, 176);
+    ctx.bezierCurveTo(180, 165, 220, 82, 340, 120);
+    ctx.bezierCurveTo(440, 150, 500, 68, 592, 74);
+    ctx.stroke();
+
+    const kpis = [
+      { x: 24, c: '#3478F6', label: 'WORKFLOW ENGINE' },
+      { x: 224, c: '#9164FF', label: 'AI ROUTING' },
+      { x: 424, c: '#45D483', label: 'CLOUD SYNC' },
+    ];
+    kpis.forEach((k) => {
+      ctx.fillStyle = '#0e1422';
+      ctx.fillRect(k.x, 222, 188, 152);
+      ctx.strokeStyle = k.c;
+      ctx.strokeRect(k.x, 222, 188, 152);
+      ctx.fillStyle = k.c;
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(k.label, k.x + 14, 254);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(k.x + 14, 280, 160, 14);
+      ctx.fillStyle = k.c;
+      ctx.fillRect(k.x + 14, 280, 118, 14);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(k.x + 14, 314, 130, 14);
+    });
+  } else if (variant === 'vfx-pass') {
+    ctx.strokeStyle = '#FF963D';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(36, 56, 568, 312);
+    ctx.strokeStyle = 'rgba(145,100,255,0.5)';
+    for (let i = 0; i < 8; i++) {
+      ctx.beginPath();
+      ctx.moveTo(36 + i * 71, 56);
+      ctx.lineTo(36 + i * 71, 368);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText('COMPOSITE LAYER // DEPTH ALPHA + TRACKING', 64, 112);
+    ctx.fillStyle = '#9164FF';
+    ctx.beginPath();
+    ctx.arc(320, 232, 74, 0, Math.PI * 2);
+    ctx.stroke();
   } else {
-    // Left file tree / telemetry column
     ctx.fillStyle = '#0d1322';
     ctx.fillRect(18, 48, 170, 332);
     ctx.strokeStyle = 'rgba(52, 120, 246, 0.3)';
@@ -254,7 +329,6 @@ export function createCodeScreenTexture(variant = 'hero') {
       ctx.fillText(`> ${name}`, 30, 82 + idx * 32);
     });
 
-    // Main code editor panel
     ctx.fillStyle = '#070a12';
     ctx.fillRect(204, 48, 418, 224);
     ctx.strokeStyle = 'rgba(0, 213, 255, 0.35)';
@@ -279,7 +353,6 @@ export function createCodeScreenTexture(variant = 'hero') {
       ctx.fillText(line.txt, 246, 78 + idx * 21);
     });
 
-    // Bottom live graph / system bar
     ctx.fillStyle = '#0c1220';
     ctx.fillRect(204, 284, 418, 96);
     ctx.strokeStyle = 'rgba(69, 212, 131, 0.35)';
@@ -304,5 +377,71 @@ export function createCodeScreenTexture(variant = 'hero') {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Generates vertical mobile interface texture for 3D Smartphone mockups.
+ */
+export function createMobileScreenTexture(accentHex = '#00D5FF', title = 'ASSETS WEBER APP') {
+  const width = 260;
+  const height = 520;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#080c15';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(22, 34, 84, 8);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 16px monospace';
+  ctx.fillText(title, 22, 72);
+
+  // Mobile cards
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(22, 100 + i * 96, 216, 78);
+    ctx.strokeStyle = i === 0 ? accentHex : 'rgba(255,255,255,0.12)';
+    ctx.strokeRect(22, 100 + i * 96, 216, 78);
+    ctx.fillStyle = i === 0 ? accentHex : '#3478F6';
+    ctx.fillRect(36, 120 + i * 96, 120, 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(36, 144 + i * 96, 168, 8);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Procedural hardcover programming book cover/spine texture for Academy scenes.
+ */
+export function createBookCoverTexture(title = 'SYSTEMS & AI', accentHex = '#00D5FF') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 360;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#141925';
+  ctx.fillRect(0, 0, 256, 360);
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 0, 24, 360);
+  ctx.fillRect(42, 48, 180, 6);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 20px monospace';
+  ctx.fillText(title, 42, 92);
+  ctx.fillStyle = '#92929B';
+  ctx.font = '12px monospace';
+  ctx.fillText('ASSETS WEBER ACADEMY', 42, 122);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

@@ -17,8 +17,11 @@ function SoftwareFallback() {
   );
 }
 
-export default function SoftwareStackScene3D() {
-  const handleBuild = useCallback((ctx) => buildSoftwareArchitectureScene(ctx), []);
+export default function SoftwareStackScene3D({ alignRight = true }) {
+  const handleBuild = useCallback(
+    (ctx) => buildSoftwareArchitectureScene({ ...ctx, alignRight }),
+    [alignRight]
+  );
   const handleTick = useCallback((ctx) => tickSoftwareArchitectureScene(ctx), []);
 
   return (
@@ -27,7 +30,7 @@ export default function SoftwareStackScene3D() {
       onTick={handleTick}
       pointerParallax={true}
       fallback={<SoftwareFallback />}
-      ariaLabel="Interactive 3D software architecture showing cloud server blades, database stack, and compiled application window"
+      ariaLabel="Interactive 3D software architecture showing open laptop, floating browser windows, mobile mockup, API node, and database stack"
     />
   );
 }

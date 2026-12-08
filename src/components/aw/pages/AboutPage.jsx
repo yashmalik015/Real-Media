@@ -1,13 +1,15 @@
+import { Suspense, lazy } from 'react';
 import { Cpu, Bot, Layers, Clapperboard, GraduationCap, ArrowRight, Shield, Zap, Compass } from 'lucide-react';
-import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ArchitecturalCard, FloatingTechPanel, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+
+const AboutScene3D = lazy(() => import('../../three/AboutScene3D.jsx'));
 
 const DIVISIONS_OVERVIEW = [
   {
     num: '01',
     name: 'Technology Solutions',
     route: 'solutions',
-    tone: 'blue',
-    color: '#3478F6',
+    path: '/solutions',
     icon: Cpu,
     detail: 'Websites, full-stack web apps, native Android/iOS software, custom backends, APIs, cloud systems, and UI/UX engineering.',
   },
@@ -15,8 +17,7 @@ const DIVISIONS_OVERVIEW = [
     num: '02',
     name: 'AI & Automation',
     route: 'solutions',
-    tone: 'purple',
-    color: '#9164FF',
+    path: '/solutions',
     icon: Bot,
     detail: 'Custom AI agents, conversational chatbots, WhatsApp business automation, and intelligent workflow orchestration.',
   },
@@ -24,26 +25,23 @@ const DIVISIONS_OVERVIEW = [
     num: '03',
     name: 'Proprietary Products',
     route: 'products',
-    tone: 'green',
-    color: '#45D483',
+    path: '/products',
     icon: Layers,
     detail: 'In-house software platforms owned and engineered by Assets Weber—CRM, Business OS, AI Studio, and Campus Management.',
   },
   {
     num: '04',
     name: 'Creative Technology',
-    route: 'work',
-    tone: 'orange',
-    color: '#FF963D',
+    route: 'portfolio',
+    path: '/work',
     icon: Clapperboard,
     detail: 'Cinematic video editing, VFX compositing, 3D graphics, motion systems, and game development experiences.',
   },
   {
     num: '05',
     name: 'Assets Weber Academy',
-    route: 'academy',
-    tone: 'cyan',
-    color: '#00D5FF',
+    route: 'learning',
+    path: '/academy',
     icon: GraduationCap,
     detail: 'Free educational tracks and structured mentorship in coding, web engineering, AI, automation, game dev, and VFX.',
   },
@@ -53,74 +51,110 @@ const PRINCIPLES = [
   {
     icon: Compass,
     title: 'Problem-First Engineering',
-    color: '#3478F6',
     text: 'Every platform starts with clear operational scope—eliminating unnecessary complexity so software actually serves people.',
   },
   {
     icon: Shield,
     title: 'Honest Architecture & Scope',
-    color: '#45D483',
     text: 'We clearly separate client engineering services from proprietary products in active development and never fabricate metrics.',
   },
   {
     icon: Zap,
     title: 'End-to-End Execution',
-    color: '#FF963D',
     text: 'Design, code, cloud APIs, AI automation, and visual production under one multidisciplinary engineering roof.',
   },
 ];
 
 export function AboutPage({ onNavigate, onStartProject }) {
   return (
-    <div style={{ backgroundColor: '#050505', minHeight: '100dvh', paddingTop: 'clamp(108px, 12vw, 144px)' }}>
-      {/* Company Narrative Banner */}
+    <div style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
+      {/* Full-Bleed Multicolor 3D Architectural Compass Monoliths Hero with Brand UI */}
       <section
-        className="aw-section aw-grid-bg"
+        className="aw-section-full aw-grid-bg"
         style={{
-          paddingTop: 24,
+          position: 'relative',
+          minHeight: 'clamp(560px, 76vh, 760px)',
+          display: 'flex',
+          alignItems: 'center',
+          paddingTop: 120,
+          paddingBottom: 64,
           borderBottom: '1px solid rgba(255,255,255,0.08)',
-          background:
-            'radial-gradient(circle at 20% 25%, rgba(52,120,246,0.14) 0%, rgba(145,100,255,0.08) 40%, #050505 74%)',
+          overflow: 'hidden',
         }}
       >
-        <div className="aw-container">
-          <TechnicalTag tone="blue">PAGE // ABOUT ASSETS WEBER</TechnicalTag>
-          <h1
-            style={{
-              fontFamily: 'var(--aw-font-display)',
-              fontSize: 'clamp(3.1rem, 6.8vw, 6.2rem)',
-              lineHeight: 0.9,
-              color: '#FFFFFF',
-              margin: '16px 0 18px',
-              maxWidth: 960,
-            }}
-          >
-            WE TURN COMPLEX PROBLEMS INTO{' '}
-            <span style={{ color: '#00D5FF' }}>INTELLIGENT</span> DIGITAL SOLUTIONS.
-          </h1>
-          <p className="aw-lead" style={{ maxWidth: 740, marginBottom: 32 }}>
-            Assets Weber is a technology and innovation company building custom software, developing intelligent AI automation systems, engineering proprietary products, crafting creative technology, and empowering learners through practical education.
-          </p>
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'radial-gradient(circle at 72% 45%, rgba(0,213,255,0.1) 0%, rgba(145,100,255,0.08) 38%, #050505 74%)',
+            pointerEvents: 'none',
+            zIndex: 1,
+          }}
+        />
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-            <MagneticButton variant="primary" onClick={onStartProject}>
-              <span>START A PROJECT WITH US</span>
-              <ArrowRight size={15} />
-            </MagneticButton>
-            <MagneticButton variant="secondary" onClick={() => onNavigate('contact')}>
-              <span>CONTACT STUDIO</span>
-            </MagneticButton>
+        <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
+          <Suspense fallback={null}>
+            <AboutScene3D alignRight={true} />
+          </Suspense>
+        </div>
+
+        <div className="aw-exhibition-callouts" aria-hidden="true">
+          <FloatingTechPanel
+            tone="red"
+            icon={Compass}
+            label="COMPANY // FIVE DIVISIONS"
+            code="company.structure(['tech','ai','products','creative','academy'])"
+            style={{ top: '20%', right: '5%' }}
+          />
+          <FloatingTechPanel
+            tone="red"
+            icon={Shield}
+            label="MISSION // DIGITAL FUTURE"
+            code="systems.purpose('empower-people')"
+            style={{ bottom: '18%', right: '6%' }}
+          />
+        </div>
+
+        <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
+          <div style={{ maxWidth: 660 }}>
+            <TechnicalTag tone="red">PAGE // ABOUT ASSETS WEBER</TechnicalTag>
+            <h1
+              style={{
+                fontFamily: 'var(--aw-font-display)',
+                fontSize: 'clamp(3.1rem, 6.4vw, 5.8rem)',
+                lineHeight: 0.9,
+                color: '#FFFFFF',
+                margin: '16px 0 18px',
+              }}
+            >
+              WE TURN COMPLEX PROBLEMS INTO{' '}
+              <span style={{ color: '#FF174F' }}>INTELLIGENT</span> DIGITAL SOLUTIONS.
+            </h1>
+            <p className="aw-lead" style={{ marginBottom: 32, backgroundColor: 'rgba(5,5,5,0.52)', padding: '6px 10px 6px 0', borderRadius: 4 }}>
+              Assets Weber is a technology and innovation company building custom software, developing intelligent AI automation systems, engineering proprietary products, crafting creative technology, and empowering learners.
+            </p>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+              <MagneticButton variant="primary" onClick={onStartProject}>
+                <span>START A PROJECT WITH US</span>
+                <ArrowRight size={15} />
+              </MagneticButton>
+              <MagneticButton variant="secondary" onClick={() => onNavigate('contact', '/contact')}>
+                <span>CONTACT STUDIO</span>
+              </MagneticButton>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Operating Principles */}
-      <section className="aw-section" style={{ backgroundColor: '#080A0F', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+      <section className="aw-section" style={{ backgroundColor: '#0A0A0D', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
         <div className="aw-container">
           <div style={{ marginBottom: 28 }}>
-            <TechnicalTag tone="green">HOW WE WORK</TechnicalTag>
+            <TechnicalTag tone="red">HOW WE WORK</TechnicalTag>
             <h2 className="aw-display-title" style={{ marginTop: 10 }}>
-              ENGINEERING <span style={{ color: '#45D483' }}>DISCIPLINE</span>
+              ENGINEERING <span style={{ color: '#FF174F' }}>DISCIPLINE</span>
             </h2>
           </div>
 
@@ -128,14 +162,14 @@ export function AboutPage({ onNavigate, onStartProject }) {
             {PRINCIPLES.map((p) => {
               const Icon = p.icon;
               return (
-                <ArchitecturalCard key={p.title} tone="silver" style={{ padding: 24 }}>
-                  <div style={{ width: 42, height: 42, borderRadius: 8, display: 'grid', placeItems: 'center', backgroundColor: `${p.color}20`, border: `1px solid ${p.color}45`, color: p.color, marginBottom: 16 }}>
+                <ArchitecturalCard key={p.title} style={{ padding: 24 }}>
+                  <div style={{ width: 42, height: 42, borderRadius: 8, display: 'grid', placeItems: 'center', backgroundColor: 'rgba(255,23,79,0.14)', border: '1px solid rgba(255,23,79,0.34)', color: '#FF174F', marginBottom: 16 }}>
                     <Icon size={20} />
                   </div>
                   <h3 style={{ fontFamily: 'var(--aw-font-heading)', fontSize: '1.15rem', color: '#FFF', margin: '0 0 8px' }}>
                     {p.title}
                   </h3>
-                  <p style={{ margin: 0, fontSize: '0.92rem', lineHeight: 1.65, color: '#9DA5B4' }}>
+                  <p style={{ margin: 0, fontSize: '0.92rem', lineHeight: 1.65, color: '#92929B' }}>
                     {p.text}
                   </p>
                 </ArchitecturalCard>
@@ -145,13 +179,12 @@ export function AboutPage({ onNavigate, onStartProject }) {
         </div>
       </section>
 
-      {/* 5 Company Divisions Directory */}
       <section className="aw-section" style={{ backgroundColor: '#050505' }}>
         <div className="aw-container">
           <div style={{ marginBottom: 28 }}>
-            <TechnicalTag tone="purple">COMPANY STRUCTURE</TechnicalTag>
+            <TechnicalTag tone="red">COMPANY STRUCTURE</TechnicalTag>
             <h2 className="aw-display-title" style={{ marginTop: 10 }}>
-              FIVE CORE <span style={{ color: '#9164FF' }}>DIVISIONS</span>
+              FIVE CORE <span style={{ color: '#FF174F' }}>DIVISIONS</span>
             </h2>
           </div>
 
@@ -161,25 +194,24 @@ export function AboutPage({ onNavigate, onStartProject }) {
               return (
                 <ArchitecturalCard
                   key={div.num}
-                  tone={div.tone}
-                  onClick={() => onNavigate(div.route)}
+                  onClick={() => onNavigate(div.route, div.path)}
                   style={{ padding: 24, cursor: 'pointer' }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                    <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', color: div.color }}>
+                    <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', color: '#FF174F' }}>
                       DIVISION {div.num}
                     </span>
-                    <div style={{ width: 38, height: 38, borderRadius: 6, display: 'grid', placeItems: 'center', backgroundColor: `${div.color}1e`, border: `1px solid ${div.color}44`, color: div.color }}>
+                    <div style={{ width: 38, height: 38, borderRadius: 6, display: 'grid', placeItems: 'center', backgroundColor: 'rgba(255,23,79,0.14)', border: '1px solid rgba(255,23,79,0.34)', color: '#FF174F' }}>
                       <Icon size={18} />
                     </div>
                   </div>
                   <h3 style={{ fontFamily: 'var(--aw-font-display)', fontSize: '1.9rem', color: '#FFFFFF', margin: '0 0 8px' }}>
                     {div.name}
                   </h3>
-                  <p style={{ margin: '0 0 18px', fontSize: '0.9rem', lineHeight: 1.6, color: '#9DA5B4' }}>
+                  <p style={{ margin: '0 0 18px', fontSize: '0.9rem', lineHeight: 1.6, color: '#92929B' }}>
                     {div.detail}
                   </p>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', color: div.color }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', color: '#FF174F' }}>
                     <span>EXPLORE DIVISION</span>
                     <ArrowRight size={14} />
                   </div>
@@ -189,6 +221,12 @@ export function AboutPage({ onNavigate, onStartProject }) {
           </div>
         </div>
       </section>
+
+      <style>{`
+        @media (max-width: 1024px) {
+          .aw-exhibition-callouts { display: none; }
+        }
+      `}</style>
     </div>
   );
 }

@@ -1,164 +1,160 @@
 import * as THREE from 'three';
-import { createDataConduit } from './MicrochipAssembly3D.js';
-import { createCodeScreenTexture } from './textures.js';
+import { createGlassLaptop, createDataConduit } from './MicrochipAssembly3D.js';
+import { createCodeScreenTexture, createMobileScreenTexture } from './textures.js';
 
 /**
- * Software Architecture & Cloud Application 3D Scene (Blue / Cyan / Silver / Green DB):
- * - Floating main Glass Application Window built from code fragments
- * - Cloud Server Rack module on left
- * - Multi-tier Database cylinder stack below
- * - Connected REST/WebSocket API nodes
+ * Builds a sleek 3D Mobile Phone mockup (aluminum frame + curved screen interface).
  */
-export function buildSoftwareArchitectureScene({ scene, isMobile }) {
-  scene.add(new THREE.AmbientLight(0xdce6fa, 0.72));
+export function createSmartphoneMockup({ scale = 1, accentHex = '#00D5FF', label = 'AW MOBILE' } = {}) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.76, 1.56, 0.08),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x2a3140,
+      metalness: 0.9,
+      roughness: 0.22,
+      clearcoat: 0.65,
+    })
+  );
+  group.add(body);
 
-  const key = new THREE.DirectionalLight(0xffffff, 2.1);
-  key.position.set(4, 7, 5);
+  const screenTex = createMobileScreenTexture(accentHex, label);
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.68, 1.46),
+    new THREE.MeshBasicMaterial({ map: screenTex })
+  );
+  screen.position.z = 0.044;
+  group.add(screen);
+
+  group.scale.setScalar(scale);
+  return group;
+}
+
+/**
+ * Software & Application Engineering 3D World (Section 02 + /solutions):
+ * - Open 3D Glass Laptop centerpiece
+ * - Assembling Floating Browser Application Windows
+ * - Interactive 3D Mobile Application Mockup
+ * - Multi-tier Green/Cyan Database Cylinder Stack
+ * - Octagonal Electric-Blue API Gateway Hub + Connected Data Streams
+ */
+export function buildSoftwareArchitectureScene({ scene, isMobile, alignRight = true }) {
+  scene.add(new THREE.AmbientLight(0xdce6fa, 0.78));
+
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(5, 7, 6);
   scene.add(key);
 
-  const blueLight = new THREE.PointLight(0x3478f6, 6.0, 16, 1.4);
-  blueLight.position.set(-3, 2, 3);
+  const blueLight = new THREE.PointLight(0x3478f6, 6.5, 18, 1.4);
+  blueLight.position.set(-3, 2.5, 4);
   scene.add(blueLight);
 
-  const cyanLight = new THREE.PointLight(0x00d5ff, 5.0, 15, 1.4);
-  cyanLight.position.set(3.5, -1.5, 3);
+  const cyanLight = new THREE.PointLight(0x00d5ff, 5.5, 16, 1.4);
+  cyanLight.position.set(4, -1.5, 3);
   scene.add(cyanLight);
 
   const root = new THREE.Group();
+  root.position.set(isMobile ? 0 : alignRight ? 1.55 : 0, isMobile ? 0.1 : -0.05, 0);
   scene.add(root);
 
   const metalMat = new THREE.MeshPhysicalMaterial({
     color: 0x262c3a,
     metalness: 0.88,
-    roughness: 0.24,
+    roughness: 0.22,
     clearcoat: 0.5,
   });
-  const silverMat = new THREE.MeshStandardMaterial({
-    color: 0xd0d8e8,
-    metalness: 0.92,
-    roughness: 0.2,
-  });
 
-  // 1. Floating Application Window (center-right hero panel)
-  const appGroup = new THREE.Group();
-  appGroup.position.set(0.35, 0.3, 0.35);
-  appGroup.rotation.set(0.08, -0.26, 0);
+  // 1. Centerpiece Open 3D Laptop Running Software Stack
+  const laptop = createGlassLaptop({ scale: isMobile ? 0.78 : 0.96, variant: 'software' });
+  laptop.group.position.set(-0.25, -0.32, 0.25);
+  laptop.group.rotation.set(0.22, -0.34, 0.04);
+  root.add(laptop.group);
 
-  const frame = new THREE.Mesh(
-    new THREE.BoxGeometry(2.85, 1.82, 0.08),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x3478f6,
-      metalness: 0.2,
-      roughness: 0.15,
-      transparent: true,
-      opacity: 0.24,
-    })
+  // 2. Floating Browser Application Windows assembling from angles
+  const appWin = new THREE.Group();
+  appWin.position.set(1.25, 0.88, -0.35);
+  appWin.rotation.set(0.08, -0.38, -0.03);
+  const frameMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(2.15, 1.38, 0.05),
+    new THREE.MeshPhysicalMaterial({ color: 0x3478f6, transparent: true, opacity: 0.25, roughness: 0.15 })
   );
-  appGroup.add(frame);
-
-  const screenTex = createCodeScreenTexture('software');
-  const screenPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.72, 1.68),
-    new THREE.MeshBasicMaterial({ map: screenTex })
+  const winScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.04, 1.26),
+    new THREE.MeshBasicMaterial({ map: createCodeScreenTexture('analytics') })
   );
-  screenPlane.position.z = 0.045;
-  appGroup.add(screenPlane);
-  root.add(appGroup);
+  winScreen.position.z = 0.03;
+  appWin.add(frameMesh, winScreen);
+  root.add(appWin);
 
-  // 2. Cloud Server Blade Rack (Left)
-  const rackGroup = new THREE.Group();
-  rackGroup.position.set(-1.95, 0.15, -0.25);
-  rackGroup.rotation.set(0.1, 0.4, 0);
+  // 3. 3D Smartphone Mobile App Interface (Right Foreground)
+  const phone = createSmartphoneMockup({ scale: isMobile ? 0.82 : 0.96, accentHex: '#00D5FF', label: 'AW APP' });
+  phone.position.set(1.85, -0.45, 0.85);
+  phone.rotation.set(-0.08, -0.46, 0.06);
+  root.add(phone);
 
-  const rackFrame = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.85, 0.95), metalMat);
-  rackGroup.add(rackFrame);
-
-  for (let i = 0; i < 4; i++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.24, 0.88), silverMat);
-    blade.position.set(0, -0.56 + i * 0.38, 0.05);
-    rackGroup.add(blade);
-
-    const statusBar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.45, 0.04, 0.04),
-      new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x00d5ff : 0x3478f6 })
-    );
-    statusBar.position.set(-0.14, -0.56 + i * 0.38, 0.5);
-    rackGroup.add(statusBar);
-  }
-  root.add(rackGroup);
-
-  // 3. Multi-tier Database Cylinder Stack (Bottom)
+  // 4. Multi-Tier Database Cylinder Stack (Bottom Left)
   const dbGroup = new THREE.Group();
-  dbGroup.position.set(-0.25, -1.28, 0.15);
-
+  dbGroup.position.set(-1.75, -0.95, 0.35);
   for (let i = 0; i < 3; i++) {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.19, 28), metalMat);
-    disc.position.y = i * 0.25;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.18, 28), metalMat);
+    disc.position.y = i * 0.23;
     dbGroup.add(disc);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.62, 0.018, 10, 36),
+      new THREE.TorusGeometry(0.56, 0.018, 10, 36),
       new THREE.MeshBasicMaterial({ color: i === 1 ? 0x45d483 : 0x00d5ff })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = i * 0.25;
+    ring.position.y = i * 0.23;
     dbGroup.add(ring);
   }
   root.add(dbGroup);
 
-  // 4. Flying Code Component Modules orbiting right/top
-  const modules = [];
-  const modPositions = [
-    [1.85, 1.15, -0.3],
-    [2.05, -0.65, 0.4],
-    [-1.15, 1.35, 0.35],
-  ];
-  const modColors = [0x3478f6, 0x00d5ff, 0x45d483];
+  // 5. Octagonal API Gateway Router Node (Top Left)
+  const apiHub = new THREE.Group();
+  apiHub.position.set(-1.42, 1.25, -0.25);
+  const apiCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.48, 0.48, 0.22, 8),
+    metalMat
+  );
+  apiCore.rotation.x = Math.PI / 2;
+  const apiRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.62, 0.025, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0x3478f6 })
+  );
+  apiHub.add(apiCore, apiRing);
+  root.add(apiHub);
 
-  modPositions.forEach((pos, idx) => {
-    const mod = new THREE.Group();
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.42, 0.08), silverMat);
-    const edge = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, 0.05, 0.09),
-      new THREE.MeshBasicMaterial({ color: modColors[idx] })
-    );
-    edge.position.y = 0.18;
-    mod.add(slab, edge);
-    mod.position.set(...pos);
-    mod.rotation.set(0.15, -0.25, 0.05);
-    root.add(mod);
-    modules.push({ mesh: mod, basePos: new THREE.Vector3(...pos), phase: idx * 1.4 });
-  });
-
+  // 6. Optical Conduits Linking API -> Laptop -> Browser / Mobile / DB
   const conduits = [
-    createDataConduit([[-1.95, 0.15, -0.25], [-0.9, 0.35, 0.1], [0.35, 0.3, 0.35]], { color: 0x3478f6 }),
-    createDataConduit([[-0.25, -1.0, 0.15], [0.1, -0.4, 0.28], [0.35, 0.3, 0.35]], { color: 0x45d483 }),
-    createDataConduit([[1.85, 1.15, -0.3], [1.1, 0.8, 0.1], [0.35, 0.3, 0.35]], { color: 0x00d5ff }),
+    createDataConduit([[-1.42, 1.25, -0.25], [-0.8, 0.55, 0.1], [-0.25, -0.32, 0.25]], { color: 0x3478f6 }),
+    createDataConduit([[-1.75, -0.7, 0.35], [-1.0, -0.5, 0.35], [-0.25, -0.32, 0.25]], { color: 0x45d483 }),
+    createDataConduit([[-0.25, -0.32, 0.25], [0.55, 0.35, -0.05], [1.25, 0.88, -0.35]], { color: 0x00d5ff }),
+    createDataConduit([[-0.25, -0.32, 0.25], [0.85, -0.4, 0.6], [1.85, -0.45, 0.85]], { color: 0x00d5ff }),
   ].map((c, idx) => {
     root.add(c.tube, c.pulse);
-    return { ...c, speed: 0.36 + idx * 0.05, offset: idx * 0.3 };
+    return { ...c, speed: 0.36 + idx * 0.05, offset: idx * 0.24 };
   });
 
-  return { root, appGroup, rackGroup, dbGroup, modules, conduits, isMobile };
+  return { root, laptop, appWin, phone, dbGroup, apiHub, conduits, isMobile, alignRight };
 }
 
-export function tickSoftwareArchitectureScene({ elapsed, pointer, camera, built, reducedMotion }) {
+export function tickSoftwareArchitectureScene({ elapsed, pointer, scrollProgress = 0, camera, built, reducedMotion }) {
   if (!built?.root) return;
 
-  camera.position.set(pointer.x * 0.4, 0.15 + pointer.y * 0.3, built.isMobile ? 8.6 : 6.9);
-  camera.lookAt(0, 0, 0);
+  const spread = Math.max(0, Math.min(1, (scrollProgress - 0.3) * 1.3));
+  camera.position.set(pointer.x * 0.48, 0.25 + pointer.y * 0.34, (built.isMobile ? 9.2 : 8.0) - spread * 0.85);
+  camera.lookAt(built.isMobile ? 0 : built.alignRight ? 0.75 : 0, 0, 0);
 
   if (reducedMotion) return;
 
-  built.appGroup.position.y = 0.3 + Math.sin(elapsed * 0.8) * 0.07;
-  built.rackGroup.position.y = 0.15 + Math.cos(elapsed * 0.7) * 0.06;
-  built.dbGroup.rotation.y = elapsed * 0.25;
+  built.laptop.group.position.y = -0.32 + Math.sin(elapsed * 0.75) * 0.06;
+  built.appWin.position.y = 0.88 + Math.cos(elapsed * 0.8) * 0.08 + spread * 0.28;
+  built.appWin.rotation.y = -0.38 + Math.sin(elapsed * 0.45) * 0.07;
 
-  built.modules.forEach((m) => {
-    const t = elapsed + m.phase;
-    m.mesh.position.y = m.basePos.y + Math.sin(t * 0.95) * 0.1;
-    m.mesh.rotation.y = -0.25 + Math.sin(t * 0.5) * 0.08;
-  });
+  built.phone.position.y = -0.45 + Math.sin(elapsed * 0.95 + 1.1) * 0.09;
+  built.dbGroup.rotation.y = elapsed * 0.28;
+  built.apiHub.rotation.z = elapsed * 0.32;
 
   built.conduits.forEach((c) => {
     const u = (elapsed * c.speed + c.offset) % 1;

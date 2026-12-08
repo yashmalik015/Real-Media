@@ -25,13 +25,13 @@ export function FuturisticNavbar({
   }, []);
 
   const navItems = [
-    { label: 'Home', pageKey: 'home', path: '/', accent: '#FF174F' },
-    { label: 'Solutions', pageKey: 'solutions', path: '/solutions', accent: '#3478F6' },
-    { label: 'Industries', pageKey: 'industries', path: '/industries', accent: '#00D5FF' },
-    { label: 'Products', pageKey: 'products', path: '/products', accent: '#9164FF' },
-    { label: 'Academy', pageKey: 'learning', path: '/academy', accent: '#45D483' },
-    { label: 'Work', pageKey: 'portfolio', path: '/work', accent: '#FF963D' },
-    { label: 'About', pageKey: 'about', path: '/about', accent: '#D4DAE6' },
+    { label: 'Home', pageKey: 'home', path: '/' },
+    { label: 'Solutions', pageKey: 'solutions', path: '/solutions' },
+    { label: 'Industries', pageKey: 'industries', path: '/industries' },
+    { label: 'Products', pageKey: 'products', path: '/products' },
+    { label: 'Academy', pageKey: 'learning', path: '/academy' },
+    { label: 'Work', pageKey: 'portfolio', path: '/work' },
+    { label: 'About', pageKey: 'about', path: '/about' },
   ];
 
   const handleItemClick = (e, item) => {
@@ -121,8 +121,8 @@ export function FuturisticNavbar({
                 display: 'grid',
                 placeItems: 'center',
                 borderRadius: 6,
-                border: '1px solid rgba(52, 120, 246, 0.35)',
-                background: 'rgba(13, 17, 26, 0.92)',
+                border: '1px solid rgba(255, 23, 79, 0.35)',
+                background: 'rgba(17, 17, 22, 0.9)',
                 transition: 'all 0.3s ease',
               }}
             >
@@ -133,7 +133,7 @@ export function FuturisticNavbar({
                   width: scrolled ? 26 : 30,
                   height: scrolled ? 26 : 30,
                   objectFit: 'contain',
-                  filter: 'drop-shadow(0 0 10px rgba(52, 120, 246, 0.45))',
+                  filter: 'drop-shadow(0 0 10px rgba(255, 23, 79, 0.55))',
                   transition: 'all 0.3s ease',
                 }}
               />
@@ -146,7 +146,7 @@ export function FuturisticNavbar({
                   right: -2,
                   width: 6,
                   height: 6,
-                  backgroundColor: '#00D5FF',
+                  backgroundColor: '#FF174F',
                   borderRadius: 1,
                 }}
               />
@@ -170,7 +170,7 @@ export function FuturisticNavbar({
                   fontSize: '0.58rem',
                   fontFamily: 'var(--aw-font-mono)',
                   letterSpacing: '0.16em',
-                  color: '#00D5FF',
+                  color: '#FF174F',
                   marginTop: 2,
                 }}
               >
@@ -201,9 +201,9 @@ export function FuturisticNavbar({
                     textTransform: 'uppercase',
                     textDecoration: 'none',
                     fontWeight: active ? 600 : 500,
-                    color: active ? '#FFFFFF' : '#9DA5B4',
-                    backgroundColor: active ? `${item.accent}1f` : 'transparent',
-                    border: active ? `1px solid ${item.accent}55` : '1px solid transparent',
+                    color: active ? '#FFFFFF' : '#92929B',
+                    backgroundColor: active ? 'rgba(255, 23, 79, 0.12)' : 'transparent',
+                    border: active ? '1px solid rgba(255, 23, 79, 0.38)' : '1px solid transparent',
                     transition: 'color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease',
                   }}
                 >
@@ -217,7 +217,7 @@ export function FuturisticNavbar({
                         left: '20%',
                         right: '20%',
                         height: 2,
-                        backgroundColor: item.accent,
+                        backgroundColor: '#FF174F',
                       }}
                     />
                   )}
@@ -458,9 +458,9 @@ export function FuturisticNavbar({
                     fontFamily: 'var(--aw-font-display)',
                     fontSize: '1.75rem',
                     letterSpacing: '0.08em',
-                    color: active ? item.accent : '#FFFFFF',
-                    backgroundColor: active ? `${item.accent}1c` : 'rgba(255, 255, 255, 0.02)',
-                    border: active ? `1px solid ${item.accent}55` : '1px solid rgba(255, 255, 255, 0.06)',
+                    color: active ? '#FF174F' : '#FFFFFF',
+                    backgroundColor: active ? 'rgba(255, 23, 79, 0.1)' : 'rgba(255, 255, 255, 0.02)',
+                    border: active ? '1px solid rgba(255, 23, 79, 0.35)' : '1px solid rgba(255, 255, 255, 0.06)',
                   }}
                 >
                   <span>{item.label}</span>

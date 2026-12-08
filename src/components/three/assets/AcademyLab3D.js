@@ -1,87 +1,120 @@
 import * as THREE from 'three';
-import { createCodeScreenTexture } from './textures.js';
+import { createCodeScreenTexture, createBookCoverTexture } from './textures.js';
+import { createDataConduit } from './MicrochipAssembly3D.js';
 
 /**
- * Academy Interactive Coding Environment 3D Scene (Cyan #00D5FF, Green #45D483, Purple #9164FF):
- * - CNC Graphite Mechanical Keyboard with multi-row instanced sculpted keycaps
- * - Dual Floating Glass IDE & Execution Output Displays
+ * Academy Developer Workstation 3D Scene (Section 06 + /academy):
+ * - Dual Curved Monitors displaying live TypeScript/AI Code & Output Analytics
+ * - Tilted CNC Graphite Mechanical Keyboard with instanced multi-color keycaps
+ * - Stacked Hardcover Programming & Engineering Reference Books
+ * - Floating Syntax Code Cards entering diagonally + Optical Conduits
  */
-export function buildAcademyLabScene({ scene, isMobile }) {
-  scene.add(new THREE.AmbientLight(0xdce6fa, 0.7));
+export function buildAcademyLabScene({ scene, isMobile, alignRight = true }) {
+  scene.add(new THREE.AmbientLight(0xdce6fa, 0.78));
 
   const key = new THREE.DirectionalLight(0xffffff, 2.2);
   key.position.set(4, 7, 5);
   scene.add(key);
 
-  const cyanLight = new THREE.PointLight(0x00d5ff, 6.0, 15, 1.4);
+  const cyanLight = new THREE.PointLight(0x00d5ff, 6.5, 17, 1.4);
   cyanLight.position.set(-3.5, 2.2, 3);
   scene.add(cyanLight);
 
-  const greenLight = new THREE.PointLight(0x45d483, 4.5, 14, 1.4);
+  const greenLight = new THREE.PointLight(0x45d483, 5.2, 16, 1.4);
   greenLight.position.set(3.2, -1.5, 3);
   scene.add(greenLight);
 
+  const purpleLight = new THREE.PointLight(0x9164ff, 4.2, 14, 1.4);
+  purpleLight.position.set(0, 3.0, -2.0);
+  scene.add(purpleLight);
+
   const root = new THREE.Group();
+  root.position.set(isMobile ? 0 : alignRight ? 1.45 : 0, isMobile ? 0.1 : -0.1, 0);
   scene.add(root);
 
-  // 1. Floating Main IDE Code Display (Upper Center)
-  const ideScreen = new THREE.Group();
-  ideScreen.position.set(-0.25, 0.72, -0.3);
-  ideScreen.rotation.set(0.08, 0.16, 0);
-
-  const ideGlass = new THREE.Mesh(
-    new THREE.BoxGeometry(2.75, 1.72, 0.06),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x00d5ff,
-      metalness: 0.15,
-      roughness: 0.12,
-      transparent: true,
-      opacity: 0.2,
-    })
-  );
-  const ideTex = createCodeScreenTexture('academy');
-  const ideFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.62, 1.58),
-    new THREE.MeshBasicMaterial({ map: ideTex })
-  );
-  ideFace.position.z = 0.036;
-  ideScreen.add(ideGlass, ideFace);
-  root.add(ideScreen);
-
-  // 2. Floating Mentor / Project Build Terminal Card (Right Side)
-  const outputCard = new THREE.Group();
-  outputCard.position.set(1.68, 0.35, 0.35);
-  outputCard.rotation.set(0.1, -0.35, -0.02);
-
-  const cardBody = new THREE.Mesh(
-    new THREE.BoxGeometry(1.18, 1.25, 0.06),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x202736,
-      metalness: 0.8,
-      roughness: 0.25,
-    })
-  );
-  const cardStripe = new THREE.Mesh(
-    new THREE.BoxGeometry(1.06, 0.08, 0.07),
-    new THREE.MeshBasicMaterial({ color: 0x45d483 })
-  );
-  cardStripe.position.y = 0.45;
-  outputCard.add(cardBody, cardStripe);
-  root.add(outputCard);
-
-  // 3. CNC Aluminum Mechanical Keyboard (Foreground Tilted)
-  const keyboard = new THREE.Group();
-  keyboard.position.set(0.1, -0.98, 0.72);
-  keyboard.rotation.set(0.56, -0.18, 0.06);
-
-  const caseMat = new THREE.MeshPhysicalMaterial({
-    color: 0x242a38,
-    metalness: 0.9,
+  const metalMat = new THREE.MeshPhysicalMaterial({
+    color: 0x222735,
+    metalness: 0.88,
     roughness: 0.24,
     clearcoat: 0.45,
   });
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.18, 1.15), caseMat);
-  keyboard.add(chassis);
+
+  // 1. Primary Wide Coding Monitor
+  const mainMonitor = new THREE.Group();
+  mainMonitor.position.set(-0.35, 0.72, -0.35);
+  mainMonitor.rotation.set(0.06, 0.16, 0);
+  const monFrame = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.56, 0.08), metalMat);
+  const monScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.42, 1.44),
+    new THREE.MeshBasicMaterial({ map: createCodeScreenTexture('academy') })
+  );
+  monScreen.position.z = 0.045;
+  mainMonitor.add(monFrame, monScreen);
+  root.add(mainMonitor);
+
+  // 2. Secondary Vertical Output / Analytics Monitor (Angled Right)
+  const subMonitor = new THREE.Group();
+  subMonitor.position.set(1.62, 0.52, 0.18);
+  subMonitor.rotation.set(0.08, -0.45, 0);
+  const subFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.55, 0.07), metalMat);
+  const subScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.06, 1.42),
+    new THREE.MeshBasicMaterial({ map: createCodeScreenTexture('analytics') })
+  );
+  subScreen.position.z = 0.04;
+  subMonitor.add(subFrame, subScreen);
+  root.add(subMonitor);
+
+  // 3. Stacked Technical Programming Books (Left Side)
+  const booksGroup = new THREE.Group();
+  booksGroup.position.set(-1.95, -0.58, 0.25);
+  booksGroup.rotation.set(0.12, 0.48, 0);
+  const bookSpecs = [
+    { title: 'AI SYSTEMS', color: '#9164FF', y: 0, ry: 0.05 },
+    { title: 'FULLSTACK TS', color: '#00D5FF', y: 0.22, ry: -0.08 },
+    { title: '3D SHADERS', color: '#45D483', y: 0.44, ry: 0.12 },
+  ];
+  bookSpecs.forEach((b) => {
+    const coverMat = new THREE.MeshStandardMaterial({
+      map: createBookCoverTexture(b.title, b.color),
+      roughness: 0.55,
+      metalness: 0.2,
+    });
+    const book = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.18, 1.38), coverMat);
+    book.position.y = b.y;
+    book.rotation.y = b.ry;
+    booksGroup.add(book);
+  });
+  root.add(booksGroup);
+
+  // 4. Floating Glass Code Snippet Panes orbiting Upper/Side Workstation
+  const snippetSpecs = [
+    { pos: [-2.05, 1.48, -0.15], rot: [0.1, 0.35, -0.05], col: 0x00d5ff, variant: 'software' },
+    { pos: [1.95, 1.62, -0.65], rot: [0.12, -0.32, 0.04], col: 0x9164ff, variant: 'hero' },
+  ];
+  const snippets = snippetSpecs.map((s, idx) => {
+    const grp = new THREE.Group();
+    const back = new THREE.Mesh(
+      new THREE.BoxGeometry(1.35, 0.84, 0.04),
+      new THREE.MeshPhysicalMaterial({ color: s.col, transparent: true, opacity: 0.22, roughness: 0.15 })
+    );
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.26, 0.76),
+      new THREE.MeshBasicMaterial({ map: createCodeScreenTexture(s.variant) })
+    );
+    face.position.z = 0.025;
+    grp.add(back, face);
+    grp.position.set(...s.pos);
+    grp.rotation.set(...s.rot);
+    root.add(grp);
+    return { mesh: grp, basePos: new THREE.Vector3(...s.pos), phase: idx * 1.5 };
+  });
+
+  // 5. CNC Aluminum Mechanical Keyboard (Foreground Tilted)
+  const keyboard = new THREE.Group();
+  keyboard.position.set(0.15, -0.98, 0.72);
+  keyboard.rotation.set(0.54, -0.18, 0.05);
+  keyboard.add(new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.18, 1.15), metalMat));
 
   const underglow = new THREE.Mesh(
     new THREE.BoxGeometry(2.96, 0.03, 1.06),
@@ -90,13 +123,8 @@ export function buildAcademyLabScene({ scene, isMobile }) {
   underglow.position.y = -0.085;
   keyboard.add(underglow);
 
-  // 4 rows x 12 columns of instanced keycaps with accent Esc/Enter caps
   const keyGeo = new THREE.BoxGeometry(0.18, 0.1, 0.18);
-  const keyMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    metalness: 0.18,
-    roughness: 0.45,
-  });
+  const keyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.18, roughness: 0.45 });
   const rows = 4;
   const cols = 12;
   const keyMesh = new THREE.InstancedMesh(keyGeo, keyMat, rows * cols);
@@ -105,6 +133,7 @@ export function buildAcademyLabScene({ scene, isMobile }) {
   const cCyan = new THREE.Color(0x00d5ff);
   const cGreen = new THREE.Color(0x45d483);
   const cPurple = new THREE.Color(0x9164ff);
+  const cOrange = new THREE.Color(0xff963d);
 
   let kIdx = 0;
   for (let r = 0; r < rows; r++) {
@@ -116,6 +145,7 @@ export function buildAcademyLabScene({ scene, isMobile }) {
       if (r === 0 && c === 0) keyMesh.setColorAt(kIdx, cCyan);
       else if (r === 2 && c === cols - 1) keyMesh.setColorAt(kIdx, cGreen);
       else if (r === 3 && c >= 4 && c <= 7) keyMesh.setColorAt(kIdx, cPurple);
+      else if (r === 0 && c === cols - 1) keyMesh.setColorAt(kIdx, cOrange);
       else keyMesh.setColorAt(kIdx, cDark);
 
       kIdx++;
@@ -124,22 +154,39 @@ export function buildAcademyLabScene({ scene, isMobile }) {
   keyMesh.instanceMatrix.needsUpdate = true;
   if (keyMesh.instanceColor) keyMesh.instanceColor.needsUpdate = true;
   keyboard.add(keyMesh);
-
   root.add(keyboard);
 
-  return { root, ideScreen, outputCard, keyboard, isMobile };
+  // 6. Optical Conduits connecting Keyboard & Snippets into Monitors
+  const conduits = [
+    createDataConduit([[0.15, -0.98, 0.72], [-0.15, -0.1, 0.2], [-0.35, 0.72, -0.35]], { color: 0x00d5ff }),
+    createDataConduit([[-2.05, 1.48, -0.15], [-1.15, 1.15, -0.25], [-0.35, 0.72, -0.35]], { color: 0x45d483 }),
+    createDataConduit([[1.95, 1.62, -0.65], [1.78, 1.1, -0.2], [1.62, 0.52, 0.18]], { color: 0x9164ff }),
+  ].map((c, idx) => {
+    root.add(c.tube, c.pulse);
+    return { ...c, speed: 0.36 + idx * 0.05, offset: idx * 0.25 };
+  });
+
+  return { root, mainMonitor, subMonitor, booksGroup, snippets, keyboard, conduits, isMobile, alignRight };
 }
 
-export function tickAcademyLabScene({ elapsed, pointer, camera, built, reducedMotion }) {
+export function tickAcademyLabScene({ elapsed, pointer, scrollProgress = 0, camera, built, reducedMotion }) {
   if (!built?.root) return;
 
-  camera.position.set(pointer.x * 0.35, 0.2 + pointer.y * 0.25, built.isMobile ? 8.6 : 6.8);
-  camera.lookAt(0, 0, 0);
+  const spread = Math.max(0, Math.min(1, (scrollProgress - 0.3) * 1.2));
+  camera.position.set(pointer.x * 0.42, 0.24 + pointer.y * 0.28, (built.isMobile ? 9.2 : 8.1) - spread * 0.65);
+  camera.lookAt(built.isMobile ? 0 : built.alignRight ? 0.68 : 0, 0, 0);
 
   if (reducedMotion) return;
 
-  built.ideScreen.position.y = 0.72 + Math.sin(elapsed * 0.7) * 0.06;
-  built.outputCard.position.y = 0.35 + Math.cos(elapsed * 0.9) * 0.08;
+  built.mainMonitor.position.y = 0.72 + Math.sin(elapsed * 0.7) * 0.06;
+  built.subMonitor.position.y = 0.52 + Math.cos(elapsed * 0.85) * 0.07;
+  built.booksGroup.position.y = -0.58 + Math.sin(elapsed * 0.65 + 1.0) * 0.05;
   built.keyboard.position.y = -0.98 + Math.sin(elapsed * 0.85) * 0.06;
-  built.keyboard.rotation.y = -0.18 + Math.sin(elapsed * 0.38) * 0.06;
+  built.snippets.forEach((s) => {
+    s.mesh.position.y = s.basePos.y + Math.sin(elapsed * 0.9 + s.phase) * 0.09;
+  });
+  built.conduits.forEach((c) => {
+    const u = (elapsed * c.speed + c.offset) % 1;
+    c.pulse.position.copy(c.curve.getPointAt(u));
+  });
 }

@@ -7,7 +7,7 @@ export function FinalCTASection({ onStartProject, onOpenContact }) {
       id="final-cta"
       className="aw-section aw-grid-bg"
       style={{
-        backgroundColor: '#05060A',
+        backgroundColor: '#050505',
         borderTop: '1px solid rgba(255, 255, 255, 0.08)',
         borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
       }}
@@ -18,8 +18,8 @@ export function FinalCTASection({ onStartProject, onOpenContact }) {
             position: 'relative',
             padding: 'clamp(36px, 6vw, 72px)',
             borderRadius: 10,
-            background: 'linear-gradient(155deg, #0D111C 0%, #07080D 100%)',
-            border: '1px solid rgba(52, 120, 246, 0.38)',
+            background: 'linear-gradient(155deg, #111116 0%, #07070A 100%)',
+            border: '1px solid rgba(255, 23, 79, 0.42)',
             boxShadow: '0 32px 80px rgba(0, 0, 0, 0.8)',
             textAlign: 'center',
             overflow: 'hidden',
@@ -30,14 +30,13 @@ export function FinalCTASection({ onStartProject, onOpenContact }) {
             style={{
               position: 'absolute',
               inset: 0,
-              background:
-                'radial-gradient(circle at 30% 0%, rgba(52, 120, 246, 0.16), transparent 52%), radial-gradient(circle at 75% 100%, rgba(255, 23, 79, 0.12), transparent 50%)',
+              background: 'radial-gradient(circle at 50% 0%, rgba(255, 23, 79, 0.14), transparent 58%)',
               pointerEvents: 'none',
             }}
           />
 
           <div style={{ position: 'relative', zIndex: 1, maxWidth: 680, margin: '0 auto' }}>
-            <TechnicalTag tone="cyan">SECTION 10 // INITIATE PROJECT</TechnicalTag>
+            <TechnicalTag tone="red">SECTION 10 // INITIATE PROJECT</TechnicalTag>
 
             <h2
               style={{
@@ -51,7 +50,7 @@ export function FinalCTASection({ onStartProject, onOpenContact }) {
             >
               HAVE AN IDEA?
               <br />
-              <span style={{ color: '#00D5FF' }}>LET&apos;S ENGINEER IT.</span>
+              <span style={{ color: '#FF174F' }}>LET&apos;S ENGINEER IT.</span>
             </h2>
 
             <p
@@ -59,7 +58,7 @@ export function FinalCTASection({ onStartProject, onOpenContact }) {
                 fontFamily: 'var(--aw-font-body)',
                 fontSize: 'clamp(0.98rem, 1.3vw, 1.12rem)',
                 lineHeight: 1.65,
-                color: '#D4DAE6',
+                color: '#C4C4CC',
                 margin: '0 auto 32px',
               }}
             >
@@ -67,7 +66,7 @@ export function FinalCTASection({ onStartProject, onOpenContact }) {
             </p>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14 }}>
-              <MagneticButton variant="blue" onClick={onStartProject}>
+              <MagneticButton variant="primary" onClick={onStartProject}>
                 <span>START YOUR PROJECT</span>
                 <ArrowRight size={16} />
               </MagneticButton>

@@ -1,25 +1,25 @@
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowUpRight, Terminal, BookOpen, Play } from 'lucide-react';
+import { ArrowUpRight, Terminal, BookOpen, Code2, Sparkles } from 'lucide-react';
 import { getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../api.js';
-import { ArchitecturalCard, MagneticButton, SectionHeader, TechnicalTag } from './AWPrimitives.jsx';
+import { FloatingTechPanel, MagneticButton, TechnicalTag } from './AWPrimitives.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const AcademyScene3D = lazy(() => import('../three/AcademyScene3D.jsx'));
 
 const LEARNING_TRACKS = [
-  { name: 'Coding & Web Architecture', color: '#00D5FF' },
-  { name: 'AI & Workflow Automation', color: '#9164FF' },
-  { name: 'Game Development', color: '#3478F6' },
-  { name: 'Video Editing & VFX', color: '#FF963D' },
-  { name: 'Practical 1-on-1 Mentorship', color: '#45D483' },
+  'Coding & Full-Stack Web',
+  'AI & Workflow Automation',
+  'Game Development',
+  'Video Editing & VFX',
+  'Practical 1-on-1 Mentorship',
 ];
 
 export function AcademyShowcaseSection({ courses = [], onOpenAcademyPage }) {
   const sectionRef = useRef(null);
-  const featured = (courses || []).slice(0, 3);
+  const featured = (courses || []).slice(0, 2);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -27,29 +27,30 @@ export function AcademyShowcaseSection({ courses = [], onOpenAcademyPage }) {
 
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        '.aw-acad-left',
-        { y: 44, x: -32, opacity: 0 },
+        '.aw-acad-left-el',
+        { y: 36, opacity: 0 },
         {
           y: 0,
-          x: 0,
           opacity: 1,
-          duration: 0.78,
+          duration: 0.72,
+          stagger: 0.09,
           ease: 'power3.out',
           clearProps: 'transform,opacity',
-          scrollTrigger: { trigger: sectionRef.current, start: 'top 78%', once: true },
+          scrollTrigger: { trigger: sectionRef.current, start: 'top 76%', once: true },
         }
       );
       gsap.fromTo(
-        '.aw-acad-right',
-        { y: -36, x: 40, opacity: 0 },
+        '.aw-acad-callout',
+        { y: -32, x: 24, opacity: 0 },
         {
           y: 0,
           x: 0,
           opacity: 1,
-          duration: 0.82,
-          ease: 'power3.out',
+          duration: 0.68,
+          stagger: 0.14,
+          ease: 'power2.out',
           clearProps: 'transform,opacity',
-          scrollTrigger: { trigger: sectionRef.current, start: 'top 78%', once: true },
+          scrollTrigger: { trigger: sectionRef.current, start: 'top 74%', once: true },
         }
       );
     }, sectionRef);
@@ -61,164 +62,190 @@ export function AcademyShowcaseSection({ courses = [], onOpenAcademyPage }) {
     <section
       id="academy-overview"
       ref={sectionRef}
-      className="aw-section"
+      className="aw-section-full aw-grid-bg"
       style={{
-        backgroundColor: '#07090F',
+        position: 'relative',
+        minHeight: 'clamp(680px, 85vh, 880px)',
+        display: 'flex',
+        alignItems: 'center',
+        paddingBlock: 'clamp(72px, 8vw, 112px)',
+        backgroundColor: '#050505',
         borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-        backgroundImage:
-          'radial-gradient(circle at 80% 42%, rgba(0, 213, 255, 0.12) 0%, rgba(69, 212, 131, 0.06) 35%, transparent 66%)',
+        overflow: 'hidden',
       }}
     >
-      <div className="aw-container">
-        <SectionHeader
-          eyebrow="SECTION 06 // DIVISION 05: ASSETS WEBER ACADEMY"
-          title="LEARN TODAY. BUILD TOMORROW."
-          accentWord="BUILD TOMORROW."
-          tone="cyan"
-          subtitle="Practical education built around real code, real software workflows, and creative production—offering free learning resources alongside guided mentorship."
-          rightSlot={
-            <MagneticButton variant="cyan" onClick={onOpenAcademyPage}>
-              <span>OPEN ACADEMY &amp; COURSES</span>
-              <ArrowUpRight size={15} />
-            </MagneticButton>
-          }
+      {/* Isolated 3D Workstation Lighting */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(circle at 72% 45%, rgba(0, 213, 255, 0.1) 0%, rgba(69, 212, 131, 0.05) 30%, #050505 70%)',
+          pointerEvents: 'none',
+          zIndex: 1,
+        }}
+      />
+
+      {/* Full-Bleed Multicolor 3D Developer Workstation */}
+      <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
+        <Suspense fallback={null}>
+          <AcademyScene3D alignRight={true} />
+        </Suspense>
+      </div>
+
+      {/* Brand Floating Callouts */}
+      <div className="aw-exhibition-callouts" aria-hidden="true">
+        <FloatingTechPanel
+          className="aw-acad-callout"
+          tone="red"
+          icon={Terminal}
+          label="ACADEMY LAB // CODE TERMINAL"
+          code="workspace.run({ track: 'fullstack-ai' })"
+          style={{ top: '16%', right: '5%' }}
         />
+        <FloatingTechPanel
+          className="aw-acad-callout"
+          tone="red"
+          icon={Code2}
+          label="PROJECT // BUILD VERIFIED"
+          code="mentor.review({ status: 'approved' })"
+          style={{ bottom: '18%', right: '34%' }}
+        />
+        <FloatingTechPanel
+          className="aw-acad-callout"
+          tone="red"
+          icon={Sparkles}
+          label="MULTI-DISCIPLINE // TRACKS"
+          code="['code', 'ai', 'game-dev', 'vfx']"
+          style={{ bottom: '18%', right: '5%' }}
+        />
+      </div>
 
-        <div
-          className="aw-acad-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1.05fr) minmax(300px, 0.95fr)',
-            gap: 24,
-            alignItems: 'stretch',
-            marginBottom: featured.length > 0 ? 28 : 0,
-          }}
-        >
-          {/* Left: Interactive Terminal Tracks & Highlights */}
-          <ArchitecturalCard tone="cyan" className="aw-acad-left" style={{ padding: 26 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', gap: 20 }}>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                  <TechnicalTag tone="green">FREE RESOURCES + GUIDED MENTORSHIP</TechnicalTag>
-                  <Terminal size={16} color="#00D5FF" />
-                </div>
+      {/* Left Foreground Brand UI */}
+      <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
+        <div style={{ maxWidth: 620 }}>
+          <div className="aw-acad-left-el" style={{ marginBottom: 18 }}>
+            <TechnicalTag tone="red">DIVISION 05 // ASSETS WEBER ACADEMY</TechnicalTag>
+          </div>
 
-                <h3 style={{ fontFamily: 'var(--aw-font-display)', fontSize: '2.1rem', color: '#FFFFFF', margin: '0 0 10px' }}>
-                  PRACTICAL TECH EDUCATION
-                </h3>
-                <p style={{ margin: '0 0 20px', fontSize: '0.92rem', lineHeight: 1.62, color: '#9DA5B4' }}>
-                  No recycled theory slides. Learn coding, full-stack engineering, AI workflow tools, game systems, and high-retention video editing through structured studio tracks.
-                </p>
-
-                <div style={{ display: 'grid', gap: 10 }}>
-                  {LEARNING_TRACKS.map((tr, i) => (
-                    <div
-                      key={tr.name}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '11px 14px',
-                        borderRadius: 6,
-                        backgroundColor: '#05070C',
-                        borderLeft: `3px solid ${tr.color}`,
-                      }}
-                    >
-                      <span style={{ fontFamily: 'var(--aw-font-heading)', fontSize: '0.94rem', color: '#FFFFFF', fontWeight: 500 }}>
-                        {tr.name}
-                      </span>
-                      <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: tr.color }}>
-                        TRACK 0{i + 1}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ paddingTop: 10 }}>
-                <MagneticButton variant="green" onClick={onOpenAcademyPage}>
-                  <BookOpen size={15} />
-                  <span>BROWSE ALL COURSES</span>
-                </MagneticButton>
-              </div>
-            </div>
-          </ArchitecturalCard>
-
-          {/* Right: 3D Coding Workstation (Keyboard + Dual IDE Screens) */}
-          <div
-            className="aw-acad-right"
+          <h2
+            className="aw-acad-left-el"
             style={{
-              minHeight: 370,
-              borderRadius: 10,
-              backgroundColor: '#05070B',
-              border: '1px solid rgba(0, 213, 255, 0.34)',
-              position: 'relative',
-              overflow: 'hidden',
+              fontFamily: 'var(--aw-font-display)',
+              fontSize: 'clamp(3rem, 6vw, 5.2rem)',
+              lineHeight: 0.9,
+              color: '#FFFFFF',
+              margin: '0 0 16px',
             }}
           >
-            <div style={{ position: 'absolute', top: 14, left: 16, zIndex: 3, pointerEvents: 'none' }}>
-              <TechnicalTag tone="cyan">3D CODING WORKSTATION // MECHANICAL + IDE</TechnicalTag>
+            LEARN TODAY. <span style={{ color: '#FF174F' }}>BUILD</span>
+            <br />
+            TOMORROW.
+          </h2>
+
+          <p
+            className="aw-acad-left-el"
+            style={{
+              fontFamily: 'var(--aw-font-body)',
+              fontSize: '0.96rem',
+              lineHeight: 1.62,
+              color: '#C4C4CC',
+              margin: '0 0 22px',
+              backgroundColor: 'rgba(5, 5, 5, 0.56)',
+              padding: '6px 10px 6px 0',
+              borderRadius: 4,
+            }}
+          >
+            Hands-on training combining coding, AI engineering, game development, video editing, and VFX—offering free learning resources alongside guided mentorship.
+          </p>
+
+          <div className="aw-acad-left-el" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: featured.length > 0 ? 18 : 24 }}>
+            {LEARNING_TRACKS.map((name) => (
+              <span
+                key={name}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: 5,
+                  backgroundColor: 'rgba(17, 17, 22, 0.86)',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  fontFamily: 'var(--aw-font-mono)',
+                  fontSize: '0.7rem',
+                  color: '#FFFFFF',
+                }}
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+
+          {featured.length > 0 && (
+            <div className="aw-acad-left-el" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 22 }}>
+              {featured.map((course) => {
+                const rawThumb = course.thumbnail || '';
+                const thumb = isGoogleDriveUrl(rawThumb)
+                  ? getGoogleDriveThumbnailUrl(rawThumb, 'w720')
+                  : rawThumb
+                  ? mediaUrl(rawThumb)
+                  : '';
+
+                return (
+                  <button
+                    key={course.id || course._id}
+                    type="button"
+                    onClick={onOpenAcademyPage}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      padding: 10,
+                      borderRadius: 8,
+                      backgroundColor: 'rgba(17, 17, 22, 0.9)',
+                      border: '1px solid rgba(255, 23, 79, 0.32)',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ width: 64, height: 48, borderRadius: 4, overflow: 'hidden', backgroundColor: '#111116', flexShrink: 0 }}>
+                      {thumb && (
+                        <img
+                          src={thumb}
+                          alt={course.title}
+                          loading="lazy"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      )}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.62rem', color: '#FF174F' }}>
+                        {course.category || 'ACADEMY COURSE'}
+                      </div>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {course.title}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-            <Suspense fallback={null}>
-              <AcademyScene3D />
-            </Suspense>
+          )}
+
+          <div className="aw-acad-left-el">
+            <MagneticButton variant="primary" onClick={onOpenAcademyPage}>
+              <BookOpen size={15} />
+              <span>ENTER ASSETS WEBER ACADEMY</span>
+              <ArrowUpRight size={15} />
+            </MagneticButton>
           </div>
         </div>
-
-        {/* Real Live Course Preview Row if courses exist in MongoDB */}
-        {featured.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 18 }}>
-            {featured.map((course) => {
-              const rawThumb = course.thumbnail || '';
-              const thumb = isGoogleDriveUrl(rawThumb)
-                ? getGoogleDriveThumbnailUrl(rawThumb, 'w720')
-                : rawThumb
-                ? mediaUrl(rawThumb)
-                : '';
-
-              return (
-                <ArchitecturalCard
-                  key={course.id || course._id}
-                  tone="cyan"
-                  onClick={onOpenAcademyPage}
-                  style={{ padding: 0, cursor: 'pointer', overflow: 'hidden' }}
-                >
-                  <div style={{ position: 'relative', height: 156, backgroundColor: '#090D16' }}>
-                    {thumb ? (
-                      <img
-                        src={thumb}
-                        alt={course.title}
-                        loading="lazy"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <div style={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center', color: '#00D5FF' }}>
-                        <Play size={28} />
-                      </div>
-                    )}
-                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(7,9,15,0.94), transparent 55%)' }} />
-                  </div>
-                  <div style={{ padding: '16px 18px' }}>
-                    <TechnicalTag tone="cyan">{course.category || 'Academy Course'}</TechnicalTag>
-                    <h4 style={{ fontFamily: 'var(--aw-font-heading)', fontSize: '1.02rem', fontWeight: 600, color: '#FFFFFF', margin: '10px 0 4px' }}>
-                      {course.title}
-                    </h4>
-                  </div>
-                </ArchitecturalCard>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       <style>{`
-        @media (max-width: 960px) {
-          .aw-acad-grid {
-            grid-template-columns: 1fr !important;
-          }
+        @media (max-width: 1024px) {
+          .aw-exhibition-callouts { display: none; }
         }
       `}</style>
     </section>

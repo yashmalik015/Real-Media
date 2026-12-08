@@ -3,7 +3,7 @@ import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Film, Sparkles, Gamepad2, Box, ArrowUpRight, Play } from 'lucide-react';
 import { getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../api.js';
-import { ArchitecturalCard, MagneticButton, SectionHeader, TechnicalTag } from './AWPrimitives.jsx';
+import { FloatingTechPanel, MagneticButton, TechnicalTag } from './AWPrimitives.jsx';
 import { FuturisticVideoPlayer } from '../ui/FuturisticVideoPlayer.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -11,38 +11,10 @@ gsap.registerPlugin(ScrollTrigger);
 const CreativeScene3D = lazy(() => import('../three/CreativeScene3D.jsx'));
 
 const CREATIVE_DISCIPLINES = [
-  {
-    id: 'video',
-    label: 'Cinematic Production & Editing',
-    icon: Film,
-    tone: 'orange',
-    color: '#FF963D',
-    detail: 'High-retention brand films, trailers, music videos, and short-form edits.',
-  },
-  {
-    id: 'vfx',
-    label: 'VFX & Compositing',
-    icon: Sparkles,
-    tone: 'purple',
-    color: '#9164FF',
-    detail: 'Camera tracking, CGI integration, particle systems, and finishing.',
-  },
-  {
-    id: '3d',
-    label: '3D Animation & Motion',
-    icon: Box,
-    tone: 'cyan',
-    color: '#00D5FF',
-    detail: 'Interactive WebGL scenes, product renders, and dynamic motion graphics.',
-  },
-  {
-    id: 'game',
-    label: 'Game Development',
-    icon: Gamepad2,
-    tone: 'blue',
-    color: '#3478F6',
-    detail: 'Interactive 2D/3D gameplay systems, experiential worlds & gaming reels.',
-  },
+  { id: 'video', label: 'Video & Cinema Production', icon: Film },
+  { id: 'vfx', label: 'VFX & Alpha Compositing', icon: Sparkles },
+  { id: '3d', label: '3D Motion Graphics', icon: Box },
+  { id: 'game', label: 'Game Development', icon: Gamepad2 },
 ];
 
 export function CreativeTechnologySection({ portfolio = [], onOpenWork }) {
@@ -62,27 +34,29 @@ export function CreativeTechnologySection({ portfolio = [], onOpenWork }) {
 
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        '.aw-creative-left',
-        { x: -64, opacity: 0 },
+        '.aw-creative-el',
+        { x: 56, opacity: 0 },
         {
           x: 0,
           opacity: 1,
-          duration: 0.82,
+          duration: 0.78,
+          stagger: 0.1,
           ease: 'power3.out',
           clearProps: 'transform,opacity',
-          scrollTrigger: { trigger: sectionRef.current, start: 'top 78%', once: true },
+          scrollTrigger: { trigger: sectionRef.current, start: 'top 76%', once: true },
         }
       );
       gsap.fromTo(
-        '.aw-creative-right',
-        { x: 64, opacity: 0 },
+        '.aw-creative-callout',
+        { x: -40, opacity: 0 },
         {
           x: 0,
           opacity: 1,
-          duration: 0.82,
-          ease: 'power3.out',
+          duration: 0.7,
+          stagger: 0.14,
+          ease: 'power2.out',
           clearProps: 'transform,opacity',
-          scrollTrigger: { trigger: sectionRef.current, start: 'top 78%', once: true },
+          scrollTrigger: { trigger: sectionRef.current, start: 'top 74%', once: true },
         }
       );
     }, sectionRef);
@@ -94,175 +68,213 @@ export function CreativeTechnologySection({ portfolio = [], onOpenWork }) {
     <section
       id="creative-tech"
       ref={sectionRef}
-      className="aw-section"
+      className="aw-section-full aw-grid-bg"
       style={{
-        backgroundColor: '#050507',
+        position: 'relative',
+        minHeight: 'clamp(700px, 86vh, 900px)',
+        display: 'flex',
+        alignItems: 'center',
+        paddingBlock: 'clamp(72px, 8vw, 112px)',
+        backgroundColor: '#0A0A0D',
         borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-        backgroundImage:
-          'radial-gradient(circle at 18% 45%, rgba(255, 150, 61, 0.12) 0%, rgba(145, 100, 255, 0.08) 34%, transparent 66%)',
+        overflow: 'hidden',
       }}
     >
-      <div className="aw-container">
-        <SectionHeader
-          eyebrow="SECTION 05 // DIVISION 04: CREATIVE TECHNOLOGY"
-          title="WHERE TECHNOLOGY MEETS CREATIVITY."
-          accentWord="CREATIVITY."
-          tone="orange"
-          subtitle="Combining engineering discipline with visual storytelling—across cinema editing, VFX compositing, 3D graphics, and interactive game development."
-          rightSlot={
-            <MagneticButton variant="orange" onClick={onOpenWork}>
-              <span>EXPLORE FULL ARCHIVE</span>
-              <ArrowUpRight size={15} />
-            </MagneticButton>
-          }
-        />
+      {/* Subtle 3D Lighting Halo behind left Cinema Rig */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(circle at 26% 48%, rgba(255, 150, 61, 0.12) 0%, rgba(145, 100, 255, 0.08) 32%, #0A0A0D 70%)',
+          pointerEvents: 'none',
+          zIndex: 1,
+        }}
+      />
 
-        {/* 3D Cinema Camera / Timeline / Controller + Discipline Matrix */}
+      {/* Full-Bleed Multicolor 3D Cinema Camera, VFX Stack & Controller Rig */}
+      <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
+        <Suspense fallback={null}>
+          <CreativeScene3D alignLeft={true} />
+        </Suspense>
+      </div>
+
+      {/* Brand Telemetry Callout Panels */}
+      <div className="aw-exhibition-callouts" aria-hidden="true">
+        <FloatingTechPanel
+          className="aw-creative-callout"
+          tone="red"
+          icon={Film}
+          label="RENDER ENGINE // FRAME COMPLETE"
+          code="timeline.render({ codec: 'prores-4k' })"
+          style={{ top: '16%', left: '5%' }}
+        />
+        <FloatingTechPanel
+          className="aw-creative-callout"
+          tone="red"
+          icon={Sparkles}
+          label="VFX COMPOSITOR // ALPHA PASS"
+          code="comp.merge([footage, depth, grade])"
+          style={{ bottom: '18%', left: '5%' }}
+        />
+        <FloatingTechPanel
+          className="aw-creative-callout"
+          tone="red"
+          icon={Gamepad2}
+          label="GAME ENGINE // 3D INTERACTIVE"
+          code="scene.step({ physics: '60fps' })"
+          style={{ top: '62%', left: '34%' }}
+        />
+      </div>
+
+      {/* Right Foreground Studio Story + Real Production Reels (Brand UI) */}
+      <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
         <div
-          className="aw-creative-split"
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(300px, 0.96fr) minmax(0, 1.04fr)',
-            gap: 24,
-            alignItems: 'stretch',
-            marginBottom: creativeItems.length > 0 ? 28 : 0,
+            marginLeft: 'auto',
+            maxWidth: 620,
+            backgroundColor: 'rgba(17, 17, 22, 0.88)',
+            border: '1px solid rgba(255, 23, 79, 0.34)',
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+            borderRadius: 12,
+            padding: 'clamp(22px, 3.5vw, 34px)',
+            boxShadow: '0 28px 72px rgba(0, 0, 0, 0.82)',
           }}
         >
-          <div
-            className="aw-creative-left"
-            style={{
-              minHeight: 370,
-              borderRadius: 10,
-              backgroundColor: '#09090F',
-              border: '1px solid rgba(255, 150, 61, 0.34)',
-              position: 'relative',
-              overflow: 'hidden',
-            }}
-          >
-            <div style={{ position: 'absolute', top: 14, left: 16, zIndex: 3, pointerEvents: 'none' }}>
-              <TechnicalTag tone="orange">3D CAMERA + NLE TIMELINE + GAME CONTROLLER</TechnicalTag>
-            </div>
-            <Suspense fallback={null}>
-              <CreativeScene3D />
-            </Suspense>
+          <div className="aw-creative-el" style={{ marginBottom: 14 }}>
+            <TechnicalTag tone="red">DIVISION 04 // CREATIVE TECHNOLOGY</TechnicalTag>
           </div>
 
+          <h2
+            className="aw-creative-el"
+            style={{
+              fontFamily: 'var(--aw-font-display)',
+              fontSize: 'clamp(2.8rem, 5.2vw, 4.6rem)',
+              lineHeight: 0.9,
+              color: '#FFFFFF',
+              margin: '0 0 14px',
+            }}
+          >
+            WHERE ENGINEERING MEETS{' '}
+            <span style={{ color: '#FF174F' }}>CREATIVITY.</span>
+          </h2>
+
+          <p className="aw-creative-el" style={{ margin: '0 0 20px', fontSize: '0.94rem', lineHeight: 1.62, color: '#C4C4CC' }}>
+            Cinema camera production, multi-layer VFX compositing, 3D motion graphics, high-retention video editing, and interactive game development.
+          </p>
+
           <div
-            className="aw-creative-right"
+            className="aw-creative-el"
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))',
-              gap: 16,
+              gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+              gap: 10,
+              marginBottom: creativeItems.length > 0 ? 18 : 22,
             }}
           >
             {CREATIVE_DISCIPLINES.map((disc) => {
               const Icon = disc.icon;
               return (
-                <ArchitecturalCard key={disc.id} tone={disc.tone} style={{ padding: 20 }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div
-                      style={{
-                        width: 38,
-                        height: 38,
-                        borderRadius: 6,
-                        backgroundColor: `${disc.color}1f`,
-                        border: `1px solid ${disc.color}55`,
-                        display: 'grid',
-                        placeItems: 'center',
-                        color: disc.color,
-                      }}
-                    >
-                      <Icon size={18} />
-                    </div>
-                    <h3 style={{ fontFamily: 'var(--aw-font-heading)', fontSize: '1.05rem', fontWeight: 600, color: '#FFFFFF', margin: 0 }}>
-                      {disc.label}
-                    </h3>
-                    <p style={{ margin: 0, fontSize: '0.86rem', lineHeight: 1.55, color: '#9DA5B4' }}>
-                      {disc.detail}
-                    </p>
-                  </div>
-                </ArchitecturalCard>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Highlighted Real Production Media */}
-        {creativeItems.length > 0 && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 18 }}>
-            {creativeItems.map((item) => {
-              const rawMedia = item.mediaUrl || item.videoUrl || item.thumbnail || '';
-              const isDrive = isGoogleDriveUrl(rawMedia);
-              const thumb =
-                item.thumbnail && !item.thumbnail.includes('res.cloudinary.com')
-                  ? isGoogleDriveUrl(item.thumbnail)
-                    ? getGoogleDriveThumbnailUrl(item.thumbnail, 'w720')
-                    : mediaUrl(item.thumbnail)
-                  : isDrive
-                  ? getGoogleDriveThumbnailUrl(rawMedia, 'w720')
-                  : '';
-
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setPreviewItem(item)}
+                <div
+                  key={disc.id}
                   style={{
-                    position: 'relative',
-                    padding: 0,
-                    borderRadius: 8,
-                    overflow: 'hidden',
-                    backgroundColor: '#0A0A0D',
-                    border: '1px solid rgba(255, 150, 61, 0.24)',
-                    textAlign: 'left',
-                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '10px 12px',
+                    borderRadius: 6,
+                    backgroundColor: 'rgba(10, 10, 13, 0.85)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    fontFamily: 'var(--aw-font-mono)',
+                    fontSize: '0.72rem',
+                    color: '#FFFFFF',
                   }}
                 >
-                  <div style={{ position: 'relative', height: 195, backgroundColor: '#07070A', overflow: 'hidden' }}>
-                    {thumb ? (
-                      <img
-                        src={thumb}
-                        alt={item.title}
-                        loading="lazy"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <div style={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center', color: '#9DA5B4', fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem' }}>
-                        PRODUCTION REEL
-                      </div>
-                    )}
-                    <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(5,5,5,0.92), transparent 60%)' }} />
-                    <span
-                      style={{
-                        position: 'absolute',
-                        right: 12,
-                        bottom: 12,
-                        width: 38,
-                        height: 38,
-                        borderRadius: '50%',
-                        backgroundColor: 'rgba(255, 150, 61, 0.92)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        color: '#050505',
-                      }}
-                    >
-                      <Play size={15} fill="#050505" />
-                    </span>
-                  </div>
-                  <div style={{ padding: '14px 16px' }}>
-                    <TechnicalTag tone="orange">{item.service || 'Creative Tech'}</TechnicalTag>
-                    <div style={{ fontFamily: 'var(--aw-font-heading)', fontSize: '0.98rem', fontWeight: 600, color: '#FFFFFF', marginTop: 8 }}>
-                      {item.title}
-                    </div>
-                  </div>
-                </button>
+                  <Icon size={15} color="#FF174F" />
+                  <span>{disc.label}</span>
+                </div>
               );
             })}
           </div>
-        )}
+
+          {creativeItems.length > 0 && (
+            <div className="aw-creative-el" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12, marginBottom: 20 }}>
+              {creativeItems.map((item) => {
+                const rawMedia = item.mediaUrl || item.videoUrl || item.thumbnail || '';
+                const isDrive = isGoogleDriveUrl(rawMedia);
+                const thumb =
+                  item.thumbnail && !item.thumbnail.includes('res.cloudinary.com')
+                    ? isGoogleDriveUrl(item.thumbnail)
+                      ? getGoogleDriveThumbnailUrl(item.thumbnail, 'w720')
+                      : mediaUrl(item.thumbnail)
+                    : isDrive
+                    ? getGoogleDriveThumbnailUrl(rawMedia, 'w720')
+                    : '';
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setPreviewItem(item)}
+                    style={{
+                      position: 'relative',
+                      padding: 0,
+                      borderRadius: 8,
+                      overflow: 'hidden',
+                      backgroundColor: '#050505',
+                      border: '1px solid rgba(255, 23, 79, 0.3)',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ position: 'relative', height: 112, backgroundColor: '#07070A', overflow: 'hidden' }}>
+                      {thumb && (
+                        <img
+                          src={thumb}
+                          alt={item.title}
+                          loading="lazy"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      )}
+                      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(5,5,5,0.92), transparent 55%)' }} />
+                      <span
+                        style={{
+                          position: 'absolute',
+                          right: 10,
+                          bottom: 10,
+                          width: 30,
+                          height: 30,
+                          borderRadius: '50%',
+                          backgroundColor: '#FF174F',
+                          display: 'grid',
+                          placeItems: 'center',
+                          color: '#FFFFFF',
+                        }}
+                      >
+                        <Play size={12} fill="#FFFFFF" />
+                      </span>
+                    </div>
+                    <div style={{ padding: '8px 10px', fontSize: '0.82rem', fontWeight: 600, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {item.title}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="aw-creative-el">
+            <MagneticButton variant="primary" onClick={onOpenWork}>
+              <span>EXPLORE WORK ARCHIVE</span>
+              <ArrowUpRight size={15} />
+            </MagneticButton>
+          </div>
+        </div>
       </div>
 
       {previewItem && (
@@ -287,7 +299,7 @@ export function CreativeTechnologySection({ portfolio = [], onOpenWork }) {
               width: '100%',
               maxWidth: 900,
               backgroundColor: '#0A0A0D',
-              border: '1px solid rgba(255, 150, 61, 0.4)',
+              border: '1px solid rgba(255, 23, 79, 0.45)',
               borderRadius: 10,
               overflow: 'hidden',
             }}
@@ -310,10 +322,8 @@ export function CreativeTechnologySection({ portfolio = [], onOpenWork }) {
       )}
 
       <style>{`
-        @media (max-width: 960px) {
-          .aw-creative-split {
-            grid-template-columns: 1fr !important;
-          }
+        @media (max-width: 1024px) {
+          .aw-exhibition-callouts { display: none; }
         }
       `}</style>
     </section>

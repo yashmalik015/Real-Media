@@ -1,14 +1,12 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { ArrowRight, Play, Pause } from 'lucide-react';
-import { MagneticButton, SectionHeader, TechnicalTag } from './AWPrimitives.jsx';
+import { ArrowRight, Play, Pause, Cpu, Workflow, Zap } from 'lucide-react';
+import { FloatingTechPanel, MagneticButton, TechnicalTag } from './AWPrimitives.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const AICoreScene3D = lazy(() => import('../three/AICoreScene3D.jsx'));
-
-const STAGE_ACCENTS = ['#00D5FF', '#9164FF', '#3478F6', '#45D483', '#FF963D'];
 
 const WORKFLOW_EXAMPLES = [
   {
@@ -74,30 +72,29 @@ export function AIEngineeringSection({ onBuildAI, onOpenSolutions }) {
 
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        '.aw-ai-canvas-card',
-        { y: 48, scale: 0.94, opacity: 0 },
-        {
-          y: 0,
-          scale: 1,
-          opacity: 1,
-          duration: 0.8,
-          ease: 'power3.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: { trigger: sectionRef.current, start: 'top 80%', once: true },
-        }
-      );
-
-      gsap.fromTo(
-        '.aw-ai-stage-step',
-        { x: 42, opacity: 0 },
+        '.aw-ai-panel-el',
+        { x: 56, opacity: 0 },
         {
           x: 0,
           opacity: 1,
-          duration: 0.52,
+          duration: 0.72,
           stagger: 0.08,
-          ease: 'power2.out',
+          ease: 'power3.out',
           clearProps: 'transform,opacity',
           scrollTrigger: { trigger: sectionRef.current, start: 'top 76%', once: true },
+        }
+      );
+      gsap.fromTo(
+        '.aw-ai-callout',
+        { y: 36, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.7,
+          stagger: 0.14,
+          ease: 'power2.out',
+          clearProps: 'transform,opacity',
+          scrollTrigger: { trigger: sectionRef.current, start: 'top 74%', once: true },
         }
       );
     }, sectionRef);
@@ -109,35 +106,125 @@ export function AIEngineeringSection({ onBuildAI, onOpenSolutions }) {
     <section
       id="ai-engineering"
       ref={sectionRef}
-      className="aw-section"
+      className="aw-section-full aw-grid-bg"
       style={{
-        backgroundColor: '#050508',
+        position: 'relative',
+        minHeight: 'clamp(700px, 88vh, 920px)',
+        display: 'flex',
+        alignItems: 'center',
+        paddingBlock: 'clamp(72px, 8vw, 112px)',
+        backgroundColor: '#0A0A0D',
         borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-        backgroundImage:
-          'radial-gradient(circle at 22% 55%, rgba(145, 100, 255, 0.14) 0%, rgba(69, 212, 131, 0.06) 35%, transparent 65%)',
+        overflow: 'hidden',
       }}
     >
-      <div className="aw-container">
-        <SectionHeader
-          eyebrow="SECTION 03 // DIVISION 02: AI & AUTOMATION"
-          title="INTELLIGENCE THAT GETS THINGS DONE."
-          accentWord="GETS THINGS DONE."
-          tone="purple"
-          subtitle="Select a workflow blueprint below to see how custom AI agents, decision routers, and green business automations execute real work."
-        />
+      {/* Subtle localized 3D scene lighting behind left neural environment */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(circle at 26% 50%, rgba(145, 100, 255, 0.14) 0%, rgba(0, 213, 255, 0.06) 28%, #0A0A0D 70%)',
+          pointerEvents: 'none',
+          zIndex: 1,
+        }}
+      />
 
-        {/* Workflow Selector Pills + Auto-Play Toggle */}
+      {/* Full-Bleed Multicolor 3D Neural Core + GLSL Floor Environment */}
+      <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
+        <Suspense fallback={null}>
+          <AICoreScene3D activeStage={activeStage} alignLeft={true} />
+        </Suspense>
+      </div>
+
+      {/* Brand-styled Floating Telemetry Panels */}
+      <div className="aw-exhibition-callouts" aria-hidden="true">
+        <FloatingTechPanel
+          className="aw-ai-callout"
+          tone="red"
+          icon={Cpu}
+          label="NEURAL CORE // AGENT ACTIVE"
+          code={`stage[${activeStage + 1}] -> "${workflow.stages[activeStage].stage}"`}
+          style={{ top: '16%', left: '5%' }}
+        />
+        <FloatingTechPanel
+          className="aw-ai-callout"
+          tone="red"
+          icon={Workflow}
+          label="WORKFLOW // EXECUTION READY"
+          code="trigger.dispatch({ crm: true, whatsapp: true })"
+          style={{ bottom: '18%', left: '6%' }}
+        />
+        <FloatingTechPanel
+          className="aw-ai-callout"
+          tone="red"
+          icon={Zap}
+          label="SYNAPTIC BUS // STREAMING"
+          code="tokens.route({ latency: 'realtime' })"
+          style={{ top: '58%', left: '34%' }}
+        />
+      </div>
+
+      {/* Right Foreground Interactive Workflow Console (Original Assets Weber Brand UI) */}
+      <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
         <div
           style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 12,
-            marginBottom: 24,
+            marginLeft: 'auto',
+            maxWidth: 620,
+            backgroundColor: 'rgba(17, 17, 22, 0.88)',
+            border: '1px solid rgba(255, 23, 79, 0.34)',
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+            borderRadius: 12,
+            padding: 'clamp(22px, 3.5vw, 34px)',
+            boxShadow: '0 28px 72px rgba(0, 0, 0, 0.82)',
           }}
         >
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <div className="aw-ai-panel-el" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+            <TechnicalTag tone="red">DIVISION 02 // AI &amp; AUTOMATION</TechnicalTag>
+            <button
+              type="button"
+              onClick={() => setAutoCycle((c) => !c)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 12px',
+                borderRadius: 4,
+                fontFamily: 'var(--aw-font-mono)',
+                fontSize: '0.68rem',
+                color: '#FF174F',
+                backgroundColor: 'rgba(255, 23, 79, 0.1)',
+                border: '1px solid rgba(255, 23, 79, 0.34)',
+                cursor: 'pointer',
+              }}
+            >
+              {autoCycle ? <Pause size={12} /> : <Play size={12} />}
+              <span>{autoCycle ? 'Pause' : 'Play'}</span>
+            </button>
+          </div>
+
+          <h2
+            className="aw-ai-panel-el"
+            style={{
+              fontFamily: 'var(--aw-font-display)',
+              fontSize: 'clamp(2.6rem, 5vw, 4.4rem)',
+              lineHeight: 0.92,
+              color: '#FFFFFF',
+              margin: '0 0 12px',
+            }}
+          >
+            INTELLIGENCE THAT{' '}
+            <span style={{ color: '#FF174F' }}>AUTOMATES</span> WORK.
+          </h2>
+
+          <p className="aw-ai-panel-el" style={{ margin: '0 0 18px', fontSize: '0.94rem', lineHeight: 1.6, color: '#C4C4CC' }}>
+            Watch data enter the neural processing layer and trigger automated business actions across WhatsApp, CRM records, and internal operations.
+          </p>
+
+          {/* Workflow Selector */}
+          <div className="aw-ai-panel-el" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
             {WORKFLOW_EXAMPLES.map((wf, idx) => {
               const active = idx === selectedWorkflowIdx;
               return (
@@ -149,17 +236,15 @@ export function AIEngineeringSection({ onBuildAI, onOpenSolutions }) {
                     setActiveStage(0);
                   }}
                   style={{
-                    padding: '9px 16px',
-                    borderRadius: 5,
+                    padding: '7px 12px',
+                    borderRadius: 4,
                     fontFamily: 'var(--aw-font-mono)',
-                    fontSize: '0.72rem',
+                    fontSize: '0.68rem',
                     fontWeight: 600,
-                    letterSpacing: '0.06em',
-                    color: active ? '#FFFFFF' : '#9DA5B4',
-                    backgroundColor: active ? '#9164FF' : '#0B0D14',
-                    border: `1px solid ${active ? '#9164FF' : 'rgba(255, 255, 255, 0.1)'}`,
+                    color: '#FFFFFF',
+                    backgroundColor: active ? '#FF174F' : 'rgba(255,255,255,0.04)',
+                    border: `1px solid ${active ? '#FF174F' : 'rgba(255,255,255,0.12)'}`,
                     cursor: 'pointer',
-                    transition: 'all 0.2s ease',
                   }}
                 >
                   {wf.name}
@@ -168,166 +253,57 @@ export function AIEngineeringSection({ onBuildAI, onOpenSolutions }) {
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setAutoCycle((c) => !c)}
-            aria-label={autoCycle ? 'Pause AI workflow simulation' : 'Play AI workflow simulation'}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '8px 14px',
-              borderRadius: 5,
-              fontFamily: 'var(--aw-font-mono)',
-              fontSize: '0.7rem',
-              color: '#45D483',
-              backgroundColor: 'rgba(69, 212, 131, 0.08)',
-              border: '1px solid rgba(69, 212, 131, 0.35)',
-              cursor: 'pointer',
-            }}
-          >
-            {autoCycle ? <Pause size={13} /> : <Play size={13} />}
-            <span>{autoCycle ? 'Pause Simulation' : 'Resume Simulation'}</span>
-          </button>
-        </div>
-
-        {/* Left 3D NPU Matrix Canvas + Right 5-Stage Automation Trace */}
-        <div
-          className="aw-ai-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(280px, 0.95fr) minmax(0, 1.15fr)',
-            gap: 24,
-            alignItems: 'stretch',
-          }}
-        >
-          <div
-            className="aw-ai-canvas-card"
-            style={{
-              minHeight: 370,
-              borderRadius: 10,
-              backgroundColor: '#090B12',
-              border: '1px solid rgba(145, 100, 255, 0.34)',
-              position: 'relative',
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                position: 'absolute',
-                top: 14,
-                left: 16,
-                zIndex: 3,
-                pointerEvents: 'none',
-              }}
-            >
-              <TechnicalTag tone="purple">NPU TENSOR MATRIX // {workflow.tag}</TechnicalTag>
-            </div>
-            <Suspense fallback={null}>
-              <AICoreScene3D activeStage={activeStage} />
-            </Suspense>
+          {/* 5 Interactive Stage Rows */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
+            {workflow.stages.map((st, idx) => {
+              const isSelected = idx === activeStage;
+              return (
+                <button
+                  key={st.stage}
+                  type="button"
+                  className="aw-ai-panel-el"
+                  onClick={() => {
+                    setAutoCycle(false);
+                    setActiveStage(idx);
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    padding: '10px 14px',
+                    borderRadius: 6,
+                    backgroundColor: isSelected ? 'rgba(255, 23, 79, 0.14)' : 'rgba(10, 10, 13, 0.72)',
+                    border: `1px solid ${isSelected ? '#FF174F' : 'rgba(255, 255, 255, 0.08)'}`,
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                  }}
+                >
+                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.66rem', color: isSelected ? '#FF174F' : '#92929B', marginBottom: 2 }}>
+                    0{idx + 1} // {st.stage}
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: isSelected ? '#FFFFFF' : '#92929B', lineHeight: 1.45 }}>
+                    {st.detail}
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
-          <div
-            style={{
-              padding: '24px clamp(18px, 3vw, 28px)',
-              borderRadius: 10,
-              backgroundColor: '#0A0D14',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: 14,
-            }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {workflow.stages.map((st, idx) => {
-                const isSelected = idx === activeStage;
-                const stageCol = STAGE_ACCENTS[idx % STAGE_ACCENTS.length];
-                return (
-                  <button
-                    key={st.stage}
-                    type="button"
-                    className="aw-ai-stage-step"
-                    onClick={() => {
-                      setAutoCycle(false);
-                      setActiveStage(idx);
-                    }}
-                    style={{
-                      textAlign: 'left',
-                      padding: '13px 16px',
-                      borderRadius: 6,
-                      backgroundColor: isSelected ? `${stageCol}18` : '#0E121C',
-                      border: `1px solid ${isSelected ? stageCol : 'rgba(255, 255, 255, 0.08)'}`,
-                      cursor: 'pointer',
-                      transition: 'all 0.22s ease',
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: 4,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: 'var(--aw-font-mono)',
-                          fontSize: '0.7rem',
-                          fontWeight: 600,
-                          letterSpacing: '0.1em',
-                          color: isSelected ? stageCol : '#9DA5B4',
-                        }}
-                      >
-                        0{idx + 1} // {st.stage}
-                      </span>
-                      {isSelected && (
-                        <span
-                          style={{
-                            width: 7,
-                            height: 7,
-                            borderRadius: '50%',
-                            backgroundColor: stageCol,
-                          }}
-                        />
-                      )}
-                    </div>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: '0.88rem',
-                        lineHeight: 1.5,
-                        color: isSelected ? '#FFFFFF' : '#9DA5B4',
-                      }}
-                    >
-                      {st.detail}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div style={{ paddingTop: 6, display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-              <MagneticButton variant="purple" onClick={onBuildAI}>
-                <span>BUILD YOUR AI SYSTEM</span>
-                <ArrowRight size={15} />
+          <div className="aw-ai-panel-el" style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+            <MagneticButton variant="primary" onClick={onBuildAI}>
+              <span>BUILD YOUR AI SYSTEM</span>
+              <ArrowRight size={15} />
+            </MagneticButton>
+            {onOpenSolutions && (
+              <MagneticButton variant="secondary" onClick={onOpenSolutions}>
+                <span>VIEW AI SOLUTIONS</span>
               </MagneticButton>
-              {onOpenSolutions && (
-                <MagneticButton variant="secondary" onClick={onOpenSolutions}>
-                  <span>AI ARCHITECTURE SPEC</span>
-                </MagneticButton>
-              )}
-            </div>
+            )}
           </div>
         </div>
       </div>
 
       <style>{`
-        @media (max-width: 960px) {
-          .aw-ai-grid {
-            grid-template-columns: 1fr !important;
-          }
+        @media (max-width: 1024px) {
+          .aw-exhibition-callouts { display: none; }
         }
       `}</style>
     </section>

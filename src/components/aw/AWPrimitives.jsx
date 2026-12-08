@@ -1,66 +1,8 @@
 import { useRef, useState } from 'react';
 import { playClickSound, playHoverSound } from '../../utils/audio.js';
 
-const ACCENT_MAP = {
-  red: {
-    hex: '#FF174F',
-    soft: 'rgba(255, 23, 79, 0.11)',
-    border: 'rgba(255, 23, 79, 0.35)',
-    gradient: 'linear-gradient(135deg, #FF174F, #B90E36)',
-  },
-  blue: {
-    hex: '#3478F6',
-    soft: 'rgba(52, 120, 246, 0.12)',
-    border: 'rgba(52, 120, 246, 0.38)',
-    gradient: 'linear-gradient(135deg, #3478F6, #1B55C4)',
-  },
-  cyan: {
-    hex: '#00D5FF',
-    soft: 'rgba(0, 213, 255, 0.11)',
-    border: 'rgba(0, 213, 255, 0.38)',
-    gradient: 'linear-gradient(135deg, #00D5FF, #008BB5)',
-  },
-  purple: {
-    hex: '#9164FF',
-    soft: 'rgba(145, 100, 255, 0.12)',
-    border: 'rgba(145, 100, 255, 0.38)',
-    gradient: 'linear-gradient(135deg, #9164FF, #6738E6)',
-  },
-  violet: {
-    hex: '#B56BFF',
-    soft: 'rgba(181, 107, 255, 0.12)',
-    border: 'rgba(181, 107, 255, 0.38)',
-    gradient: 'linear-gradient(135deg, #B56BFF, #7D36D9)',
-  },
-  green: {
-    hex: '#45D483',
-    soft: 'rgba(69, 212, 131, 0.11)',
-    border: 'rgba(69, 212, 131, 0.38)',
-    gradient: 'linear-gradient(135deg, #45D483, #239655)',
-  },
-  orange: {
-    hex: '#FF963D',
-    soft: 'rgba(255, 150, 61, 0.12)',
-    border: 'rgba(255, 150, 61, 0.38)',
-    gradient: 'linear-gradient(135deg, #FF963D, #D66912)',
-  },
-  silver: {
-    hex: '#D4DAE6',
-    soft: 'rgba(212, 218, 230, 0.08)',
-    border: 'rgba(212, 218, 230, 0.25)',
-    gradient: 'linear-gradient(135deg, #D4DAE6, #8D96A8)',
-  },
-  neutral: {
-    hex: '#92929B',
-    soft: 'rgba(255, 255, 255, 0.04)',
-    border: 'rgba(255, 255, 255, 0.1)',
-    gradient: 'linear-gradient(135deg, #2B2F3B, #161821)',
-  },
-};
-
 /**
- * MagneticButton — subtle pointer-reactive button on desktop pointers.
- * Supports primary (red), blue, cyan, purple, green, orange, or secondary styles.
+ * MagneticButton — preserves original Assets Weber primary (#FF174F) & secondary button styling.
  */
 export function MagneticButton({
   children,
@@ -88,21 +30,7 @@ export function MagneticButton({
     setOffset({ x: dx, y: dy });
   };
 
-  const variantClass =
-    variant === 'secondary'
-      ? 'aw-btn-secondary'
-      : variant === 'blue'
-      ? 'aw-btn-blue'
-      : 'aw-btn-primary';
-
-  const customTone = ACCENT_MAP[variant];
-  const toneStyle =
-    variant !== 'primary' && variant !== 'secondary' && variant !== 'blue' && customTone
-      ? {
-          background: customTone.gradient,
-          boxShadow: `0 12px 30px ${customTone.soft}`,
-        }
-      : {};
+  const variantClass = variant === 'secondary' ? 'aw-btn-secondary' : 'aw-btn-primary';
 
   return (
     <button
@@ -123,7 +51,6 @@ export function MagneticButton({
       className={`${variantClass} ${className}`}
       style={{
         transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
-        ...toneStyle,
         ...style,
       }}
       {...rest}
@@ -134,19 +61,16 @@ export function MagneticButton({
 }
 
 /**
- * SectionHeader — architectural section heading with domain-matched accent tone.
+ * SectionHeader — standardized brand heading (#FFFFFF display + #FF174F accent word).
  */
 export function SectionHeader({
   eyebrow,
   title,
   accentWord,
-  tone = 'blue',
   subtitle,
   align = 'left',
   rightSlot = null,
 }) {
-  const accent = ACCENT_MAP[tone] || ACCENT_MAP.blue;
-
   const renderTitle = () => {
     if (!accentWord || !title.includes(accentWord)) {
       return title;
@@ -155,7 +79,7 @@ export function SectionHeader({
     return (
       <>
         {parts[0]}
-        <span style={{ color: accent.hex }}>{accentWord}</span>
+        <span style={{ color: 'var(--aw-red)' }}>{accentWord}</span>
         {parts.slice(1).join(accentWord)}
       </>
     );
@@ -176,21 +100,10 @@ export function SectionHeader({
       <div style={{ maxWidth: align === 'center' ? 760 : 720 }}>
         {eyebrow && (
           <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 10,
-              fontFamily: 'var(--aw-font-mono)',
-              fontSize: '0.72rem',
-              fontWeight: 600,
-              letterSpacing: '0.2em',
-              textTransform: 'uppercase',
-              color: accent.hex,
-              justifyContent: align === 'center' ? 'center' : 'flex-start',
-            }}
+            className="aw-eyebrow"
+            style={{ justifyContent: align === 'center' ? 'center' : 'flex-start' }}
           >
-            <span style={{ width: 22, height: 1, backgroundColor: accent.hex, flexShrink: 0 }} />
-            <span>{eyebrow}</span>
+            {eyebrow}
           </div>
         )}
         <h2 className="aw-display-title">{renderTitle()}</h2>
@@ -212,11 +125,10 @@ export function SectionHeader({
 }
 
 /**
- * ArchitecturalCard — dark #111116 surface with domain-accented spotlight & border sheen.
+ * ArchitecturalCard — dark #111116 surface with original brand border & spotlight sheen.
  */
 export function ArchitecturalCard({
   children,
-  tone = 'blue',
   className = '',
   style = {},
   onClick,
@@ -224,7 +136,6 @@ export function ArchitecturalCard({
 }) {
   const cardRef = useRef(null);
   const [spotlight, setSpotlight] = useState({ x: 50, y: 50, active: false });
-  const accent = ACCENT_MAP[tone] || ACCENT_MAP.blue;
 
   const handleMouseMove = (e) => {
     if (typeof window === 'undefined') return;
@@ -248,7 +159,6 @@ export function ArchitecturalCard({
       className={`aw-card ${className}`}
       style={{
         overflow: 'hidden',
-        borderColor: spotlight.active ? accent.border : undefined,
         ...style,
       }}
       {...rest}
@@ -260,7 +170,7 @@ export function ArchitecturalCard({
             position: 'absolute',
             inset: 0,
             pointerEvents: 'none',
-            background: `radial-gradient(420px circle at ${spotlight.x}% ${spotlight.y}%, ${accent.soft}, transparent 60%)`,
+            background: `radial-gradient(420px circle at ${spotlight.x}% ${spotlight.y}%, rgba(255, 23, 79, 0.11), transparent 60%)`,
             zIndex: 0,
           }}
         />
@@ -271,10 +181,69 @@ export function ArchitecturalCard({
 }
 
 /**
- * TechnicalTag — monospace micro annotation badge with domain color.
+ * FloatingTechPanel — translucent brand telemetry badge over 3D exhibitions.
+ */
+export function FloatingTechPanel({
+  label,
+  code,
+  tone = 'red',
+  icon: Icon = null,
+  className = '',
+  style = {},
+}) {
+  const isRed = tone !== 'neutral';
+  return (
+    <div
+      className={className}
+      style={{
+        position: 'absolute',
+        zIndex: 3,
+        padding: '10px 14px',
+        borderRadius: 6,
+        backgroundColor: 'rgba(10, 10, 13, 0.82)',
+        border: `1px solid ${isRed ? 'rgba(255, 23, 79, 0.34)' : 'rgba(255, 255, 255, 0.14)'}`,
+        backdropFilter: 'blur(12px)',
+        WebkitBackdropFilter: 'blur(12px)',
+        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.65)',
+        pointerEvents: 'none',
+        ...style,
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 6,
+          fontFamily: 'var(--aw-font-mono)',
+          fontSize: '0.64rem',
+          letterSpacing: '0.14em',
+          color: isRed ? '#FF174F' : '#92929B',
+          marginBottom: 4,
+        }}
+      >
+        {Icon && <Icon size={12} />}
+        <span>{label}</span>
+      </div>
+      {code && (
+        <code
+          style={{
+            fontFamily: 'var(--aw-font-mono)',
+            fontSize: '0.72rem',
+            color: 'rgba(255, 255, 255, 0.88)',
+          }}
+        >
+          {code}
+        </code>
+      )}
+    </div>
+  );
+}
+
+/**
+ * TechnicalTag — original monospace micro annotation badge.
  */
 export function TechnicalTag({ children, tone = 'neutral', style = {} }) {
-  const accent = ACCENT_MAP[tone] || ACCENT_MAP.neutral;
+  const isRed = tone !== 'neutral';
   return (
     <span
       style={{
@@ -288,9 +257,9 @@ export function TechnicalTag({ children, tone = 'neutral', style = {} }) {
         fontWeight: 600,
         letterSpacing: '0.12em',
         textTransform: 'uppercase',
-        color: accent.hex,
-        backgroundColor: accent.soft,
-        border: `1px solid ${accent.border}`,
+        color: isRed ? 'var(--aw-red)' : 'var(--aw-muted)',
+        backgroundColor: isRed ? 'rgba(255, 23, 79, 0.1)' : 'rgba(255, 255, 255, 0.04)',
+        border: `1px solid ${isRed ? 'rgba(255, 23, 79, 0.35)' : 'rgba(255, 255, 255, 0.1)'}`,
         ...style,
       }}
     >

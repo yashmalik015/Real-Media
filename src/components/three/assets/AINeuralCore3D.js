@@ -1,32 +1,37 @@
 import * as THREE from 'three';
 import { createDataConduit, createMicrochipPackage } from './MicrochipAssembly3D.js';
 import { createSiliconDieTextures } from './textures.js';
+import { createNeuralWaveFloor } from './shaders.js';
 
 /**
- * AI & Automation 3D Scene (Purple #9164FF, Cyan #00D5FF, Blue #3478F6, Green #45D483):
- * - No central glowing sphere! Instead renders a precision 3-tier TPU/NPU Tensor Matrix Blade
- * - Multi-layer Neural Network Synaptic Nodes & Beams
- * - 5 Orbiting Workflow Stage Micro-Modules illuminated dynamically per activeStage
+ * AI & Automation Neural Environment (Section 03):
+ * - Custom GLSL Wave Floor Shader (#9164FF + #00D5FF)
+ * - Stacked TPU/NPU Neural Processing Wafers
+ * - Orbiting Synaptic Lattice & 5 Domain-Colored Automation Trigger Nodes
  */
-export function buildAINeuralCoreScene({ scene, isMobile }) {
-  scene.add(new THREE.AmbientLight(0xd8e2f8, 0.68));
+export function buildAINeuralCoreScene({ scene, isMobile, alignLeft = true }) {
+  scene.add(new THREE.AmbientLight(0xd8e2f8, 0.72));
 
   const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
   keyLight.position.set(4, 6, 5);
   scene.add(keyLight);
 
-  const purpleLight = new THREE.PointLight(0x9164ff, 6.5, 16, 1.4);
+  const purpleLight = new THREE.PointLight(0x9164ff, 7.0, 18, 1.4);
   purpleLight.position.set(-3.5, 2.0, 2.5);
   scene.add(purpleLight);
 
-  const cyanLight = new THREE.PointLight(0x00d5ff, 5.0, 15, 1.4);
-  cyanLight.position.set(3.2, -1.8, 2.8);
+  const cyanLight = new THREE.PointLight(0x00d5ff, 5.5, 16, 1.4);
+  cyanLight.position.set(3.2, -1.5, 3.0);
   scene.add(cyanLight);
 
+  const waveFloor = createNeuralWaveFloor('#9164FF', '#00D5FF');
+  scene.add(waveFloor.mesh);
+
   const root = new THREE.Group();
+  root.position.set(isMobile ? 0 : alignLeft ? -1.45 : 0, isMobile ? 0.1 : -0.05, 0);
   scene.add(root);
 
-  // 1. Stacked TPU / NPU Neural Compute Wafers (Square beveled compute blades)
+  // 1. Central TPU / NPU Neural Compute Blade Matrix
   const matrixGroup = new THREE.Group();
   root.add(matrixGroup);
 
@@ -35,7 +40,7 @@ export function buildAINeuralCoreScene({ scene, isMobile }) {
     map: waferTex.map,
     emissiveMap: waferTex.emissiveMap,
     emissive: new THREE.Color(0x9164ff),
-    emissiveIntensity: 0.72,
+    emissiveIntensity: 0.78,
     metalness: 0.85,
     roughness: 0.22,
     clearcoat: 0.75,
@@ -48,7 +53,7 @@ export function buildAINeuralCoreScene({ scene, isMobile }) {
   });
 
   const wafers = [];
-  [-0.55, 0, 0.55].forEach((y, idx) => {
+  [-0.56, 0, 0.56].forEach((y, idx) => {
     const blade = new THREE.Group();
     const plate = new THREE.Mesh(new THREE.BoxGeometry(1.55 - idx * 0.08, 0.08, 1.55 - idx * 0.08), waferMat);
     const rim = new THREE.Mesh(
@@ -63,23 +68,22 @@ export function buildAINeuralCoreScene({ scene, isMobile }) {
     wafers.push(blade);
   });
 
-  // 4 Vertical Interconnect Heat Columns anchoring the tensor wafers
   [-0.64, 0.64].forEach((x) => {
     [-0.64, 0.64].forEach((z) => {
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 1.42, 12), frameMat);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 1.44, 12), frameMat);
       col.position.set(x, 0, z);
       matrixGroup.add(col);
     });
   });
 
-  // 2. 5 Workflow Stage Satellite Processors (Cyan / Blue / Purple / Green / Orange)
+  // 2. 5 Workflow Stage Automation Nodes (Cyan / Purple / Blue / Green / Orange)
   const stageColors = [0x00d5ff, 0x9164ff, 0x3478f6, 0x45d483, 0xff963d];
   const stageHexes = ['#00D5FF', '#9164FF', '#3478F6', '#45D483', '#FF963D'];
-  const stageLabels = ['IN // MSG', 'AI // PARSE', 'DECIDE', 'AUTO // CRM', 'DISPATCH'];
+  const stageLabels = ['INPUT // MSG', 'AI // AGENT', 'DECIDE // LLM', 'AUTO // CRM', 'EXEC // READY'];
 
   const nodes = [];
   const conduits = [];
-  const radius = isMobile ? 2.35 : 2.65;
+  const radius = isMobile ? 2.3 : 2.65;
 
   for (let i = 0; i < 5; i++) {
     const angle = (i / 5) * Math.PI * 2 - Math.PI / 2;
@@ -105,23 +109,31 @@ export function buildAINeuralCoreScene({ scene, isMobile }) {
       radius: 0.013,
     });
     root.add(conduit.tube, conduit.pulse);
-    conduits.push({ ...conduit, speed: 0.38, offset: i * 0.2 });
+    conduits.push({ ...conduit, speed: 0.4, offset: i * 0.2 });
   }
 
-  return { root, matrixGroup, wafers, nodes, conduits, isMobile };
+  return { root, matrixGroup, wafers, nodes, conduits, waveFloor, isMobile, alignLeft };
 }
 
-export function tickAINeuralCoreScene({ elapsed, pointer, camera, built, reducedMotion, activeStage = 0 }) {
+export function tickAINeuralCoreScene({
+  elapsed,
+  pointer,
+  camera,
+  built,
+  reducedMotion,
+  activeStage = 0,
+}) {
   if (!built?.root) return;
 
-  camera.position.set(pointer.x * 0.35, 0.25 + pointer.y * 0.28, built.isMobile ? 8.3 : 6.9);
-  camera.lookAt(0, 0, 0);
+  camera.position.set(pointer.x * 0.4, 0.28 + pointer.y * 0.28, built.isMobile ? 9.0 : 8.0);
+  camera.lookAt(built.isMobile ? 0 : built.alignLeft ? -0.55 : 0, 0, 0);
 
   if (!reducedMotion) {
+    built.waveFloor.uniforms.uTime.value = elapsed;
     built.matrixGroup.rotation.y = elapsed * 0.24;
     built.matrixGroup.rotation.x = Math.sin(elapsed * 0.35) * 0.12 + 0.22;
     built.wafers.forEach((w, idx) => {
-      w.position.y = (idx - 1) * 0.55 + Math.sin(elapsed * 1.1 + idx) * 0.06;
+      w.position.y = (idx - 1) * 0.56 + Math.sin(elapsed * 1.1 + idx) * 0.06;
     });
   }
 
@@ -134,13 +146,13 @@ export function tickAINeuralCoreScene({ elapsed, pointer, camera, built, reduced
     }
     const tubeMat = built.conduits[idx]?.tube?.material;
     if (tubeMat) {
-      tubeMat.opacity = isSelected ? 0.88 : 0.26;
+      tubeMat.opacity = isSelected ? 0.9 : 0.28;
     }
     if (!reducedMotion && built.conduits[idx]) {
       const c = built.conduits[idx];
-      const u = (elapsed * (isSelected ? 0.65 : 0.28) + c.offset) % 1;
+      const u = (elapsed * (isSelected ? 0.68 : 0.3) + c.offset) % 1;
       c.pulse.position.copy(c.curve.getPointAt(u));
-      c.pulse.scale.setScalar(isSelected ? 1.55 : 0.8);
+      c.pulse.scale.setScalar(isSelected ? 1.55 : 0.85);
     }
   });
 }

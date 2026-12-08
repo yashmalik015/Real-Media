@@ -13,8 +13,11 @@ function AcademyFallback() {
   );
 }
 
-export default function AcademyScene3D() {
-  const handleBuild = useCallback((ctx) => buildAcademyLabScene(ctx), []);
+export default function AcademyScene3D({ alignRight = true }) {
+  const handleBuild = useCallback(
+    (ctx) => buildAcademyLabScene({ ...ctx, alignRight }),
+    [alignRight]
+  );
   const handleTick = useCallback((ctx) => tickAcademyLabScene(ctx), []);
 
   return (
@@ -23,7 +26,7 @@ export default function AcademyScene3D() {
       onTick={handleTick}
       pointerParallax={true}
       fallback={<AcademyFallback />}
-      ariaLabel="Interactive 3D coding workstation featuring mechanical keyboard and IDE panes"
+      ariaLabel="Interactive 3D developer desk with dual coding monitors, mechanical keyboard, and programming books"
     />
   );
 }

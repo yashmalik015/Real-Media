@@ -24,6 +24,7 @@ import { ProductsPage } from "./components/aw/pages/ProductsPage.jsx";
 import { AcademyPage } from "./components/aw/pages/AcademyPage.jsx";
 import { WorkPage } from "./components/aw/pages/WorkPage.jsx";
 import { AboutPage } from "./components/aw/pages/AboutPage.jsx";
+import { ContactPage } from "./components/aw/pages/ContactPage.jsx";
 import { HolographicServices } from "./components/futuristic/HolographicServices.jsx";
 import { FuturisticPortfolio } from "./components/futuristic/FuturisticPortfolio.jsx";
 import { FuturisticPipeline } from "./components/futuristic/FuturisticPipeline.jsx";
@@ -3270,9 +3271,9 @@ export default function App() {
       {/* 2045 OS Booting Screen */}
       {booting && <OSBootLoader onComplete={() => setBooting(false)} />}
 
-      {/* Custom Engineering Cursor & Subpage Volumetric Background */}
+      {/* Custom Engineering Cursor & Legacy Subpage Volumetric Background */}
       <FuturisticCursor />
-      {page !== "home" && <FuturisticBackground />}
+      {["services", "service", "pricing", "process", "testimonials"].includes(page) && <FuturisticBackground />}
 
       <div className={`site-shell ${showAuth || showVerification ? "site-shell--blurred" : ""}`}>
         <Toast msg={toast.msg} show={toast.show} />
@@ -3305,17 +3306,14 @@ export default function App() {
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "learning" ? (
-          <div className="page" key="learning-page" style={{ paddingTop: 0 }}>
-            <AcademyPage>
-              <LearningPage
-                user={session}
-                onBack={() => requestPage("home", "/")}
-                showToast={showToast}
-                initialCourseId={deepLinkCourseId}
-                initialLessonId={deepLinkLessonId}
-                onRequireAuth={() => setShowAuth(true)}
-              />
-            </AcademyPage>
+          <div className="page" key="learning-page" style={{ paddingTop: 0, backgroundColor: "#050505" }}>
+            <AcademyPage
+              user={session}
+              showToast={showToast}
+              initialCourseId={deepLinkCourseId}
+              initialLessonId={deepLinkLessonId}
+              onRequireAuth={() => setShowAuth(true)}
+            />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "client-portal" || page === "orders" || (page === "profile" && session?.role === "client") ? (
@@ -3432,8 +3430,10 @@ export default function App() {
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "contact" ? (
-          <div className="page" style={{ paddingTop: 100 }}>
-            <CommandCenterContact showToast={showToast} />
+          <div className="page" style={{ paddingTop: 0 }}>
+            <ContactPage>
+              <CommandCenterContact showToast={showToast} />
+            </ContactPage>
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "pricing" ? (

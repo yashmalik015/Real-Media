@@ -1,34 +1,18 @@
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { Globe, Smartphone, Server, Cloud, ArrowUpRight } from 'lucide-react';
-import { ArchitecturalCard, MagneticButton, SectionHeader, TechnicalTag } from './AWPrimitives.jsx';
+import { Globe, Smartphone, Server, Cloud, ArrowUpRight, Database } from 'lucide-react';
+import { FloatingTechPanel, MagneticButton, TechnicalTag } from './AWPrimitives.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const SoftwareStackScene3D = lazy(() => import('../three/SoftwareStackScene3D.jsx'));
 
-const SOFTWARE_CAPABILITIES = [
-  {
-    icon: Globe,
-    title: 'Websites & Web Applications',
-    detail: 'High-performance marketing websites, customer portals, and interactive dashboards.',
-  },
-  {
-    icon: Smartphone,
-    title: 'Android & iOS Apps',
-    detail: 'Cross-platform mobile apps engineered for smooth daily workflows and retention.',
-  },
-  {
-    icon: Server,
-    title: 'Custom Software & APIs',
-    detail: 'Backend services, database architecture, payment webhooks & secure role auth.',
-  },
-  {
-    icon: Cloud,
-    title: 'Cloud Systems & UI/UX',
-    detail: 'Modular design systems, storage pipelines & fault-tolerant cloud deployments.',
-  },
+const SOLUTION_LINKS = [
+  { label: 'Web Applications', service: 'Web Development', icon: Globe },
+  { label: 'Android & iOS Apps', service: 'Mobile Apps', icon: Smartphone },
+  { label: 'Backend & APIs', service: 'Web Development', icon: Server },
+  { label: 'Cloud & UI/UX Systems', service: 'Web Development', icon: Cloud },
 ];
 
 export function TechSolutionsSection({ onPickService, onExploreSolutionsPage }) {
@@ -40,25 +24,13 @@ export function TechSolutionsSection({ onPickService, onExploreSolutionsPage }) 
 
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        '.aw-sol-left',
-        { x: -56, opacity: 0 },
+        '.aw-sol-copy',
+        { x: -64, opacity: 0 },
         {
           x: 0,
           opacity: 1,
           duration: 0.78,
-          ease: 'power3.out',
-          clearProps: 'transform,opacity',
-          scrollTrigger: { trigger: sectionRef.current, start: 'top 80%', once: true },
-        }
-      );
-
-      gsap.fromTo(
-        '.aw-sol-right',
-        { x: 64, opacity: 0 },
-        {
-          x: 0,
-          opacity: 1,
-          duration: 0.85,
+          stagger: 0.09,
           ease: 'power3.out',
           clearProps: 'transform,opacity',
           scrollTrigger: { trigger: sectionRef.current, start: 'top 78%', once: true },
@@ -66,14 +38,15 @@ export function TechSolutionsSection({ onPickService, onExploreSolutionsPage }) 
       );
 
       gsap.fromTo(
-        '.aw-sol-tile',
-        { y: -26, opacity: 0 },
+        '.aw-sol-callout',
+        { y: -32, x: 28, opacity: 0 },
         {
           y: 0,
+          x: 0,
           opacity: 1,
-          duration: 0.58,
-          stagger: 0.1,
-          ease: 'power2.out',
+          duration: 0.72,
+          stagger: 0.14,
+          ease: 'power3.out',
           clearProps: 'transform,opacity',
           scrollTrigger: { trigger: sectionRef.current, start: 'top 74%', once: true },
         }
@@ -87,114 +60,156 @@ export function TechSolutionsSection({ onPickService, onExploreSolutionsPage }) 
     <section
       id="tech-solutions"
       ref={sectionRef}
-      className="aw-section aw-grid-bg"
+      className="aw-section-full aw-grid-bg"
       style={{
-        backgroundColor: '#07090E',
+        position: 'relative',
+        minHeight: 'clamp(640px, 82vh, 840px)',
+        display: 'flex',
+        alignItems: 'center',
+        paddingBlock: 'clamp(72px, 8vw, 110px)',
+        backgroundColor: '#050505',
         borderTop: '1px solid rgba(255, 255, 255, 0.08)',
         borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        overflow: 'hidden',
       }}
     >
-      <div className="aw-container">
-        <SectionHeader
-          eyebrow="SECTION 02 // DIVISION 01: TECHNOLOGY SOLUTIONS"
-          title="SOFTWARE ENGINEERED FROM CODE TO CLOUD."
-          accentWord="CODE TO CLOUD."
-          tone="blue"
-          subtitle="We architect responsive web platforms, Android/iOS mobile applications, secure APIs, and scalable databases built around real operational goals."
-          rightSlot={
-            <MagneticButton variant="blue" onClick={onExploreSolutionsPage}>
-              <span>OPEN SOLUTIONS PAGE</span>
-              <ArrowUpRight size={15} />
-            </MagneticButton>
-          }
-        />
+      {/* Atmospheric 3D-object halo (multicolor lighting localized behind 3D software scene) */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(circle at 74% 48%, rgba(52, 120, 246, 0.12) 0%, rgba(0, 213, 255, 0.06) 28%, #050505 70%)',
+          pointerEvents: 'none',
+          zIndex: 1,
+        }}
+      />
 
-        <div
-          className="aw-sol-grid"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1.08fr) minmax(300px, 0.92fr)',
-            gap: 28,
-            alignItems: 'stretch',
-          }}
-        >
-          {/* Left: 4 Engineering Capability Cards entering from Top / Left */}
-          <div className="aw-sol-left" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 16 }}>
-            {SOFTWARE_CAPABILITIES.map((cap) => {
-              const Icon = cap.icon;
+      {/* Full-Bleed Multicolor 3D Application Assembly Stage */}
+      <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
+        <Suspense fallback={null}>
+          <SoftwareStackScene3D alignRight={true} />
+        </Suspense>
+      </div>
+
+      {/* Brand-styled Floating Technical Info Panels */}
+      <div className="aw-exhibition-callouts" aria-hidden="true">
+        <FloatingTechPanel
+          className="aw-sol-callout"
+          tone="red"
+          icon={Server}
+          label="API // APPLICATION LAYER"
+          code="gateway.route({ rest, ws: 'active' })"
+          style={{ top: '16%', right: '6%' }}
+        />
+        <FloatingTechPanel
+          className="aw-sol-callout"
+          tone="red"
+          icon={Database}
+          label="DATABASE // CONNECTED"
+          code="cluster.sync({ replicas: 'verified' })"
+          style={{ bottom: '20%', right: '34%' }}
+        />
+        <FloatingTechPanel
+          className="aw-sol-callout"
+          tone="red"
+          icon={Smartphone}
+          label="FRONTEND // WEB + MOBILE"
+          code="client.render({ target: 'cross-platform' })"
+          style={{ bottom: '18%', right: '4%' }}
+        />
+      </div>
+
+      {/* Left Foreground Brand UI */}
+      <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
+        <div style={{ maxWidth: 620 }}>
+          <div className="aw-sol-copy" style={{ marginBottom: 18 }}>
+            <TechnicalTag tone="red">DIVISION 01 // TECHNOLOGY SOLUTIONS</TechnicalTag>
+          </div>
+
+          <h2
+            className="aw-sol-copy"
+            style={{
+              fontFamily: 'var(--aw-font-display)',
+              fontSize: 'clamp(3rem, 6.2vw, 5.4rem)',
+              lineHeight: 0.9,
+              color: '#FFFFFF',
+              margin: '0 0 18px',
+            }}
+          >
+            SOFTWARE <span style={{ color: '#FF174F' }}>APPLICATIONS</span>
+            <br />
+            BUILT TO PERFORM.
+          </h2>
+
+          <p
+            className="aw-sol-copy"
+            style={{
+              fontFamily: 'var(--aw-font-body)',
+              fontSize: 'clamp(0.98rem, 1.25vw, 1.12rem)',
+              lineHeight: 1.65,
+              color: '#C4C4CC',
+              margin: '0 0 26px',
+              backgroundColor: 'rgba(5, 5, 5, 0.56)',
+              padding: '6px 10px 6px 0',
+              borderRadius: 4,
+            }}
+          >
+            Floating browser windows, cross-platform Android &amp; iOS interfaces, API gateways, and resilient databases assembled into production business systems.
+          </p>
+
+          <div
+            className="aw-sol-copy"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+              gap: 10,
+              marginBottom: 28,
+            }}
+          >
+            {SOLUTION_LINKS.map((item) => {
+              const Icon = item.icon;
               return (
-                <ArchitecturalCard
-                  key={cap.title}
-                  tone="blue"
-                  className="aw-sol-tile"
-                  onClick={() => onPickService && onPickService('Web Development')}
-                  style={{ padding: 22, cursor: 'pointer' }}
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => onPickService && onPickService(item.service)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: '11px 14px',
+                    borderRadius: 6,
+                    backgroundColor: 'rgba(17, 17, 22, 0.86)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    backdropFilter: 'blur(10px)',
+                    color: '#FFFFFF',
+                    fontFamily: 'var(--aw-font-mono)',
+                    fontSize: '0.74rem',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                  }}
                 >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div
-                      style={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 6,
-                        backgroundColor: 'rgba(52, 120, 246, 0.14)',
-                        border: '1px solid rgba(0, 213, 255, 0.35)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        color: '#00D5FF',
-                      }}
-                    >
-                      <Icon size={18} />
-                    </div>
-                    <h3 style={{ fontFamily: 'var(--aw-font-heading)', fontSize: '1.08rem', fontWeight: 600, color: '#FFFFFF', margin: 0 }}>
-                      {cap.title}
-                    </h3>
-                    <p style={{ margin: 0, fontSize: '0.88rem', lineHeight: 1.58, color: '#9DA5B4' }}>
-                      {cap.detail}
-                    </p>
-                  </div>
-                </ArchitecturalCard>
+                  <Icon size={15} color="#FF174F" />
+                  <span>{item.label}</span>
+                </button>
               );
             })}
           </div>
 
-          {/* Right: 3D Software Architecture & Cloud Stack Scene */}
-          <div
-            className="aw-sol-right"
-            style={{
-              minHeight: 370,
-              borderRadius: 10,
-              backgroundColor: '#05070B',
-              border: '1px solid rgba(52, 120, 246, 0.34)',
-              position: 'relative',
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                position: 'absolute',
-                top: 14,
-                left: 16,
-                zIndex: 3,
-                pointerEvents: 'none',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-              }}
-            >
-              <TechnicalTag tone="cyan">3D APPLICATION + CLOUD ARCHITECTURE</TechnicalTag>
-            </div>
-            <Suspense fallback={null}>
-              <SoftwareStackScene3D />
-            </Suspense>
+          <div className="aw-sol-copy" style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+            <MagneticButton variant="primary" onClick={onExploreSolutionsPage}>
+              <span>EXPLORE SOLUTIONS PAGE</span>
+              <ArrowUpRight size={15} />
+            </MagneticButton>
           </div>
         </div>
       </div>
 
       <style>{`
-        @media (max-width: 960px) {
-          .aw-sol-grid {
-            grid-template-columns: 1fr !important;
-          }
+        @media (max-width: 1024px) {
+          .aw-exhibition-callouts { display: none; }
         }
       `}</style>
     </section>

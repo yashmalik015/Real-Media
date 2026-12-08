@@ -18,8 +18,11 @@ function CreativeFallback() {
   );
 }
 
-export default function CreativeScene3D() {
-  const handleBuild = useCallback((ctx) => buildCreativeStudioScene(ctx), []);
+export default function CreativeScene3D({ alignLeft = true }) {
+  const handleBuild = useCallback(
+    (ctx) => buildCreativeStudioScene({ ...ctx, alignLeft }),
+    [alignLeft]
+  );
   const handleTick = useCallback((ctx) => tickCreativeStudioScene(ctx), []);
 
   return (
@@ -28,7 +31,7 @@ export default function CreativeScene3D() {
       onTick={handleTick}
       pointerParallax={true}
       fallback={<CreativeFallback />}
-      ariaLabel="Interactive 3D cinema camera, optical lens, editing timeline, and game controller"
+      ariaLabel="Interactive 3D cinema camera, studio key light, VFX compositing layers, editing timeline, and game controller"
     />
   );
 }

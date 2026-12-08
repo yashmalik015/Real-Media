@@ -143,7 +143,7 @@ export function FuturisticFooter({ onNavigate }) {
 
           {/* Divisions */}
           <div>
-            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#3478F6', letterSpacing: '0.16em', marginBottom: 20 }}>
+            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#FF174F', letterSpacing: '0.16em', marginBottom: 20 }}>
               DIVISIONS
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: '#92929B' }}>
@@ -157,7 +157,7 @@ export function FuturisticFooter({ onNavigate }) {
 
           {/* Navigation */}
           <div>
-            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#00D5FF', letterSpacing: '0.16em', marginBottom: 20 }}>
+            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#FF174F', letterSpacing: '0.16em', marginBottom: 20 }}>
               PAGES
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: '#92929B' }}>

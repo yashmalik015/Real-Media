@@ -25,14 +25,17 @@ function AINeuralFallback() {
   );
 }
 
-export default function AICoreScene3D({ activeStage = 0 }) {
+export default function AICoreScene3D({ activeStage = 0, alignLeft = true }) {
   const activeStageRef = useRef(activeStage);
 
   useEffect(() => {
     activeStageRef.current = activeStage;
   }, [activeStage]);
 
-  const handleBuild = useCallback((ctx) => buildAINeuralCoreScene(ctx), []);
+  const handleBuild = useCallback(
+    (ctx) => buildAINeuralCoreScene({ ...ctx, alignLeft }),
+    [alignLeft]
+  );
   const handleTick = useCallback(
     (ctx) => tickAINeuralCoreScene({ ...ctx, activeStage: activeStageRef.current }),
     []

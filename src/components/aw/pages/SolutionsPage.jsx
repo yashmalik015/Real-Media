@@ -10,8 +10,9 @@ import {
   ArrowUpRight,
   ArrowRight,
   CheckCircle2,
+  Database,
 } from 'lucide-react';
-import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ArchitecturalCard, FloatingTechPanel, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 
 const SoftwareStackScene3D = lazy(() => import('../../three/SoftwareStackScene3D.jsx'));
 
@@ -21,8 +22,6 @@ const SOLUTION_PILLARS = [
     code: 'SYS // 01',
     title: 'Websites & Web Applications',
     serviceMatch: 'Web Development',
-    tone: 'blue',
-    color: '#3478F6',
     icon: Globe,
     headline: 'High-speed, conversion-ready web platforms & interactive portals.',
     capabilities: [
@@ -38,8 +37,6 @@ const SOLUTION_PILLARS = [
     code: 'SYS // 02',
     title: 'Android & iOS Applications',
     serviceMatch: 'Mobile Apps',
-    tone: 'cyan',
-    color: '#00D5FF',
     icon: Smartphone,
     headline: 'Cross-platform & native mobile products built for daily reliability.',
     capabilities: [
@@ -55,8 +52,6 @@ const SOLUTION_PILLARS = [
     code: 'SYS // 03',
     title: 'Custom Software, APIs & Cloud',
     serviceMatch: 'Web Development',
-    tone: 'silver',
-    color: '#D4DAE6',
     icon: Server,
     headline: 'Tailored internal tools, REST/GraphQL gateways & scalable cloud infrastructure.',
     capabilities: [
@@ -72,8 +67,6 @@ const SOLUTION_PILLARS = [
     code: 'SYS // 04',
     title: 'AI Agents & Intelligent Chatbots',
     serviceMatch: 'AI Solutions',
-    tone: 'purple',
-    color: '#9164FF',
     icon: Bot,
     headline: 'Context-aware AI assistants embedded directly into customer & internal workflows.',
     capabilities: [
@@ -89,8 +82,6 @@ const SOLUTION_PILLARS = [
     code: 'SYS // 05',
     title: 'WhatsApp & Business Workflow Automation',
     serviceMatch: 'Automation',
-    tone: 'green',
-    color: '#45D483',
     icon: Workflow,
     headline: 'Eliminate repetitive manual tasks across sales, billing & operations.',
     capabilities: [
@@ -106,8 +97,6 @@ const SOLUTION_PILLARS = [
     code: 'SYS // 06',
     title: 'UI/UX Engineering & Systems',
     serviceMatch: 'Branding',
-    tone: 'orange',
-    color: '#FF963D',
     icon: Layers,
     headline: 'Design systems, interactive prototypes & technical product interfaces.',
     capabilities: [
@@ -127,99 +116,99 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
 
   return (
     <div style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
-      {/* Top Interactive Architecture Hero (3D Software Stack on Right) */}
+      {/* Full-Bleed Multicolor 3D Software Architecture Hero with Brand UI */}
       <section
-        className="aw-section aw-grid-bg"
+        className="aw-section-full aw-grid-bg"
         style={{
-          paddingTop: 'clamp(112px, 12vw, 148px)',
-          paddingBottom: 'clamp(56px, 7vw, 96px)',
+          position: 'relative',
+          minHeight: 'clamp(580px, 78vh, 780px)',
+          display: 'flex',
+          alignItems: 'center',
+          paddingTop: 120,
+          paddingBottom: 72,
           borderBottom: '1px solid rgba(255,255,255,0.08)',
-          background:
-            'radial-gradient(circle at 75% 30%, rgba(52,120,246,0.16) 0%, rgba(0,213,255,0.06) 35%, #050505 72%)',
+          overflow: 'hidden',
         }}
       >
-        <div className="aw-container">
-          <div
-            className="aw-solutions-hero-grid"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1.05fr) minmax(300px, 0.95fr)',
-              gap: 'clamp(28px, 4vw, 52px)',
-              alignItems: 'center',
-            }}
-          >
-            <div>
-              <TechnicalTag tone="blue">PAGE // SOLUTIONS &amp; ENGINEERING</TechnicalTag>
-              <h1
-                style={{
-                  fontFamily: 'var(--aw-font-display)',
-                  fontSize: 'clamp(3.1rem, 6.4vw, 5.8rem)',
-                  lineHeight: 0.92,
-                  color: '#FFFFFF',
-                  margin: '16px 0 18px',
-                }}
-              >
-                SOFTWARE &amp; AI{' '}
-                <span style={{ color: '#3478F6' }}>ENGINEERED</span> FOR REAL OPERATIONS.
-              </h1>
-              <p className="aw-lead" style={{ marginBottom: 28 }}>
-                From customer-facing websites and native mobile apps to backend APIs, AI agents, and automated business workflows—Assets Weber architects cohesive systems end to end.
-              </p>
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'radial-gradient(circle at 72% 45%, rgba(52,120,246,0.14) 0%, rgba(0,213,255,0.06) 32%, #050505 72%)',
+            pointerEvents: 'none',
+            zIndex: 1,
+          }}
+        />
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-                <MagneticButton variant="blue" onClick={onStartProject}>
-                  <span>START A SOLUTION BUILD</span>
-                  <ArrowRight size={15} />
-                </MagneticButton>
-                <MagneticButton variant="secondary" onClick={() => onNavigate('work')}>
-                  <span>INSPECT DELIVERED WORK</span>
-                </MagneticButton>
-              </div>
-            </div>
+        <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
+          <Suspense fallback={null}>
+            <SoftwareStackScene3D alignRight={true} />
+          </Suspense>
+        </div>
 
-            <div
+        <div className="aw-exhibition-callouts" aria-hidden="true">
+          <FloatingTechPanel
+            tone="red"
+            icon={Cloud}
+            label="CLOUD // AUTO-SCALE"
+            code="services.deploy({ region: 'edge' })"
+            style={{ top: '20%', right: '5%' }}
+          />
+          <FloatingTechPanel
+            tone="red"
+            icon={Database}
+            label="DATABASE // CONNECTED"
+            code="schema.migrate({ zeroDowntime: true })"
+            style={{ bottom: '18%', right: '34%' }}
+          />
+          <FloatingTechPanel
+            tone="red"
+            icon={Smartphone}
+            label="MOBILE // IOS + ANDROID"
+            code="build.compile({ platform: 'native' })"
+            style={{ bottom: '18%', right: '5%' }}
+          />
+        </div>
+
+        <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
+          <div style={{ maxWidth: 640 }}>
+            <TechnicalTag tone="red">PAGE // SOLUTIONS &amp; ENGINEERING</TechnicalTag>
+            <h1
               style={{
-                height: 'clamp(320px, 42vw, 460px)',
-                borderRadius: 12,
-                border: '1px solid rgba(52, 120, 246, 0.28)',
-                backgroundColor: '#080B12',
-                position: 'relative',
-                overflow: 'hidden',
+                fontFamily: 'var(--aw-font-display)',
+                fontSize: 'clamp(3.1rem, 6.4vw, 5.8rem)',
+                lineHeight: 0.92,
+                color: '#FFFFFF',
+                margin: '16px 0 18px',
               }}
             >
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 14,
-                  left: 16,
-                  zIndex: 3,
-                  pointerEvents: 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  fontFamily: 'var(--aw-font-mono)',
-                  fontSize: '0.68rem',
-                  color: '#00D5FF',
-                }}
-              >
-                <Cloud size={13} />
-                <span>INTERACTIVE 3D // APPLICATION + API + CLOUD STACK</span>
-              </div>
-              <Suspense fallback={null}>
-                <SoftwareStackScene3D />
-              </Suspense>
+              SOFTWARE &amp; AI <span style={{ color: '#FF174F' }}>ENGINEERED</span> FOR REAL OPERATIONS.
+            </h1>
+            <p className="aw-lead" style={{ marginBottom: 28, backgroundColor: 'rgba(5,5,5,0.52)', padding: '6px 10px 6px 0', borderRadius: 4 }}>
+              From customer-facing websites and native mobile apps to backend APIs, AI agents, and automated business workflows—Assets Weber architects cohesive systems end to end.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+              <MagneticButton variant="primary" onClick={onStartProject}>
+                <span>START A SOLUTION BUILD</span>
+                <ArrowRight size={15} />
+              </MagneticButton>
+              <MagneticButton variant="secondary" onClick={() => onNavigate('portfolio', '/work')}>
+                <span>INSPECT DELIVERED WORK</span>
+              </MagneticButton>
             </div>
           </div>
         </div>
       </section>
 
       {/* Interactive Solution Architecture Explorer */}
-      <section className="aw-section" style={{ backgroundColor: '#080A0F' }}>
+      <section className="aw-section" style={{ backgroundColor: '#0A0A0D' }}>
         <div className="aw-container">
           <div style={{ marginBottom: 32 }}>
-            <TechnicalTag tone="cyan">ARCHITECTURE CATALOGUE</TechnicalTag>
+            <TechnicalTag tone="red">ARCHITECTURE CATALOGUE</TechnicalTag>
             <h2 className="aw-display-title" style={{ marginTop: 12 }}>
-              EXPLORE EVERY <span style={{ color: '#00D5FF' }}>CAPABILITY</span> LAYER
+              EXPLORE EVERY <span style={{ color: '#FF174F' }}>CAPABILITY</span> LAYER
             </h2>
           </div>
 
@@ -232,7 +221,6 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
               alignItems: 'start',
             }}
           >
-            {/* Left Selector Column */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {SOLUTION_PILLARS.map((item) => {
                 const Icon = item.icon;
@@ -250,8 +238,8 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
                       padding: '15px 18px',
                       borderRadius: 8,
                       textAlign: 'left',
-                      backgroundColor: isSelected ? '#111622' : '#0B0D14',
-                      border: `1px solid ${isSelected ? item.color : 'rgba(255,255,255,0.08)'}`,
+                      backgroundColor: isSelected ? '#111116' : '#050505',
+                      border: `1px solid ${isSelected ? '#FF174F' : 'rgba(255,255,255,0.08)'}`,
                       color: '#FFFFFF',
                       cursor: 'pointer',
                       transition: 'all 0.2s ease',
@@ -265,14 +253,14 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
                           borderRadius: 6,
                           display: 'grid',
                           placeItems: 'center',
-                          backgroundColor: isSelected ? `${item.color}22` : 'rgba(255,255,255,0.04)',
-                          color: item.color,
+                          backgroundColor: isSelected ? 'rgba(255,23,79,0.16)' : 'rgba(255,255,255,0.04)',
+                          color: isSelected ? '#FF174F' : '#92929B',
                         }}
                       >
                         <Icon size={17} />
                       </span>
                       <div>
-                        <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.62rem', color: item.color }}>
+                        <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.62rem', color: isSelected ? '#FF174F' : '#92929B' }}>
                           {item.code}
                         </div>
                         <div style={{ fontFamily: 'var(--aw-font-heading)', fontSize: '0.98rem', fontWeight: 600 }}>
@@ -280,17 +268,16 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
                         </div>
                       </div>
                     </div>
-                    <ArrowRight size={15} color={isSelected ? item.color : '#687082'} />
+                    <ArrowRight size={15} color={isSelected ? '#FF174F' : '#687082'} />
                   </button>
                 );
               })}
             </div>
 
-            {/* Right Deep Blueprint Panel */}
-            <ArchitecturalCard tone={active.tone} style={{ padding: 'clamp(24px, 4vw, 38px)' }}>
+            <ArchitecturalCard style={{ padding: 'clamp(24px, 4vw, 38px)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-                  <TechnicalTag tone={active.tone}>{active.code}</TechnicalTag>
+                  <TechnicalTag tone="red">{active.code}</TechnicalTag>
                   <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', color: '#92929B' }}>
                     CUSTOM CLIENT DELIVERY
                   </span>
@@ -304,9 +291,9 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
                       borderRadius: 8,
                       display: 'grid',
                       placeItems: 'center',
-                      backgroundColor: `${active.color}1e`,
-                      border: `1px solid ${active.color}55`,
-                      color: active.color,
+                      backgroundColor: 'rgba(255,23,79,0.14)',
+                      border: '1px solid rgba(255,23,79,0.38)',
+                      color: '#FF174F',
                     }}
                   >
                     <ActiveIcon size={22} />
@@ -321,13 +308,13 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
                 </p>
 
                 <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 18 }}>
-                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: active.color, marginBottom: 12, letterSpacing: '0.14em' }}>
+                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: '#FF174F', marginBottom: 12, letterSpacing: '0.14em' }}>
                     DELIVERABLES &amp; SYSTEM SCOPE
                   </div>
                   <div style={{ display: 'grid', gap: 10 }}>
                     {active.capabilities.map((cap) => (
-                      <div key={cap} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: '0.94rem', color: '#B8C0CF' }}>
-                        <CheckCircle2 size={16} color={active.color} style={{ flexShrink: 0, marginTop: 3 }} />
+                      <div key={cap} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: '0.94rem', color: '#C4C4CC' }}>
+                        <CheckCircle2 size={16} color="#FF174F" style={{ flexShrink: 0, marginTop: 3 }} />
                         <span>{cap}</span>
                       </div>
                     ))}
@@ -355,7 +342,7 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, paddingTop: 10 }}>
                   {onPickService && (
-                    <MagneticButton variant={active.tone} onClick={() => onPickService(active.serviceMatch)}>
+                    <MagneticButton variant="primary" onClick={() => onPickService(active.serviceMatch)}>
                       <span>VIEW PACKAGES &amp; DETAILS</span>
                       <ArrowUpRight size={15} />
                     </MagneticButton>
@@ -371,11 +358,11 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
       </section>
 
       <style>{`
+        @media (max-width: 1024px) {
+          .aw-exhibition-callouts { display: none; }
+        }
         @media (max-width: 960px) {
-          .aw-solutions-hero-grid,
-          .aw-solutions-split {
-            grid-template-columns: 1fr !important;
-          }
+          .aw-solutions-split { grid-template-columns: 1fr !important; }
         }
       `}</style>
     </div>
