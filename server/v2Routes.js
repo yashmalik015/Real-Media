@@ -4,6 +4,7 @@ import { id, now } from './database.js'
 import { courseToDb } from './database.js'
 import { verifyIdToken } from './firebaseAdmin.js'
 import { deleteFromCloudinary, generateCloudinarySignature } from './cloudinary.js'
+import { buildGoogleDriveUrls, deleteFromGoogleDrive, extractGoogleDriveId, isGoogleDriveConfigured, isGoogleDriveUrl } from './googleDrive.js'
 import { isCloudinaryConfigured, uploadsDirectory } from './fileStorage.js'
 import { sendInquiryNotification, sendVerificationEmail, sendVerificationSMS } from './utils/notifications.js'
 
@@ -529,6 +530,17 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     }
   })
 
+  app.get('/api/storage/status', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const gdriveConfigured = isGoogleDriveConfigured()
+    const cloudinaryConfigured = isCloudinaryConfigured()
+    res.json({
+      provider: gdriveConfigured ? 'gdrive' : (cloudinaryConfigured ? 'cloudinary' : 'local'),
+      gdriveConfigured,
+      cloudinaryConfigured,
+    })
+  })
+
   app.get('/api/cloudinary/signature', requireAuth, async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
     if (!isCloudinaryConfigured()) {
@@ -563,7 +575,12 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         lessons: (m.lessons || []).map((l) => {
           if (l.id === req.params.lessonId) {
             lessonExists = true
-            return { ...l, videoUrl: uploaded.url, uploadedAt: now() }
+            return {
+              ...l,
+              videoUrl: uploaded.url,
+              ...(uploaded.thumbnailUrl && !l.thumbnail ? { thumbnail: uploaded.thumbnailUrl } : {}),
+              uploadedAt: now(),
+            }
           }
           return l
         }),
@@ -875,13 +892,20 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
 
     if (req.files?.media?.[0]) {
       if (existing.mediaPublicId) {
-        await deleteFromCloudinary(existing.mediaPublicId, existing.mediaType)
+        if (isGoogleDriveUrl(existing.mediaUrl) || isGoogleDriveUrl(existing.videoUrl)) {
+          await deleteFromGoogleDrive(existing.mediaPublicId)
+        } else if (isCloudinaryConfigured() && (existing.mediaUrl || '').includes('res.cloudinary.com')) {
+          await deleteFromCloudinary(existing.mediaPublicId, existing.mediaType)
+        }
       }
       const up = await uploadFile(req.files.media[0], `portfolio/${updates.service || 'general'}`)
       updates.mediaUrl = up.url
       updates.mediaPublicId = up.publicId || ''
       updates.mediaType = up.mediaType || (req.files.media[0].mimetype.startsWith('video/') ? 'video' : 'image')
       updates.mediaName = req.files.media[0].originalname
+      if (up.thumbnailUrl && !updates.thumbnail) {
+        updates.thumbnail = up.thumbnailUrl
+      }
     }
     if (req.files?.thumbnail?.[0]) {
       const up = await uploadFile(req.files.thumbnail[0], 'portfolio/thumbnails')
@@ -890,9 +914,28 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     if (req.files?.video?.[0]) {
       const up = await uploadFile(req.files.video[0], 'portfolio/videos')
       updates.videoUrl = up.url
-      if (!updates.mediaUrl) {
-        updates.mediaUrl = up.url
-        updates.mediaType = 'video'
+      updates.mediaUrl = up.url
+      updates.mediaPublicId = up.publicId || updates.mediaPublicId
+      updates.mediaType = 'video'
+      if (up.thumbnailUrl && !updates.thumbnail) {
+        updates.thumbnail = up.thumbnailUrl
+      }
+    }
+
+    // Allow updating portfolio video via direct Google Drive / external video link without re-uploading a file
+    const bodyVideoLink = (body.driveLink || body.videoUrl || body.mediaUrl || '').trim()
+    if (!req.files?.video?.[0] && !req.files?.media?.[0] && bodyVideoLink) {
+      const driveId = isGoogleDriveUrl(bodyVideoLink) ? extractGoogleDriveId(bodyVideoLink) : null
+      const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
+      const resolvedUrl = driveUrls?.previewUrl || bodyVideoLink
+      updates.videoUrl = resolvedUrl
+      updates.mediaUrl = resolvedUrl
+      updates.mediaType = 'video'
+      if (driveId) {
+        updates.mediaPublicId = driveId
+        if (!req.files?.thumbnail?.[0] && (!updates.thumbnail || updates.thumbnail.includes('res.cloudinary.com'))) {
+          updates.thumbnail = driveUrls.thumbnailUrl
+        }
       }
     }
     if (req.files?.gallery) {
@@ -955,10 +998,14 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       ? await Promise.all(req.files.gallery.map((f) => uploadFile(f, 'portfolio/gallery')))
       : []
 
-    const finalMediaUrl = uploaded?.url || videoUp?.url || thumbnailUp?.url || ''
-    const finalVideoUrl = videoUp?.url || (uploaded?.mediaType === 'video' ? uploaded?.url : '')
-    const finalThumbnail = thumbnailUp?.url || (uploaded?.mediaType === 'image' ? uploaded?.url : '') || uploaded?.thumbnailUrl || videoUp?.thumbnailUrl || ''
-    const finalMediaType = uploaded?.mediaType || (videoUp ? 'video' : (mediaFile?.mimetype?.startsWith('video/') ? 'video' : 'image'))
+    const finalLink = (req.body.driveLink || req.body.videoUrl || req.body.mediaUrl || '').trim()
+    const driveId = !uploaded && !videoUp && isGoogleDriveUrl(finalLink) ? extractGoogleDriveId(finalLink) : null
+    const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
+
+    const finalMediaUrl = uploaded?.url || videoUp?.url || driveUrls?.previewUrl || finalLink || thumbnailUp?.url || ''
+    const finalVideoUrl = videoUp?.url || (uploaded?.mediaType === 'video' ? uploaded?.url : '') || (driveUrls?.previewUrl || (finalLink && (finalLink.includes('youtu') || /\.(mp4|webm|mov|mkv)/i.test(finalLink)) ? finalLink : ''))
+    const finalThumbnail = thumbnailUp?.url || (uploaded?.mediaType === 'image' ? uploaded?.url : '') || uploaded?.thumbnailUrl || videoUp?.thumbnailUrl || driveUrls?.thumbnailUrl || (req.body.thumbnailUrl || '').trim() || ''
+    const finalMediaType = uploaded?.mediaType || (videoUp || driveId || finalVideoUrl ? 'video' : (mediaFile?.mimetype?.startsWith('video/') ? 'video' : 'image'))
 
     const portfolioItem = await repository.addPortfolioFull({
       id: id('portfolio'),
@@ -969,9 +1016,9 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       outcome: outcome.trim(),
       category: req.body.category?.trim() || service.trim(),
       mediaUrl: finalMediaUrl,
-      mediaPublicId: uploaded?.publicId || videoUp?.publicId || '',
+      mediaPublicId: uploaded?.publicId || videoUp?.publicId || driveId || '',
       mediaType: finalMediaType,
-      mediaName: mediaFile?.originalname || videoFile?.originalname || '',
+      mediaName: mediaFile?.originalname || videoFile?.originalname || (driveId ? `gdrive-${driveId}` : ''),
       thumbnail: finalThumbnail,
       videoUrl: finalVideoUrl,
       galleryImages: galleryUp.map((g) => g.url),

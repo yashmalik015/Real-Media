@@ -1,9 +1,13 @@
 import { v2 as cloudinary } from 'cloudinary'
 import streamifier from 'streamifier'
 
-const CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'ulkupo3g'
-const API_KEY = process.env.CLOUDINARY_API_KEY || '399856496556775'
-const API_SECRET = process.env.CLOUDINARY_API_SECRET || '4TkhsULlh0B-BF_q8DcyzOOBECQ'
+function getCloudinaryCreds() {
+  return {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
+    apiKey: process.env.CLOUDINARY_API_KEY || '',
+    apiSecret: process.env.CLOUDINARY_API_SECRET || '',
+  }
+}
 
 function initCloudinary() {
   if (process.env.CLOUDINARY_URL) {
@@ -11,10 +15,12 @@ function initCloudinary() {
       cloudinary_url: process.env.CLOUDINARY_URL,
     })
   } else {
+    const { cloudName, apiKey, apiSecret } = getCloudinaryCreds()
+    if (!cloudName || !apiKey || !apiSecret) return
     cloudinary.config({
-      cloud_name: CLOUD_NAME,
-      api_key: API_KEY,
-      api_secret: API_SECRET,
+      cloud_name: cloudName,
+      api_key: apiKey,
+      api_secret: apiSecret,
       secure: true,
     })
   }

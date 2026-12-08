@@ -154,6 +154,7 @@ export const api = {
   uploadCourseThumbnail: (id, formData) => request(`/api/courses/${id}/thumbnail`, { method: 'POST', body: formData }),
   uploadLessonVideo: (courseId, lessonId, formData) => request(`/api/courses/${courseId}/lessons/${lessonId}/video`, { method: 'POST', body: formData }),
   uploadLessonThumbnail: (courseId, lessonId, formData) => request(`/api/courses/${courseId}/lessons/${lessonId}/thumbnail`, { method: 'POST', body: formData }),
+  getStorageStatus: () => request('/api/storage/status'),
   getCloudinarySignature: (folder) => request(`/api/cloudinary/signature?folder=${encodeURIComponent(folder || 'courses/videos')}`),
   uploadDirectToCloudinary: (file, sigData, onProgress) => {
     const url = `https://api.cloudinary.com/v1_1/${sigData.cloudName}/auto/upload`
@@ -449,6 +450,32 @@ export const api = {
   getClientChat: (userId) => request(`/api/client-chat${userId ? `?userId=${userId}` : ''}`),
   sendClientChatMessage: (payload) => request('/api/client-chat', { method: 'POST', body: payload }),
   uploadClientChatFile: (formData) => request('/api/client-chat/upload', { method: 'POST', body: formData }),
+}
+
+export function isGoogleDriveUrl(url) {
+  if (!url) return false
+  const lower = String(url).toLowerCase()
+  return lower.includes('drive.google.com') || lower.includes('docs.google.com')
+}
+
+export function extractGoogleDriveId(url) {
+  if (!url) return null
+  const val = String(url).trim()
+  const dMatch = val.match(/\/(?:file\/)?d\/([a-zA-Z0-9_-]{15,})/)
+  if (dMatch?.[1]) return dMatch[1]
+  const idMatch = val.match(/[?&]id=([a-zA-Z0-9_-]{15,})/)
+  if (idMatch?.[1]) return idMatch[1]
+  return null
+}
+
+export function getGoogleDrivePreviewUrl(url) {
+  const id = extractGoogleDriveId(url)
+  return id ? `https://drive.google.com/file/d/${id}/preview` : url
+}
+
+export function getGoogleDriveThumbnailUrl(url, size = 'w1280') {
+  const id = extractGoogleDriveId(url)
+  return id ? `https://drive.google.com/thumbnail?id=${id}&sz=${size}` : ''
 }
 
 export function mediaUrl(url) {

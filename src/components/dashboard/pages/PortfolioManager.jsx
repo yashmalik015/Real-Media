@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Plus, Search, Filter, Eye, Edit3, Trash2, ExternalLink, Image, Video, Sparkles, ChevronDown, ChevronUp, UploadCloud } from 'lucide-react';
 import { GlassModal } from '../ui/GlassModal.jsx';
 import { playClickSound, playHoverSound } from '../../../utils/audio.js';
-import { api, mediaUrl, optimizedMediaUrl } from '../../../api.js';
+import { api, mediaUrl, optimizedMediaUrl, isGoogleDriveUrl, getGoogleDriveThumbnailUrl } from '../../../api.js';
+import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 
 export function PortfolioManager({ portfolio = [], onLoad, showToast, onPortfolioChanged }) {
   const [search, setSearch] = useState('');
@@ -26,6 +27,7 @@ export function PortfolioManager({ portfolio = [], onLoad, showToast, onPortfoli
     tags: '',
     outcome: '',
     projectUrl: '',
+    driveLink: '',
     githubUrl: '',
     behanceUrl: '',
     dribbbleUrl: '',
@@ -64,6 +66,7 @@ export function PortfolioManager({ portfolio = [], onLoad, showToast, onPortfoli
       tags: Array.isArray(item.tags) ? item.tags.join(', ') : item.tags || '',
       outcome: item.outcome || '',
       projectUrl: item.projectUrl || '',
+      driveLink: (isGoogleDriveUrl(item.videoUrl || item.mediaUrl) ? (item.videoUrl || item.mediaUrl) : '') || '',
       githubUrl: item.githubUrl || '',
       behanceUrl: item.behanceUrl || '',
       dribbbleUrl: item.dribbbleUrl || '',
@@ -343,6 +346,21 @@ export function PortfolioManager({ portfolio = [], onLoad, showToast, onPortfoli
               </div>
             </div>
 
+            {/* Google Drive / External Video Link */}
+            <div style={{ gridColumn: 'span 2' }}>
+              <label style={{ fontSize: '0.78rem', color: '#ff2d55', fontFamily: 'monospace', letterSpacing: '0.1em' }}>GOOGLE DRIVE VIDEO LINK (RECOMMENDED — USES YOUR DRIVE STORAGE)</label>
+              <input
+                type="url"
+                placeholder="https://drive.google.com/file/d/FILE_ID/view?usp=sharing"
+                value={form.driveLink}
+                onChange={(e) => setForm({ ...form, driveLink: e.target.value })}
+                style={{ width: '100%', padding: '12px 16px', borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff', marginTop: 6, fontSize: '0.9rem', outline: 'none' }}
+              />
+              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>
+                Paste a Google Drive link (make sure file sharing is &quot;Anyone with the link&quot;) or upload a file above.
+              </div>
+            </div>
+
             {/* Featured toggle */}
             <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: 10, marginTop: 4 }}>
               <input
@@ -481,24 +499,37 @@ export function PortfolioManager({ portfolio = [], onLoad, showToast, onPortfoli
           >
             <div>
               <div style={{ position: 'relative', height: 180, overflow: 'hidden' }}>
-                {item.mediaType === 'video' || /\.(mp4|webm|mov)/i.test(item.mediaUrl || item.videoUrl || '') ? (
-                  <video
-                    src={optimizedMediaUrl(item.mediaUrl || item.videoUrl || item.thumbnail, { width: 720 })}
-                    poster={item.thumbnail ? optimizedMediaUrl(item.thumbnail, { width: 720 }) : undefined}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                    muted
-                    loop
-                    autoPlay
-                    playsInline
-                    preload="metadata"
-                  />
-                ) : (
-                  <img
-                    src={optimizedMediaUrl(item.mediaUrl || item.thumbnail || item.videoUrl, { width: 720 })}
-                    alt={item.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                )}
+                {(() => {
+                  const rawMedia = item.mediaUrl || item.videoUrl || item.thumbnail || '';
+                  const isDriveMedia = isGoogleDriveUrl(rawMedia);
+                  const isVid = item.mediaType === 'video' || isDriveMedia || /\.(mp4|webm|mov)/i.test(rawMedia);
+                  const thumbSrc = (item.thumbnail && !item.thumbnail.includes('res.cloudinary.com'))
+                    ? (isGoogleDriveUrl(item.thumbnail) ? getGoogleDriveThumbnailUrl(item.thumbnail, 'w720') : mediaUrl(item.thumbnail))
+                    : (isDriveMedia ? getGoogleDriveThumbnailUrl(rawMedia, 'w720') : optimizedMediaUrl(rawMedia, { width: 720 }));
+
+                  if (isVid && !isDriveMedia) {
+                    return (
+                      <video
+                        src={optimizedMediaUrl(item.mediaUrl || item.videoUrl || item.thumbnail, { width: 720 })}
+                        poster={thumbSrc || undefined}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        muted
+                        loop
+                        autoPlay
+                        playsInline
+                        preload="metadata"
+                      />
+                    );
+                  }
+                  return (
+                    <img
+                      src={thumbSrc}
+                      alt={item.title}
+                      referrerPolicy="no-referrer"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  );
+                })()}
                 {item.featured && (
                   <span style={{ position: 'absolute', top: 12, left: 12, padding: '4px 10px', borderRadius: 999, backgroundColor: 'rgba(255, 184, 0, 0.95)', color: '#050508', fontSize: '0.7rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 4, boxShadow: '0 0 15px rgba(255, 184, 0, 0.6)' }}>
                     <Sparkles size={12} fill="#050508" /> ON LANDING PAGE
@@ -661,6 +692,11 @@ export function PortfolioManager({ portfolio = [], onLoad, showToast, onPortfoli
             <input type="file" accept="video/*" onChange={(e) => setVideoFile(e.target.files[0])} style={{ marginTop: 6, color: '#fff', fontSize: '0.8rem' }} />
           </div>
 
+          <div style={{ gridColumn: 'span 2' }}>
+            <label style={{ fontSize: '0.8rem', color: '#ff2d55', fontFamily: 'monospace' }}>GOOGLE DRIVE / VIDEO LINK</label>
+            <input type="url" placeholder="https://drive.google.com/file/d/FILE_ID/view?usp=sharing" value={form.driveLink} onChange={(e) => setForm({ ...form, driveLink: e.target.value })} style={{ width: '100%', padding: '10px', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', marginTop: 4 }} />
+          </div>
+
           <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
             <input type="checkbox" id="feat" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} style={{ accentColor: '#ff2d55', cursor: 'pointer' }} />
             <label htmlFor="feat" style={{ color: '#fff', fontSize: '0.9rem', cursor: 'pointer', fontWeight: 600 }}>🌟 Feature this project on Website Home Page Showcase (Selected for Landing Page)</label>
@@ -677,14 +713,13 @@ export function PortfolioManager({ portfolio = [], onLoad, showToast, onPortfoli
       <GlassModal isOpen={Boolean(drawerItem)} onClose={() => setDrawerItem(null)} title={drawerItem?.title || 'PROJECT PREVIEW'}>
         {drawerItem && (
           <div>
-            {drawerItem.mediaType === 'video' || /\.(mp4|webm|mov)/i.test(drawerItem.mediaUrl || drawerItem.videoUrl || '') ? (
-              <div style={{ display: 'flex', justifyContent: 'center', backgroundColor: '#000', borderRadius: 16, marginBottom: 20, padding: 12 }}>
-                <video
-                  src={mediaUrl(drawerItem.mediaUrl || drawerItem.videoUrl || drawerItem.thumbnail)}
-                  controls
-                  autoPlay
-                  muted
-                  style={{ width: '100%', maxHeight: 480, objectFit: 'contain', borderRadius: 12 }}
+            {drawerItem.mediaType === 'video' || isGoogleDriveUrl(drawerItem.mediaUrl || drawerItem.videoUrl) || /\.(mp4|webm|mov)/i.test(drawerItem.mediaUrl || drawerItem.videoUrl || '') ? (
+              <div style={{ marginBottom: 20 }}>
+                <FuturisticVideoPlayer
+                  src={drawerItem.mediaUrl || drawerItem.videoUrl || drawerItem.thumbnail}
+                  poster={drawerItem.thumbnail}
+                  title={drawerItem.title}
+                  autoPlay={true}
                 />
               </div>
             ) : (

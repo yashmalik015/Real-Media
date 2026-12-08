@@ -2,23 +2,26 @@ import React, { useRef, useState, useEffect } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { playClickSound, playHoverSound } from '../../utils/audio.js';
-import { mediaUrl, optimizedMediaUrl } from '../../api.js';
+import { mediaUrl, optimizedMediaUrl, isGoogleDriveUrl, getGoogleDriveThumbnailUrl } from '../../api.js';
 import { AnimatedSectionTitle, AnimatedParagraph, AnimatedButtonText } from './CinematicTypography.jsx';
 import { FuturisticVideoPlayer } from '../ui/FuturisticVideoPlayer.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
 
-/** Detect if a portfolio item is a video based on mediaType or URL extension */
+/** Detect if a portfolio item is a video based on mediaType, Google Drive/YouTube link, or URL extension */
 function isVideoItem(item) {
   if (item.mediaType === 'video') return true;
   const url = item.mediaUrl || item.videoUrl || item.fileUrl || '';
-  return /\.(mp4|webm|mov|avi|mkv)/i.test(url);
+  return isGoogleDriveUrl(url) || url.includes('youtu') || /\.(mp4|webm|mov|avi|mkv)/i.test(url);
 }
 
 /** Resolve the media source URL with resolution & quality optimization */
 function getMediaSrc(item, options = {}) {
   const rawUrl = item.mediaUrl || item.videoUrl || item.thumbnail || item.fileUrl || '';
   if (!rawUrl) return '';
+  if (isGoogleDriveUrl(rawUrl)) {
+    return getGoogleDriveThumbnailUrl(rawUrl, options.width ? `w${options.width}` : 'w1280');
+  }
   return optimizedMediaUrl(rawUrl, options);
 }
 
@@ -28,18 +31,27 @@ function PortfolioMediaPreview({ item }) {
   const [imgError, setImgError] = useState(false);
   const isVideo = isVideoItem(item);
   const rawUrl = item.mediaUrl || item.videoUrl || item.fileUrl || item.thumbnail || '';
+  const isDrive = isGoogleDriveUrl(rawUrl);
+  const ytMatch = rawUrl.match(/(?:v=|youtu\.be\/|embed\/)([^&?/\s]+)/);
+  const isExternalVideo = isDrive || Boolean(ytMatch?.[1]);
 
-  // Clean direct video source without broken transform segments
+  // Clean direct video source for native <video> (non-Drive/YouTube streams)
   let videoSrc = '';
-  if (isVideo && rawUrl) {
+  if (isVideo && rawUrl && !isExternalVideo) {
     const clean = mediaUrl(rawUrl);
     videoSrc = clean.replace(/\/upload\/(?:[a-zA-Z0-9_,:]+\/)?(v\d+\/)/, '/upload/$1');
   }
 
   // Resolve poster thumbnail
   let poster = '';
-  if (item.thumbnail) {
-    poster = mediaUrl(item.thumbnail);
+  if (item.thumbnail && !item.thumbnail.includes('res.cloudinary.com')) {
+    poster = isGoogleDriveUrl(item.thumbnail)
+      ? getGoogleDriveThumbnailUrl(item.thumbnail, 'w720')
+      : mediaUrl(item.thumbnail);
+  } else if (isDrive) {
+    poster = getGoogleDriveThumbnailUrl(rawUrl, 'w720');
+  } else if (ytMatch?.[1]) {
+    poster = `https://img.youtube.com/vi/${ytMatch[1]}/hqdefault.jpg`;
   } else if (rawUrl && rawUrl.includes('res.cloudinary.com') && isVideo) {
     poster = mediaUrl(rawUrl)
       .replace(/\.(mp4|webm|mov|mkv)($|\?)/i, '.jpg')
@@ -113,6 +125,7 @@ function PortfolioMediaPreview({ item }) {
       <img
         src={poster}
         alt=""
+        referrerPolicy="no-referrer"
         style={{
           width: '100%',
           height: '100%',

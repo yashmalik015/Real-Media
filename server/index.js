@@ -14,7 +14,8 @@ import multer from 'multer'
 import Razorpay from 'razorpay'
 import { createDatabase, id, now } from './database.js'
 import { deleteFromCloudinary } from './cloudinary.js'
-import { uploadFile, uploadsDirectory } from './fileStorage.js'
+import { buildGoogleDriveUrls, deleteFromGoogleDrive, extractGoogleDriveId, isGoogleDriveConfigured, isGoogleDriveUrl } from './googleDrive.js'
+import { isCloudinaryConfigured, uploadFile, uploadsDirectory } from './fileStorage.js'
 import { registerV2Routes } from './v2Routes.js';
 import { verifyJwt, requireRoles, firebaseLoginHandler } from './middleware/auth.js';
 import { signAccessToken, signRefreshToken, hashRefreshToken, verifyToken } from './utils/jwt.js';
@@ -553,6 +554,14 @@ app.post('/api/portfolio', requireAuth, upload.fields([
   const file = req.file || req.files?.media?.[0] || req.files?.video?.[0]
   const timestamp = now()
   const uploaded = file ? await uploadFile(file, `portfolio/${service.trim() || 'general'}`) : null
+  const rawLink = (req.body.driveLink || req.body.videoUrl || req.body.mediaUrl || '').trim()
+  const driveId = !uploaded && isGoogleDriveUrl(rawLink) ? extractGoogleDriveId(rawLink) : null
+  const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
+
+  const finalMediaUrl = uploaded?.url || driveUrls?.previewUrl || rawLink || ''
+  const finalThumbnail = uploaded?.thumbnailUrl || driveUrls?.thumbnailUrl || (req.body.thumbnail || '').trim()
+  const finalMediaType = uploaded?.mediaType || (file?.mimetype?.startsWith('video/') || driveId || /\.(mp4|webm|mov|mkv)/i.test(rawLink) || rawLink.includes('youtu') ? 'video' : 'image')
+
   const portfolioItem = await repository.createPortfolio({
     id: id('portfolio'),
     title: title.trim(),
@@ -560,10 +569,12 @@ app.post('/api/portfolio', requireAuth, upload.fields([
     description: description.trim(),
     client: client.trim(),
     outcome: outcome.trim(),
-    mediaUrl: uploaded?.url || '',
-    mediaPublicId: uploaded?.publicId || '',
-    mediaType: uploaded?.mediaType || (file?.mimetype?.startsWith('video/') ? 'video' : 'image'),
-    mediaName: file?.originalname || '',
+    mediaUrl: finalMediaUrl,
+    videoUrl: finalMediaType === 'video' ? finalMediaUrl : '',
+    thumbnail: finalThumbnail,
+    mediaPublicId: uploaded?.publicId || driveId || '',
+    mediaType: finalMediaType,
+    mediaName: file?.originalname || (driveId ? `gdrive-${driveId}` : ''),
     createdBy: req.user.id,
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -581,7 +592,11 @@ app.delete('/api/portfolio/:id', requireAuth, async (req, res) => {
   if (!portfolioItem) return res.status(404).json({ message: 'Portfolio item not found.' })
 
   if (portfolioItem.mediaPublicId) {
-    await deleteFromCloudinary(portfolioItem.mediaPublicId, portfolioItem.mediaType)
+    if (isGoogleDriveUrl(portfolioItem.mediaUrl) || isGoogleDriveUrl(portfolioItem.videoUrl)) {
+      await deleteFromGoogleDrive(portfolioItem.mediaPublicId)
+    } else if (isCloudinaryConfigured() && (portfolioItem.mediaUrl || '').includes('res.cloudinary.com')) {
+      await deleteFromCloudinary(portfolioItem.mediaPublicId, portfolioItem.mediaType)
+    }
   }
 
   await repository.deletePortfolio(req.params.id)

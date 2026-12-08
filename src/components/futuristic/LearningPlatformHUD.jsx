@@ -1,20 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import { playClickSound, playHoverSound } from '../../utils/audio.js';
-import { mediaUrl } from '../../api.js';
+import { mediaUrl, isGoogleDriveUrl, getGoogleDriveThumbnailUrl } from '../../api.js';
 import { AnimatedSectionTitle, AnimatedParagraph, AnimatedButtonText } from './CinematicTypography.jsx';
 
 function getCourseThumbnail(course) {
-  if (course.thumbnail) return mediaUrl(course.thumbnail);
+  if (course.thumbnail && !course.thumbnail.includes('res.cloudinary.com')) {
+    return isGoogleDriveUrl(course.thumbnail) ? getGoogleDriveThumbnailUrl(course.thumbnail, 'w1280') : mediaUrl(course.thumbnail);
+  }
   if (course.modules) {
     for (const m of course.modules) {
       for (const l of (m.lessons || [])) {
-        if (l.thumbnail) return mediaUrl(l.thumbnail);
-        const ytMatch = (l.driveLink || l.videoUrl || '').match(/(?:v=|youtu\.be\/|embed\/)([^&?/\s]+)/);
+        if (l.thumbnail && !l.thumbnail.includes('res.cloudinary.com')) {
+          return isGoogleDriveUrl(l.thumbnail) ? getGoogleDriveThumbnailUrl(l.thumbnail, 'w1280') : mediaUrl(l.thumbnail);
+        }
+        const link = l.driveLink || l.videoUrl || '';
+        const ytMatch = link.match(/(?:v=|youtu\.be\/|embed\/)([^&?/\s]+)/);
         if (ytMatch?.[1]) return `https://img.youtube.com/vi/${ytMatch[1]}/hqdefault.jpg`;
+        if (isGoogleDriveUrl(link)) {
+          const thumb = getGoogleDriveThumbnailUrl(link, 'w1280');
+          if (thumb) return thumb;
+        }
       }
     }
   }
-  return null;
+  return course.thumbnail ? mediaUrl(course.thumbnail) : null;
 }
 
 function getCleanCourseDescription(desc) {

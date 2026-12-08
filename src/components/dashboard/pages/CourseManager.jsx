@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Edit3, Trash2, Video, ListVideo, GripVertical, ChevronDown, ChevronUp } from 'lucide-react';
 import { GlassModal } from '../ui/GlassModal.jsx';
 import { playClickSound, playHoverSound } from '../../../utils/audio.js';
-import { api, mediaUrl } from '../../../api.js';
+import { api, mediaUrl, isGoogleDriveUrl, getGoogleDriveThumbnailUrl } from '../../../api.js';
 
 const emptyLessonForm = {
   title: '',
@@ -708,8 +708,13 @@ export function CourseManager({ courses = [], onLoad, showToast }) {
               <div>
                 <div style={{ position: 'relative', height: 180, overflow: 'hidden', background: 'linear-gradient(135deg, #1a1a2e, #16213e, #0f3460)' }}>
                   <img
-                    src={mediaUrl(crs.thumbnail || 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=600&q=80')}
+                    src={
+                      crs.thumbnail && !crs.thumbnail.includes('res.cloudinary.com')
+                        ? (isGoogleDriveUrl(crs.thumbnail) ? getGoogleDriveThumbnailUrl(crs.thumbnail, 'w720') : mediaUrl(crs.thumbnail))
+                        : 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=600&q=80'
+                    }
                     alt={crs.title}
+                    referrerPolicy="no-referrer"
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     onError={(e) => { e.target.style.display = 'none'; }}
                   />
@@ -907,7 +912,13 @@ export function CourseManager({ courses = [], onLoad, showToast }) {
                               <div style={{ color: 'rgba(255,255,255,0.55)', fontSize: '0.8rem', marginTop: 4, lineHeight: 1.4 }}>{les.description}</div>
                             )}
                             <div style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.72rem', marginTop: 6, fontFamily: 'monospace' }}>
-                              {les.videoUrl ? 'Uploaded video' : les.driveLink ? 'External link' : 'No video attached'}
+                              {isGoogleDriveUrl(les.videoUrl || les.driveLink)
+                                ? 'Google Drive video'
+                                : les.videoUrl
+                                ? 'Uploaded video'
+                                : les.driveLink
+                                ? 'External link'
+                                : 'No video attached'}
                             </div>
                           </div>
                           <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>

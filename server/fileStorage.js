@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { uploadToCloudinaryStream, uploadToCloudinaryLarge, uploadToCloudinaryFile } from './cloudinary.js'
+import { isGoogleDriveConfigured, uploadToGoogleDrive } from './googleDrive.js'
 import { safeStorageName, uploadToFirebaseStorage } from './firebaseStorage.js'
 import { compressVideo, compressImage } from './videoCompressor.js'
 
@@ -43,7 +44,13 @@ async function uploadToLocalStorage(file, folder) {
 }
 
 export function isCloudinaryConfigured() {
-  return true; // Always configured with fallback to ulkupo3g
+  if (process.env.USE_CLOUDINARY !== 'true') return false
+  if (process.env.CLOUDINARY_URL) return true
+  return Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME &&
+    process.env.CLOUDINARY_API_KEY &&
+    process.env.CLOUDINARY_API_SECRET
+  )
 }
 
 export async function uploadFile(file, folder) {
@@ -81,6 +88,25 @@ export async function uploadFile(file, folder) {
       }
     } catch (imgErr) {
       console.warn('[Image Compression Warning]:', imgErr.message)
+    }
+  }
+
+  if (isGoogleDriveConfigured()) {
+    try {
+      const result = await uploadToGoogleDrive(file, folder)
+      if (file.path && fs.existsSync(file.path)) {
+        await fs.promises.unlink(file.path).catch(() => {})
+      }
+      return {
+        filename: result.filename,
+        url: result.url,
+        thumbnailUrl: result.thumbnailUrl,
+        publicId: result.publicId,
+        mediaType: result.mediaType || (isVideo ? 'video' : 'image'),
+        storageProvider: 'gdrive',
+      }
+    } catch (driveErr) {
+      console.warn('[Google Drive Fallback] Upload to Google Drive failed:', driveErr.message || driveErr)
     }
   }
 

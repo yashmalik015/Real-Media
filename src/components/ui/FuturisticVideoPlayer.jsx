@@ -14,7 +14,7 @@ import {
   ExternalLink,
   Share2
 } from 'lucide-react';
-import { mediaUrl, optimizedMediaUrl } from '../../api.js';
+import { mediaUrl, extractGoogleDriveId, isGoogleDriveUrl } from '../../api.js';
 
 function parseDuration(val) {
   if (!val) return 0;
@@ -88,7 +88,7 @@ export function FuturisticVideoPlayer({
   // Normalize source URL
   const rawUrl = (src || '').trim();
   const isYouTube = rawUrl.includes('youtube.com') || rawUrl.includes('youtu.be');
-  const isDrive = rawUrl.includes('drive.google.com');
+  const isDrive = isGoogleDriveUrl(rawUrl);
   const isExternalEmbed = isYouTube || isDrive;
 
   // Initialize duration from prop if available
@@ -179,9 +179,8 @@ export function FuturisticVideoPlayer({
 
   // Extract Drive ID
   const getDriveEmbedUrl = (url) => {
-    const match = url.match(/\/d\/([^/]+)/);
-    const driveId = match?.[1] || '';
-    return `https://drive.google.com/file/d/${driveId}/preview`;
+    const driveId = extractGoogleDriveId(url) || '';
+    return driveId ? `https://drive.google.com/file/d/${driveId}/preview` : url;
   };
 
   // Format seconds to mm:ss or hh:mm:ss

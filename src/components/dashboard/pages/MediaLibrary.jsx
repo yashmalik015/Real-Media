@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Upload, Search, Image as ImageIcon, Video, Folder, Trash2, Copy, Eye, RefreshCw, Check } from 'lucide-react';
 import { GlassModal } from '../ui/GlassModal.jsx';
 import { playClickSound, playHoverSound } from '../../../utils/audio.js';
-import { api, mediaUrl } from '../../../api.js';
+import { api, mediaUrl, isGoogleDriveUrl, getGoogleDriveThumbnailUrl } from '../../../api.js';
+import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 
 export function MediaLibrary({ showToast }) {
   const [mediaItems, setMediaItems] = useState([]);
@@ -299,15 +300,25 @@ export function MediaLibrary({ showToast }) {
               >
                 {m.type === 'video' ? (
                   <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-                    <video
-                      src={mediaUrl(m.url)}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      muted
-                      preload="metadata"
-                      onLoadedMetadata={(e) => {
-                        try { e.target.currentTime = 1; } catch { /* silent */ }
-                      }}
-                    />
+                    {isGoogleDriveUrl(m.url) ? (
+                      <img
+                        src={getGoogleDriveThumbnailUrl(m.url, 'w720')}
+                        alt={m.name}
+                        referrerPolicy="no-referrer"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <video
+                        src={mediaUrl(m.url)}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        muted
+                        preload="metadata"
+                        onLoadedMetadata={(e) => {
+                          try { e.target.currentTime = 1; } catch { /* silent */ }
+                        }}
+                      />
+                    )}
                     <div
                       style={{
                         position: 'absolute',
@@ -465,12 +476,20 @@ export function MediaLibrary({ showToast }) {
         {previewMedia && (
           <div style={{ textAlign: 'center' }}>
             {previewMedia.type === 'video' ? (
-              <video
-                src={mediaUrl(previewMedia.url)}
-                controls
-                autoPlay
-                style={{ width: '100%', maxHeight: 440, borderRadius: 16, backgroundColor: '#000' }}
-              />
+              isGoogleDriveUrl(previewMedia.url) ? (
+                <FuturisticVideoPlayer
+                  src={previewMedia.url}
+                  title={previewMedia.name}
+                  autoPlay={true}
+                />
+              ) : (
+                <video
+                  src={mediaUrl(previewMedia.url)}
+                  controls
+                  autoPlay
+                  style={{ width: '100%', maxHeight: 440, borderRadius: 16, backgroundColor: '#000' }}
+                />
+              )
             ) : (
               <img
                 src={mediaUrl(previewMedia.url)}

@@ -3,7 +3,7 @@ import { styles } from "./styles/globalStyles.js";
 import { COMPANY_NAME, LOGO_URL, PUBLIC_SERVICES, SERVICE_OPTIONS } from "./data/siteData.js";
 import { Hero, Footer, Toast, ProcessSection } from "./components/index.jsx";
 import { signInWithGoogle, handleGoogleRedirectResult, logoutFirebase } from "./firebase.js";
-import { api, mediaUrl, getToken, setToken } from "./api.js";
+import { api, mediaUrl, getToken, setToken, isGoogleDriveUrl, getGoogleDriveThumbnailUrl } from "./api.js";
 
 import { OSBootLoader } from "./components/futuristic/OSBootLoader.jsx";
 import { FuturisticCursor } from "./components/futuristic/FuturisticCursor.jsx";
@@ -1700,22 +1700,29 @@ function LearningPage({ user, onBack, onOpenLesson, showToast, initialCourseId, 
 function CourseCard({ course, onOpen }) {
   const lessonsCount = course.modules?.reduce((s, m) => s + (m.lessons?.length || 0), 0) || 0;
 
-  // Extract thumbnail fallback from lessons (e.g. YouTube video thumbnail) if custom thumbnail is not set
+  // Extract thumbnail fallback from lessons (e.g. YouTube or Google Drive video thumbnail) if custom thumbnail is not set
   let fallbackThumbnail = null;
-  if (!course.thumbnail && course.modules) {
+  if ((!course.thumbnail || course.thumbnail.includes('res.cloudinary.com')) && course.modules) {
     for (const m of course.modules) {
       for (const l of (m.lessons || [])) {
-        const ytMatch = (l.driveLink || l.videoUrl || '').match(/(?:v=|youtu\.be\/|embed\/)([^&?/\s]+)/);
+        const link = l.driveLink || l.videoUrl || '';
+        const ytMatch = link.match(/(?:v=|youtu\.be\/|embed\/)([^&?/\s]+)/);
         if (ytMatch?.[1]) {
           fallbackThumbnail = `https://img.youtube.com/vi/${ytMatch[1]}/hqdefault.jpg`;
           break;
+        }
+        if (isGoogleDriveUrl(link)) {
+          fallbackThumbnail = getGoogleDriveThumbnailUrl(link, 'w1280');
+          if (fallbackThumbnail) break;
         }
       }
       if (fallbackThumbnail) break;
     }
   }
 
-  const thumbUrl = course.thumbnail ? mediaUrl(course.thumbnail) : fallbackThumbnail;
+  const thumbUrl = (course.thumbnail && !course.thumbnail.includes('res.cloudinary.com'))
+    ? (isGoogleDriveUrl(course.thumbnail) ? getGoogleDriveThumbnailUrl(course.thumbnail, 'w1280') : mediaUrl(course.thumbnail))
+    : (fallbackThumbnail || (course.thumbnail ? mediaUrl(course.thumbnail) : null));
   const instructorName = course.instructor || course.teacherName || "Assets Weber Academy";
   const instructorInitial = (instructorName || "A").charAt(0).toUpperCase();
 
@@ -3411,23 +3418,28 @@ function PortfolioCard({ item, onStartProject }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const videoRef = useRef(null);
-  const src = item.mediaUrl ? mediaUrl(item.mediaUrl) : (item.fileUrl || "");
-  const isVideo = item.mediaType === "video" || (item.mediaUrl && /\.(mp4|webm|mov)/i.test(item.mediaUrl)) || item.fileUrl;
+  const rawSrc = item.mediaUrl || item.videoUrl || item.fileUrl || "";
+  const isDrive = isGoogleDriveUrl(rawSrc);
+  const src = rawSrc ? mediaUrl(rawSrc) : "";
+  const driveThumb = isDrive ? getGoogleDriveThumbnailUrl(rawSrc, 'w720') : "";
+  const isVideo = item.mediaType === "video" || isDrive || (rawSrc && /\.(mp4|webm|mov)/i.test(rawSrc)) || Boolean(item.fileUrl);
   const desc = item.desc || item.description || "";
 
   useEffect(() => {
-    if (isVideo && videoRef.current) {
+    if (isVideo && !isDrive && videoRef.current) {
       videoRef.current.defaultMuted = true;
       videoRef.current.muted = true;
       videoRef.current.play().catch(() => {});
     }
-  }, [isVideo, src]);
+  }, [isVideo, isDrive, src]);
 
   return (
     <>
       <div className="port-card">
         <div className="port-media" style={{ height: 240, cursor: isVideo ? "pointer" : "default" }} onClick={isVideo ? () => setModalOpen(true) : undefined}>
-          {isVideo && !videoError ? (
+          {isVideo && isDrive && driveThumb ? (
+            <img src={driveThumb} alt={item.title} referrerPolicy="no-referrer" style={{ width: "100%", height: "100%", objectFit: "cover" }} loading="lazy" />
+          ) : isVideo && !isDrive && !videoError ? (
             <video ref={videoRef} src={src} style={{ width: "100%", height: "100%", objectFit: "cover" }} loop playsInline autoPlay muted preload="metadata"
               onCanPlay={() => videoRef.current?.play().catch(() => {})} onError={() => setVideoError(true)} />
           ) : (!isVideo && src) ? (
