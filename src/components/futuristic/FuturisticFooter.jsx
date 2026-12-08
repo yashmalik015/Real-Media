@@ -1,4 +1,3 @@
-import React from 'react';
 import { LOGO_URL, COMPANY_NAME } from '../../data/siteData.js';
 import { playClickSound, playHoverSound } from '../../utils/audio.js';
 import { Mail, Phone } from 'lucide-react';
@@ -29,10 +28,19 @@ const Linkedin = ({ size = 20 }) => (
   </svg>
 );
 
-export function FuturisticFooter({ onNavigate }) {
+export function FuturisticFooter({ onNavigate, onScrollSection }) {
   const scrollToTop = () => {
     playClickSound();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLink = (sectionId, fallbackPage) => {
+    playClickSound();
+    if (onScrollSection && sectionId) {
+      onScrollSection(sectionId);
+    } else if (fallbackPage && onNavigate) {
+      onNavigate(fallbackPage);
+    }
   };
 
   const socials = [
@@ -47,9 +55,9 @@ export function FuturisticFooter({ onNavigate }) {
     <footer
       style={{
         position: 'relative',
-        backgroundColor: '#020203',
-        borderTop: '1px solid rgba(255, 45, 85, 0.3)',
-        padding: 'clamp(60px, 8vw, 80px) clamp(16px, 4vw, 32px) 40px',
+        backgroundColor: '#050505',
+        borderTop: '1px solid rgba(255, 23, 79, 0.28)',
+        padding: 'clamp(60px, 8vw, 84px) clamp(16px, 4vw, 32px) 40px',
         overflow: 'hidden'
       }}
     >
@@ -62,7 +70,7 @@ export function FuturisticFooter({ onNavigate }) {
           transform: 'translateX(-50%)',
           width: '80%',
           height: 200,
-          background: 'radial-gradient(ellipse at bottom, rgba(255, 45, 85, 0.15) 0%, transparent 70%)',
+          background: 'radial-gradient(ellipse at bottom, rgba(255, 23, 79, 0.14) 0%, transparent 70%)',
           pointerEvents: 'none'
         }}
       />
@@ -72,7 +80,7 @@ export function FuturisticFooter({ onNavigate }) {
           className="footer-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: '1.4fr repeat(3, 1fr)',
+            gridTemplateColumns: '1.45fr repeat(3, 1fr)',
             gap: 'clamp(28px, 4vw, 48px)',
             marginBottom: 'clamp(36px, 5vw, 64px)'
           }}
@@ -87,25 +95,25 @@ export function FuturisticFooter({ onNavigate }) {
                 src={LOGO_URL}
                 alt={COMPANY_NAME}
                 style={{
-                  width: 52,
-                  height: 52,
+                  width: 48,
+                  height: 48,
                   objectFit: 'contain',
-                  filter: 'drop-shadow(0 0 20px rgba(255, 45, 85, 0.8))'
+                  filter: 'drop-shadow(0 0 18px rgba(255, 23, 79, 0.6))'
                 }}
               />
               <span
                 style={{
                   fontFamily: "'Bebas Neue', sans-serif",
                   fontSize: '1.8rem',
-                  letterSpacing: '0.22em',
+                  letterSpacing: '0.2em',
                   color: '#ffffff'
                 }}
               >
                 {COMPANY_NAME.toUpperCase()}
               </span>
             </div>
-            <p style={{ color: 'rgba(255, 255, 255, 0.55)', fontSize: '0.92rem', lineHeight: 1.7, maxWidth: 360 }}>
-              Next-generation creative agency and engineering lab. Building futuristic web apps, 3D visual effects, mobile software, and AI systems.
+            <p style={{ color: '#92929B', fontSize: '0.92rem', lineHeight: 1.7, maxWidth: 380 }}>
+              Technology & innovation company building digital solutions, intelligent AI automation, proprietary software products, creative technology, and practical tech education.
             </p>
 
             {/* Social Icons */}
@@ -116,13 +124,14 @@ export function FuturisticFooter({ onNavigate }) {
                   href={s.url}
                   target="_blank"
                   rel="noreferrer"
+                  aria-label={s.name}
                   onMouseEnter={playHoverSound}
                   style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: '50%',
-                    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-                    border: '1px solid rgba(255, 45, 85, 0.3)',
+                    width: 42,
+                    height: 42,
+                    borderRadius: 6,
+                    backgroundColor: '#0A0A0D',
+                    border: '1px solid rgba(255, 23, 79, 0.28)',
                     display: 'grid',
                     placeItems: 'center',
                     color: '#ffffff',
@@ -136,45 +145,50 @@ export function FuturisticFooter({ onNavigate }) {
             </div>
           </div>
 
-          {/* Quick Links */}
+          {/* Divisions */}
           <div>
-            <h4 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.2rem', color: '#ff2d55', letterSpacing: '0.15em', marginBottom: 20 }}>
-              CAPABILITIES
+            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#FF174F', letterSpacing: '0.16em', marginBottom: 20 }}>
+              DIVISIONS
             </h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: 'rgba(255,255,255,0.6)' }}>
-              <span style={{ cursor: 'pointer' }} onClick={() => onNavigate('services')}>Web Development</span>
-              <span style={{ cursor: 'pointer' }} onClick={() => onNavigate('services')}>App Development</span>
-              <span style={{ cursor: 'pointer' }} onClick={() => onNavigate('services')}>Video Editing & VFX</span>
-              <span style={{ cursor: 'pointer' }} onClick={() => onNavigate('services')}>AI Automation</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: '#92929B' }}>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('solutions', 'services')}>Technology Solutions</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('ai-engineering', 'services')}>AI & Automation</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('products', 'home')}>Software Products</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('creative-tech', 'portfolio')}>Creative Technology</button>
+              <button type="button" className="aw-footer-link" onClick={() => onNavigate('learning')}>Assets Weber Academy</button>
             </div>
           </div>
 
           {/* Navigation */}
           <div>
-            <h4 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.2rem', color: '#ff2d55', letterSpacing: '0.15em', marginBottom: 20 }}>
-              PLATFORM
+            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#FF174F', letterSpacing: '0.16em', marginBottom: 20 }}>
+              NAVIGATION
             </h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: 'rgba(255,255,255,0.6)' }}>
-              <span style={{ cursor: 'pointer' }} onClick={() => onNavigate('portfolio')}>Showcase</span>
-              <span style={{ cursor: 'pointer' }} onClick={() => onNavigate('learning')}>Academy OS</span>
-              <span style={{ cursor: 'pointer' }} onClick={() => onNavigate('process')}>Pipeline Engine</span>
-              <span style={{ cursor: 'pointer' }} onClick={() => onNavigate('pricing')}>Pricing Tiers</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: '#92929B' }}>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('industries', 'home')}>Industries</button>
+              <button type="button" className="aw-footer-link" onClick={() => onNavigate('portfolio')}>Work & Portfolio</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('about', 'home')}>About</button>
+              <button type="button" className="aw-footer-link" onClick={() => onNavigate('pricing')}>Pricing</button>
+              <button type="button" className="aw-footer-link" onClick={() => onNavigate('contact')}>Contact</button>
             </div>
           </div>
 
           {/* Contact Info */}
           <div>
-            <h4 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.2rem', color: '#ff2d55', letterSpacing: '0.15em', marginBottom: 20 }}>
-              CONTACT INFO
+            <h4 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.78rem', color: '#FF174F', letterSpacing: '0.16em', marginBottom: 20 }}>
+              CONTACT
             </h4>
-            <div style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.6)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontSize: '0.9rem', color: '#92929B', display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Mail size={16} color="#ff2d55" />
+                <Mail size={16} color="#FF174F" />
                 <a href="mailto:assetsweber@assetsweber.com" style={{ color: 'inherit', textDecoration: 'none' }}>assetsweber@assetsweber.com</a>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Phone size={16} color="#ff2d55" />
+                <Phone size={16} color="#FF174F" />
                 <span>+91 94160 85060</span>
+              </div>
+              <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.72rem', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.45)', marginTop: 4 }}>
+                ASSETSWEBER.COM
               </div>
             </div>
           </div>
@@ -186,44 +200,62 @@ export function FuturisticFooter({ onNavigate }) {
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            paddingTop: 32,
+            flexWrap: 'wrap',
+            gap: 16,
+            paddingTop: 28,
             borderTop: '1px solid rgba(255, 255, 255, 0.08)',
             fontSize: '0.82rem',
-            color: 'rgba(255, 255, 255, 0.45)'
+            color: '#92929B'
           }}
         >
           <div>
-            © 2025 {COMPANY_NAME}. ALL RIGHTS RESERVED.
+            © {new Date().getFullYear()} {COMPANY_NAME}. ALL RIGHTS RESERVED.
           </div>
 
           <button
+            type="button"
             onClick={scrollToTop}
             onMouseEnter={playHoverSound}
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 8,
-              padding: '10px 20px',
-              borderRadius: 999,
-              backgroundColor: 'rgba(255, 45, 85, 0.12)',
-              border: '1px solid rgba(255, 45, 85, 0.4)',
-              color: '#ff2d55',
-              fontSize: '0.82rem',
+              padding: '9px 18px',
+              borderRadius: 4,
+              backgroundColor: 'rgba(255, 23, 79, 0.1)',
+              border: '1px solid rgba(255, 23, 79, 0.35)',
+              color: '#FF174F',
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: '0.76rem',
+              letterSpacing: '0.1em',
               fontWeight: 600,
               cursor: 'pointer'
             }}
           >
-            TOP WARP ↑
+            BACK TO TOP ↑
           </button>
         </div>
       </div>
 
       <style>{`
+        .aw-footer-link {
+          background: transparent;
+          border: none;
+          padding: 0;
+          color: #92929B;
+          font: inherit;
+          text-align: left;
+          cursor: pointer;
+          transition: color 0.2s ease, transform 0.2s ease;
+        }
+        .aw-footer-link:hover {
+          color: #FFFFFF;
+          transform: translateX(3px);
+        }
         .social-btn:hover {
-          transform: translateY(-4px) scale(1.1);
-          background-color: rgba(255, 45, 85, 0.2) !important;
-          border-color: #ff2d55 !important;
-          box-shadow: 0 0 20px rgba(255, 45, 85, 0.5) !important;
+          transform: translateY(-3px);
+          background-color: rgba(255, 23, 79, 0.18) !important;
+          border-color: #FF174F !important;
         }
         @media (max-width: 900px) {
           footer div[style*="grid-template-columns"] { grid-template-columns: 1fr !important; gap: 32px !important; }

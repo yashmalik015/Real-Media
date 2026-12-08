@@ -1,40 +1,113 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LOGO_URL, COMPANY_NAME } from '../../data/siteData.js';
 import { playHoverSound, playClickSound, toggleAudioMute, isAudioMuted } from '../../utils/audio.js';
-import { LogOut } from 'lucide-react';
+import { LogOut, Volume2, VolumeX, Menu, X, ArrowUpRight } from 'lucide-react';
 
 export function FuturisticNavbar({
   page,
   onNavigate,
+  onScrollSection,
   session,
   onOpenAuth,
   onLogout,
   onStartProject,
-  onOpenNotifications,
-  unreadCount = 0
 }) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [audioMuted, setAudioMuted] = useState(isAudioMuted());
+  const [activeSection, setActiveSection] = useState('home');
 
   useEffect(() => {
     const handleScroll = () => {
-      setScrolled(window.scrollY > 40);
+      setScrolled(window.scrollY > 36);
     };
+    handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  // Track active section while scrolling homepage
+  useEffect(() => {
+    if (page !== 'home') {
+      return;
+    }
+    const sectionIds = ['hero', 'engineering', 'solutions', 'products', 'industries', 'work', 'academy'];
+    const sectionMap = {
+      hero: 'home',
+      engineering: 'about',
+      solutions: 'solutions',
+      products: 'products',
+      industries: 'industries',
+      work: 'work',
+      academy: 'academy',
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const mapped = sectionMap[entry.target.id];
+            if (mapped) setActiveSection(mapped);
+          }
+        }
+      },
+      { rootMargin: '-35% 0px -50% 0px', threshold: 0.01 }
+    );
+
+    sectionIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [page]);
+
   const navItems = [
-    { label: 'Home', value: 'home' },
-    { label: 'Services', value: 'services' },
-    { label: 'Portfolio', value: 'portfolio' },
-    { label: 'Learning', value: 'learning' },
-    { label: 'Pipeline', value: 'process' },
-    { label: 'Reviews', value: 'testimonials' },
-    { label: 'Pricing', value: 'pricing' },
-    { label: 'Contact', value: 'contact' }
+    { label: 'Home', value: 'home', targetSection: 'hero' },
+    { label: 'Solutions', value: 'solutions', targetSection: 'solutions' },
+    { label: 'Industries', value: 'industries', targetSection: 'industries' },
+    { label: 'Products', value: 'products', targetSection: 'products' },
+    { label: 'Academy', value: 'learning', targetSection: 'academy' },
+    { label: 'Work', value: 'portfolio', targetSection: 'work' },
+    { label: 'About', value: 'about', targetSection: 'engineering' },
   ];
+
+  const handleItemClick = (item) => {
+    playClickSound();
+    setMobileOpen(false);
+
+    if (item.value === 'learning' || item.value === 'portfolio') {
+      if (page === 'home' && onScrollSection && item.targetSection) {
+        onScrollSection(item.targetSection);
+      } else {
+        onNavigate(item.value);
+      }
+      return;
+    }
+
+    if (item.value === 'home') {
+      if (page === 'home') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        onNavigate('home');
+      }
+      return;
+    }
+
+    if (onScrollSection && item.targetSection) {
+      onScrollSection(item.targetSection);
+    } else {
+      onNavigate('home');
+    }
+  };
+
+  const isNavActive = (item) => {
+    if (page !== 'home') {
+      return page.toLowerCase() === item.value;
+    }
+    if (item.value === 'learning') return activeSection === 'academy';
+    if (item.value === 'portfolio') return activeSection === 'work';
+    return activeSection === item.value;
+  };
 
   const handleAudioToggle = () => {
     const muted = toggleAudioMute();
@@ -47,13 +120,12 @@ export function FuturisticNavbar({
       <header
         style={{
           position: 'fixed',
-          top: scrolled ? 12 : 20,
+          top: scrolled ? 10 : 18,
           left: '50%',
           transform: 'translateX(-50%)',
-          width: scrolled ? '92%' : '96%',
-          maxWidth: 1440,
+          width: scrolled ? 'min(94%, 1380px)' : 'min(96%, 1440px)',
           zIndex: 9999,
-          transition: 'all 0.4s cubic-bezier(0.16, 1, 0.3, 1)'
+          transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       >
         <div
@@ -61,101 +133,142 @@ export function FuturisticNavbar({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: scrolled ? '10px 24px' : '14px 32px',
-            backgroundColor: 'rgba(10, 10, 14, 0.75)',
-            backdropFilter: 'blur(28px)',
-            WebkitBackdropFilter: 'blur(28px)',
-            border: '1px solid rgba(255, 45, 85, 0.3)',
-            borderRadius: 999,
-            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(255, 45, 85, 0.15)',
-            transition: 'all 0.4s cubic-bezier(0.16, 1, 0.3, 1)'
+            gap: 16,
+            padding: scrolled ? '9px 18px' : '12px 24px',
+            backgroundColor: scrolled ? 'rgba(5, 5, 8, 0.88)' : 'rgba(10, 10, 13, 0.68)',
+            backdropFilter: 'blur(20px)',
+            WebkitBackdropFilter: 'blur(20px)',
+            border: `1px solid ${scrolled ? 'rgba(255, 23, 79, 0.34)' : 'rgba(255, 255, 255, 0.1)'}`,
+            borderRadius: 8,
+            boxShadow: scrolled
+              ? '0 20px 50px rgba(0, 0, 0, 0.85), 0 0 28px rgba(255, 23, 79, 0.12)'
+              : '0 14px 36px rgba(0, 0, 0, 0.55)',
+            transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
-          {/* Logo */}
-          <div
+          {/* Animated Logo Treatment */}
+          <button
+            type="button"
             onClick={() => {
               playClickSound();
               onNavigate('home');
             }}
+            onMouseEnter={playHoverSound}
+            aria-label="Assets Weber Home"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 12,
-              cursor: 'pointer'
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              cursor: 'pointer',
+              textAlign: 'left',
+              flexShrink: 0,
             }}
-            onMouseEnter={playHoverSound}
           >
-            <div style={{ position: 'relative' }}>
+            <div
+              style={{
+                position: 'relative',
+                width: scrolled ? 36 : 40,
+                height: scrolled ? 36 : 40,
+                display: 'grid',
+                placeItems: 'center',
+                borderRadius: 6,
+                border: '1px solid rgba(255, 23, 79, 0.35)',
+                background: 'rgba(17, 17, 22, 0.9)',
+                transition: 'all 0.3s ease',
+              }}
+            >
               <img
                 src={LOGO_URL}
                 alt={COMPANY_NAME}
                 style={{
-                  width: scrolled ? 38 : 44,
-                  height: scrolled ? 38 : 44,
+                  width: scrolled ? 26 : 30,
+                  height: scrolled ? 26 : 30,
                   objectFit: 'contain',
-                  filter: 'drop-shadow(0 0 12px rgba(255, 45, 85, 0.7))',
-                  transition: 'all 0.3s ease'
+                  filter: 'drop-shadow(0 0 10px rgba(255, 23, 79, 0.55))',
+                  transition: 'all 0.3s ease',
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className="aw-logo-corner"
+                style={{
+                  position: 'absolute',
+                  top: -2,
+                  right: -2,
+                  width: 6,
+                  height: 6,
+                  backgroundColor: '#FF174F',
+                  borderRadius: 1,
                 }}
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <span
                 style={{
-                  fontFamily: "'Bebas Neue', sans-serif",
-                  fontSize: scrolled ? '1.25rem' : '1.45rem',
-                  letterSpacing: '0.22em',
-                  color: '#ffffff',
+                  fontFamily: 'var(--aw-font-display)',
+                  fontSize: scrolled ? '1.25rem' : '1.4rem',
+                  letterSpacing: '0.2em',
+                  color: '#FFFFFF',
                   lineHeight: 1,
-                  textShadow: '0 0 12px rgba(255, 45, 85, 0.5)',
-                  transition: 'all 0.3s ease'
+                  transition: 'all 0.3s ease',
                 }}
               >
                 {COMPANY_NAME.toUpperCase()}
               </span>
-              <span style={{ fontSize: '0.6rem', fontFamily: 'monospace', letterSpacing: '0.15em', color: '#ff2d55' }}>
-                FUI OS 2045
+              <span
+                className="nav-logo-sub"
+                style={{
+                  fontSize: '0.58rem',
+                  fontFamily: 'var(--aw-font-mono)',
+                  letterSpacing: '0.16em',
+                  color: '#FF174F',
+                  marginTop: 2,
+                }}
+              >
+                TECH LABS // SYS
               </span>
             </div>
-          </div>
+          </button>
 
-          {/* Desktop Nav Items */}
-          <nav className="desktop-nav" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {/* Desktop 7-Item Navigation */}
+          <nav className="desktop-nav" aria-label="Primary navigation" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             {navItems.map((item) => {
-              const active = page.toLowerCase() === item.value;
+              const active = isNavActive(item);
               return (
                 <button
-                  key={item.value}
-                  onClick={() => {
-                    playClickSound();
-                    onNavigate(item.value);
-                  }}
+                  key={item.label}
+                  type="button"
+                  onClick={() => handleItemClick(item)}
                   onMouseEnter={playHoverSound}
                   style={{
                     position: 'relative',
-                    padding: '8px 16px',
-                    borderRadius: 999,
-                    fontSize: '0.85rem',
-                    fontWeight: active ? 600 : 400,
-                    color: active ? '#ffffff' : 'rgba(255, 255, 255, 0.65)',
-                    backgroundColor: active ? 'rgba(255, 45, 85, 0.15)' : 'transparent',
-                    border: active ? '1px solid rgba(255, 45, 85, 0.4)' : '1px solid transparent',
-                    transition: 'all 0.25s ease',
-                    overflow: 'hidden'
+                    padding: '8px 13px',
+                    borderRadius: 5,
+                    fontFamily: 'var(--aw-font-mono)',
+                    fontSize: '0.74rem',
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    fontWeight: active ? 600 : 500,
+                    color: active ? '#FFFFFF' : '#92929B',
+                    backgroundColor: active ? 'rgba(255, 23, 79, 0.12)' : 'transparent',
+                    border: active ? '1px solid rgba(255, 23, 79, 0.38)' : '1px solid transparent',
+                    transition: 'color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease',
                   }}
                 >
                   {item.label}
                   {active && (
                     <span
+                      aria-hidden="true"
                       style={{
                         position: 'absolute',
-                        bottom: 3,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        width: 14,
+                        bottom: 0,
+                        left: '20%',
+                        right: '20%',
                         height: 2,
-                        backgroundColor: '#ff2d55',
-                        borderRadius: 2,
-                        boxShadow: '0 0 8px #ff2d55'
+                        backgroundColor: '#FF174F',
                       }}
                     />
                   )}
@@ -164,59 +277,57 @@ export function FuturisticNavbar({
             })}
           </nav>
 
-          {/* HUD Right Actions */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {/* Audio Feedback Toggle */}
+          {/* Right Actions: Audio, Session/Login, Primary CTA */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
             <button
+              type="button"
               onClick={handleAudioToggle}
               onMouseEnter={playHoverSound}
+              aria-label={audioMuted ? 'Unmute UI sound effects' : 'Mute UI sound effects'}
               title={audioMuted ? 'Unmute Audio' : 'Mute Audio'}
               style={{
                 width: 36,
                 height: 36,
-                borderRadius: '50%',
+                borderRadius: 6,
                 backgroundColor: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
                 display: 'grid',
                 placeItems: 'center',
-                color: audioMuted ? 'rgba(255,255,255,0.4)' : '#ff2d55',
-                fontSize: '0.9rem',
-                transition: 'all 0.2s ease'
+                color: audioMuted ? '#92929B' : '#FF174F',
+                transition: 'all 0.2s ease',
               }}
             >
-              {audioMuted ? '🔇' : '🔊'}
+              {audioMuted ? <VolumeX size={15} /> : <Volume2 size={15} />}
             </button>
 
-            {/* User Logout */}
             {session && (
               <button
+                type="button"
                 onClick={() => {
                   playClickSound();
                   if (onLogout) onLogout();
                 }}
                 onMouseEnter={playHoverSound}
+                aria-label="Logout"
+                title="Logout"
                 style={{
-                  position: 'relative',
                   width: 36,
                   height: 36,
-                  borderRadius: '50%',
-                  backgroundColor: 'rgba(255, 45, 85, 0.1)',
-                  border: '1px solid rgba(255, 45, 85, 0.3)',
+                  borderRadius: 6,
+                  backgroundColor: 'rgba(255, 23, 79, 0.1)',
+                  border: '1px solid rgba(255, 23, 79, 0.3)',
                   display: 'grid',
                   placeItems: 'center',
-                  color: '#ff2d55',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease'
+                  color: '#FF174F',
                 }}
-                title="Logout"
               >
-                <LogOut size={16} />
+                <LogOut size={15} />
               </button>
             )}
 
-            {/* Auth status or login */}
             {session ? (
-              <div
+              <button
+                type="button"
                 onClick={() => {
                   playClickSound();
                   onNavigate(session.role === 'team' ? 'team' : session.role === 'client' ? 'client-portal' : 'profile');
@@ -226,61 +337,61 @@ export function FuturisticNavbar({
                   display: 'flex',
                   alignItems: 'center',
                   gap: 8,
-                  padding: '6px 14px',
-                  borderRadius: 999,
-                  backgroundColor: session.role === 'client' ? 'rgba(52, 199, 89, 0.15)' : 'rgba(255, 45, 85, 0.12)',
-                  border: `1px solid ${session.role === 'client' ? 'rgba(52, 199, 89, 0.4)' : 'rgba(255, 45, 85, 0.4)'}`,
-                  color: '#ffffff',
-                  fontSize: '0.82rem',
-                  cursor: 'pointer'
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  backgroundColor: session.role === 'client' ? 'rgba(52, 199, 89, 0.12)' : 'rgba(255, 23, 79, 0.12)',
+                  border: `1px solid ${session.role === 'client' ? 'rgba(52, 199, 89, 0.36)' : 'rgba(255, 23, 79, 0.36)'}`,
+                  color: '#FFFFFF',
+                  fontSize: '0.78rem',
+                  fontFamily: 'var(--aw-font-mono)',
                 }}
-                title={session.role === 'client' ? 'Open Client Portal' : 'Open Learner Profile'}
               >
-                <div
+                <span
                   style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: '50%',
-                    background: session.role === 'client' ? 'linear-gradient(135deg, #34c759, #1b8a38)' : 'linear-gradient(135deg, #ff2d55, #9f1111)',
+                    width: 22,
+                    height: 22,
+                    borderRadius: 4,
+                    background: session.role === 'client' ? '#249b46' : '#FF174F',
                     display: 'grid',
                     placeItems: 'center',
                     fontWeight: 700,
-                    fontSize: '0.75rem'
+                    fontSize: '0.72rem',
                   }}
                 >
-                  {session.name?.[0]?.toUpperCase()}
-                </div>
-                <span style={{ maxWidth: 90, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {session.name?.[0]?.toUpperCase() || 'A'}
+                </span>
+                <span style={{ maxWidth: 84, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {session.name}
                 </span>
-                <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.1)', color: session.role === 'client' ? '#34c759' : '#ff2d55', fontWeight: 700 }}>
-                  {session.role === 'client' ? 'CLIENT' : session.role === 'team' ? 'TEAM' : 'STUDENT'}
-                </span>
-              </div>
+              </button>
             ) : (
               <button
+                type="button"
                 onClick={() => {
                   playClickSound();
                   onOpenAuth();
                 }}
                 onMouseEnter={playHoverSound}
                 style={{
-                  padding: '8px 18px',
-                  borderRadius: 999,
-                  backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                  color: '#ffffff',
-                  fontSize: '0.85rem',
-                  fontWeight: 500,
-                  transition: 'all 0.2s ease'
+                  padding: '8px 15px',
+                  borderRadius: 5,
+                  backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
+                  color: '#FFFFFF',
+                  fontFamily: 'var(--aw-font-mono)',
+                  fontSize: '0.74rem',
+                  letterSpacing: '0.08em',
+                  textTransform: 'uppercase',
+                  fontWeight: 600,
+                  transition: 'border-color 0.2s ease, background-color 0.2s ease',
                 }}
               >
                 Login
               </button>
             )}
 
-            {/* Launch Project CTA */}
             <button
+              type="button"
               className="nav-cta-btn"
               onClick={() => {
                 playClickSound();
@@ -288,174 +399,166 @@ export function FuturisticNavbar({
               }}
               onMouseEnter={playHoverSound}
               style={{
-                position: 'relative',
-                padding: scrolled ? '8px 20px' : '10px 24px',
-                borderRadius: 999,
-                background: 'linear-gradient(135deg, #ff2d55, #c81e42)',
-                color: '#ffffff',
-                fontWeight: 700,
-                fontSize: '0.85rem',
-                border: 'none',
-                boxShadow: '0 0 25px rgba(255, 45, 85, 0.4)',
-                cursor: 'pointer',
-                transition: 'transform 0.2s, boxShadow 0.2s'
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: scrolled ? '9px 16px' : '10px 18px',
+                borderRadius: 5,
+                background: 'linear-gradient(135deg, #FF174F, #B90E36)',
+                color: '#FFFFFF',
+                fontFamily: 'var(--aw-font-mono)',
+                fontWeight: 600,
+                fontSize: '0.73rem',
+                letterSpacing: '0.09em',
+                textTransform: 'uppercase',
+                border: '1px solid rgba(255, 255, 255, 0.16)',
+                boxShadow: '0 8px 24px rgba(255, 23, 79, 0.3)',
+                transition: 'transform 0.2s ease, box-shadow 0.2s ease',
               }}
             >
-              Start Project
+              <span>Let&apos;s Build Something</span>
+              <ArrowUpRight size={14} />
             </button>
 
-            {/* Mobile Hamburger Toggle */}
             <button
+              type="button"
               className="mobile-toggle"
-              aria-label="Toggle navigation menu"
+              aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileOpen}
               onClick={() => {
                 playClickSound();
                 setMobileOpen(!mobileOpen);
               }}
               style={{
                 display: 'none',
-                width: 42,
-                height: 42,
-                borderRadius: '50%',
-                backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 45, 85, 0.3)',
-                color: '#ffffff',
-                fontSize: '1.25rem',
-                cursor: 'pointer'
+                width: 40,
+                height: 40,
+                borderRadius: 6,
+                backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 23, 79, 0.35)',
+                color: '#FFFFFF',
+                cursor: 'pointer',
               }}
             >
-              {mobileOpen ? '✕' : '☰'}
+              {mobileOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Mobile Drawer Panel */}
+      {/* Mobile Drawer */}
       {mobileOpen && (
         <div
+          className="aw-mobile-drawer"
           style={{
             position: 'fixed',
             inset: 0,
             zIndex: 99998,
-            backgroundColor: 'rgba(4, 4, 6, 0.96)',
-            backdropFilter: 'blur(32px)',
-            WebkitBackdropFilter: 'blur(32px)',
+            backgroundColor: 'rgba(5, 5, 8, 0.97)',
+            backdropFilter: 'blur(28px)',
+            WebkitBackdropFilter: 'blur(28px)',
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 16,
-            padding: '40px 24px',
-            overflowY: 'auto'
+            justifyContent: 'space-between',
+            padding: '28px 24px 36px',
+            overflowY: 'auto',
           }}
         >
-          {/* Close button at top-right */}
-          <button
-            onClick={() => { playClickSound(); setMobileOpen(false); }}
-            style={{
-              position: 'absolute',
-              top: 24,
-              right: 24,
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              backgroundColor: 'rgba(255, 255, 255, 0.08)',
-              border: '1px solid rgba(255, 45, 85, 0.3)',
-              color: '#ffffff',
-              fontSize: '1.3rem',
-              display: 'grid',
-              placeItems: 'center'
-            }}
-          >
-            ✕
-          </button>
-
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, width: '100%', maxWidth: 320 }}>
-            {navItems.map((item) => (
-              <button
-                key={item.value}
-                onClick={() => {
-                  playClickSound();
-                  setMobileOpen(false);
-                  onNavigate(item.value);
-                }}
-                style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  borderRadius: 14,
-                  fontSize: '1.4rem',
-                  fontFamily: "'Bebas Neue', sans-serif",
-                  letterSpacing: '0.12em',
-                  color: page.toLowerCase() === item.value ? '#ff2d55' : '#ffffff',
-                  backgroundColor: page.toLowerCase() === item.value ? 'rgba(255, 45, 85, 0.12)' : 'transparent',
-                  border: page.toLowerCase() === item.value ? '1px solid rgba(255, 45, 85, 0.3)' : '1px solid transparent',
-                  textAlign: 'center'
-                }}
-              >
-                {item.label.toUpperCase()}
-              </button>
-            ))}
-
-            {/* Mobile Drawer CTAs */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', letterSpacing: '0.2em', color: '#FF174F' }}>
+              NAVIGATION // ASSETS WEBER
+            </span>
             <button
+              type="button"
+              onClick={() => {
+                playClickSound();
+                setMobileOpen(false);
+              }}
+              aria-label="Close menu"
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 6,
+                backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 23, 79, 0.35)',
+                color: '#FFFFFF',
+                display: 'grid',
+                placeItems: 'center',
+              }}
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <nav aria-label="Mobile navigation" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBlock: 24 }}>
+            {navItems.map((item, idx) => {
+              const active = isNavActive(item);
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => handleItemClick(item)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                    padding: '14px 16px',
+                    borderRadius: 6,
+                    fontFamily: 'var(--aw-font-display)',
+                    fontSize: '1.75rem',
+                    letterSpacing: '0.08em',
+                    color: active ? '#FF174F' : '#FFFFFF',
+                    backgroundColor: active ? 'rgba(255, 23, 79, 0.1)' : 'rgba(255, 255, 255, 0.02)',
+                    border: active ? '1px solid rgba(255, 23, 79, 0.35)' : '1px solid rgba(255, 255, 255, 0.06)',
+                  }}
+                >
+                  <span>{item.label}</span>
+                  <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', color: '#92929B' }}>
+                    0{idx + 1}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <button
+              type="button"
               onClick={() => {
                 playClickSound();
                 setMobileOpen(false);
                 onStartProject();
               }}
-              style={{
-                width: '100%',
-                marginTop: 8,
-                padding: '14px 24px',
-                borderRadius: 999,
-                background: 'linear-gradient(135deg, #ff2d55, #c81e42)',
-                color: '#ffffff',
-                fontWeight: 700,
-                fontSize: '0.95rem',
-                border: 'none',
-                boxShadow: '0 0 25px rgba(255, 45, 85, 0.4)'
-              }}
+              className="aw-btn-primary"
+              style={{ width: '100%' }}
             >
-              Start Project
+              Let&apos;s Build Something <ArrowUpRight size={16} />
             </button>
 
             {!session ? (
               <button
+                type="button"
                 onClick={() => {
                   playClickSound();
                   setMobileOpen(false);
                   onOpenAuth();
                 }}
-                style={{
-                  width: '100%',
-                  padding: '12px 24px',
-                  borderRadius: 999,
-                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  color: '#ffffff',
-                  fontSize: '0.9rem',
-                  fontWeight: 600
-                }}
+                className="aw-btn-secondary"
+                style={{ width: '100%' }}
               >
-                Login to Platform
+                Login
               </button>
             ) : (
               <button
+                type="button"
                 onClick={() => {
                   playClickSound();
                   setMobileOpen(false);
                   onNavigate(session.role === 'team' ? 'team' : session.role === 'client' ? 'client-portal' : 'profile');
                 }}
-                style={{
-                  width: '100%',
-                  padding: '12px 24px',
-                  borderRadius: 999,
-                  backgroundColor: 'rgba(255, 45, 85, 0.12)',
-                  border: '1px solid rgba(255, 45, 85, 0.4)',
-                  color: '#ffffff',
-                  fontSize: '0.9rem',
-                  fontWeight: 600
-                }}
+                className="aw-btn-secondary"
+                style={{ width: '100%' }}
               >
                 Open Dashboard ({session.name || 'Account'})
               </button>
@@ -465,12 +568,20 @@ export function FuturisticNavbar({
       )}
 
       <style>{`
-        @media (max-width: 960px) {
+        @keyframes awDrawerIn {
+          from { opacity: 0; transform: translateY(-8px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .aw-mobile-drawer {
+          animation: awDrawerIn 0.22s ease-out;
+        }
+        @media (max-width: 1120px) {
           .desktop-nav { display: none !important; }
           .mobile-toggle { display: grid !important; place-items: center; }
         }
         @media (max-width: 640px) {
           .nav-cta-btn { display: none !important; }
+          .nav-logo-sub { display: none !important; }
         }
       `}</style>
     </>

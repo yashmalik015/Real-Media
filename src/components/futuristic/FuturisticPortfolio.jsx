@@ -233,14 +233,24 @@ export function FuturisticPortfolio({ portfolio = [], isStandalone = false, onNa
   }, [selectedItem]);
 
   return (
-    <section id="portfolio" style={{ padding: 'clamp(60px, 8vw, 100px) 0', position: 'relative', overflow: 'hidden' }}>
+    <section
+      id={isStandalone ? "portfolio" : "work"}
+      style={{
+        padding: 'clamp(72px, 8vw, 112px) 0',
+        position: 'relative',
+        overflow: 'hidden',
+        background: isStandalone ? 'transparent' : '#050505',
+        borderTop: isStandalone ? 'none' : '1px solid rgba(255,255,255,0.06)',
+      }}
+    >
+      {!isStandalone && <div id="portfolio" style={{ position: 'absolute', top: 0 }} aria-hidden="true" />}
       <div style={{ maxWidth: 1440, margin: '0 auto', padding: '0 clamp(16px, 4vw, 32px) 32px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 20 }}>
           <div>
             <AnimatedSectionTitle
-              label={isStandalone ? "COMPLETE WORK ARCHIVE" : "FUTURISTIC PROJECT SHOWCASE"}
-              title={isStandalone ? "OUR FULL PORTFOLIO & RECENT PROJECTS" : "CRAFTSMANSHIP & RECENT DEPLOYMENTS"}
-              sub={isStandalone ? `Explore all ${portfolio.length} video edits, web apps, VFX reels, and brand campaigns delivered by Assets Weber.` : "A curated selection of high-impact production builds featured on our home page."}
+              label={isStandalone ? "COMPLETE WORK ARCHIVE" : "SECTION 09 // OUR WORK"}
+              title={isStandalone ? "OUR FULL PORTFOLIO & RECENT PROJECTS" : "BUILT WITH PURPOSE. DELIVERED WITH PRECISION."}
+              sub={isStandalone ? `Explore all ${portfolio.length} video edits, web apps, VFX reels, and brand campaigns delivered by Assets Weber.` : "Real production deployments, web applications, AI systems, and creative technology reels delivered by Assets Weber."}
               animationStyle="portfolio"
             />
           </div>

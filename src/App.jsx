@@ -9,7 +9,15 @@ import { OSBootLoader } from "./components/futuristic/OSBootLoader.jsx";
 import { FuturisticCursor } from "./components/futuristic/FuturisticCursor.jsx";
 import { FuturisticBackground } from "./components/futuristic/FuturisticBackground.jsx";
 import { FuturisticNavbar } from "./components/futuristic/FuturisticNavbar.jsx";
-import { FuturisticHero } from "./components/futuristic/FuturisticHero.jsx";
+import { FlagshipHero } from "./components/aw/FlagshipHero.jsx";
+import { SystemStatusMarquee } from "./components/aw/SystemStatusMarquee.jsx";
+import { CodeToAppShowcase } from "./components/aw/CodeToAppShowcase.jsx";
+import { CapabilitiesDivisions } from "./components/aw/CapabilitiesDivisions.jsx";
+import { AIEngineeringSection } from "./components/aw/AIEngineeringSection.jsx";
+import { SoftwareProductsSection } from "./components/aw/SoftwareProductsSection.jsx";
+import { CreativeTechnologySection } from "./components/aw/CreativeTechnologySection.jsx";
+import { IndustriesSection } from "./components/aw/IndustriesSection.jsx";
+import { FinalCTASection } from "./components/aw/FinalCTASection.jsx";
 import { HolographicServices } from "./components/futuristic/HolographicServices.jsx";
 import { FuturisticPortfolio } from "./components/futuristic/FuturisticPortfolio.jsx";
 import { LearningPlatformHUD } from "./components/futuristic/LearningPlatformHUD.jsx";
@@ -3202,6 +3210,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "auto" });
   };
 
+  const scrollToSection = (sectionId) => {
+    const cleanId = String(sectionId || "").replace(/^#/, "");
+    if (!cleanId) return;
+    if (page !== "home") {
+      setPage("home");
+      if (window.location.pathname.startsWith("/services/")) window.history.pushState({}, "", "/");
+      window.setTimeout(() => {
+        const el = document.getElementById(cleanId);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 90);
+      return;
+    }
+    const el = document.getElementById(cleanId);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   const openService = (title) => {
     setSelectedService(title);
     setPage("service");
@@ -3226,17 +3250,18 @@ export default function App() {
       {/* 2045 OS Booting Screen */}
       {booting && <OSBootLoader onComplete={() => setBooting(false)} />}
 
-      {/* Futuristic 2045 Reticle Cursor & Volumetric Background */}
+      {/* Custom Engineering Cursor & Subpage Volumetric Background */}
       <FuturisticCursor />
-      <FuturisticBackground />
+      {page !== "home" && <FuturisticBackground />}
 
       <div className={`site-shell ${showAuth || showVerification ? "site-shell--blurred" : ""}`}>
         <Toast msg={toast.msg} show={toast.show} />
 
-        {/* Floating Glass 2045 HUD Navbar */}
+        {/* Floating Engineering HUD Navbar */}
         <FuturisticNavbar
           page={page}
           onNavigate={requestPage}
+          onScrollSection={scrollToSection}
           session={session}
           onOpenAuth={() => setShowAuth(true)}
           onLogout={onLogout}
@@ -3354,38 +3379,72 @@ export default function App() {
         ) : page === "404" ? (
           <NotFound />
         ) : (
-          /* 2045 HOME OPERATING SYSTEM EXPERIENCE */
-          <div className="page page--home" style={{ paddingTop: 0 }}>
-            {/* 1. Next-Gen 2045 Hero Section */}
-            <FuturisticHero
+          /* ASSETS WEBER — FLAGSHIP TECHNOLOGY LAB & STUDIO EXPERIENCE */
+          <div className="page page--home" style={{ paddingTop: 0, backgroundColor: '#050505' }}>
+            {/* SECTION 01: Cinematic Interactive 3D Hero */}
+            <FlagshipHero
+              onExploreSolutions={() => scrollToSection('solutions')}
               onStartProject={() => setShowInquiry(true)}
-              onExploreServices={() => requestPage("services")}
-              onLearningClick={() => requestPage("learning")}
             />
 
-            {/* 2. Holographic Capabilities Matrix */}
-            <HolographicServices onPickService={openService} />
+            {/* SECTION 02: Technical Identity Marquee */}
+            <SystemStatusMarquee />
 
-            {/* 3. 3D Horizontal Showcase Portfolio */}
+            {/* SECTION 03: Engineering Process (IDEA -> APPLICATION) */}
+            <CodeToAppShowcase />
+
+            {/* SECTION 04: Capabilities & Technology Divisions */}
+            <CapabilitiesDivisions
+              onPickService={openService}
+              onNavigate={requestPage}
+              onScrollSection={scrollToSection}
+            />
+
+            {/* SECTION 05: AI Engineering & Workflow Simulation */}
+            <AIEngineeringSection onBuildAI={() => setShowInquiry(true)} />
+
+            {/* SECTION 06: Proprietary Software Products */}
+            <SoftwareProductsSection
+              onRequestEarlyAccess={(product) => {
+                setSelectedPlan({
+                  plan: product?.name || 'Software Product Early Access',
+                  service: 'Proprietary Product Early Access',
+                });
+                setShowInquiry(true);
+              }}
+            />
+
+            {/* SECTION 07: Creative Technology Division */}
+            <CreativeTechnologySection
+              portfolio={portfolio}
+              onOpenWork={() => requestPage('portfolio')}
+            />
+
+            {/* SECTION 08: Industries & Who We Serve */}
+            <IndustriesSection
+              onStartProjectForIndustry={(industry) => {
+                setSelectedPlan({
+                  plan: `${industry?.name || 'Custom'} Engineering Track`,
+                  service: 'Custom Digital Solutions',
+                });
+                setShowInquiry(true);
+              }}
+            />
+
+            {/* SECTION 09: Real Client Work & Portfolio */}
             <FuturisticPortfolio portfolio={portfolio} isStandalone={false} onNavigate={requestPage} />
 
-            {/* 4. Netflix + Apple TV Style Learning HUD */}
-            <LearningPlatformHUD courses={homeCourses} onOpenLearning={() => requestPage("learning")} />
+            {/* SECTION 10: Assets Weber Academy */}
+            <LearningPlatformHUD courses={homeCourses} onOpenLearning={() => requestPage('learning')} />
 
-            {/* 5. 5-Stage Cybernetic Pipeline */}
-            <FuturisticPipeline onStartProject={() => setShowInquiry(true)} />
+            {/* Verified Client Feedback (rendered when real DB reviews exist) */}
+            {testimonials.length > 0 && <HolographicTestimonials testimonials={testimonials} />}
 
-            {/* 6. Holographic Verified Testimonials */}
-            <HolographicTestimonials testimonials={testimonials} />
+            {/* SECTION 11: Final Call To Action */}
+            <FinalCTASection onStartProject={() => setShowInquiry(true)} />
 
-            {/* 7. Transparent Pricing */}
-            <FuturisticPricing onSelectPlan={(plan, svc) => { setSelectedPlan({ plan, service: svc || '' }); setShowInquiry(true); }} skills={skills} />
-
-            {/* 8. Command Center Contact Form */}
-            <CommandCenterContact showToast={showToast} />
-
-            {/* 9. Next-Gen Futuristic Footer */}
-            <FuturisticFooter onNavigate={requestPage} />
+            {/* Footer */}
+            <FuturisticFooter onNavigate={requestPage} onScrollSection={scrollToSection} />
           </div>
         )}
       </div>

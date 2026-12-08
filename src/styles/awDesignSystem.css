@@ -1,0 +1,286 @@
+/* ==========================================================================
+   ASSETS WEBER — DESIGN SYSTEM TOKENS & ARCHITECTURAL UTILITIES
+   Palette: #050505 / #0A0A0D / #111116 / #FF174F / #B90E36 / #FFFFFF / #92929B
+   ========================================================================== */
+
+:root {
+  /* Core Surfaces */
+  --aw-bg-deep: #050505;
+  --aw-bg-secondary: #0a0a0d;
+  --aw-surface: #111116;
+  --aw-surface-elevated: rgba(17, 17, 22, 0.84);
+  --aw-surface-glass: rgba(10, 10, 13, 0.72);
+
+  /* Brand Accents */
+  --aw-red: #ff174f;
+  --aw-red-dark: #b90e36;
+  --aw-red-soft: rgba(255, 23, 79, 0.12);
+  --aw-red-border: rgba(255, 23, 79, 0.34);
+  --aw-red-glow: rgba(255, 23, 79, 0.28);
+
+  /* Ink & Borders */
+  --aw-white: #ffffff;
+  --aw-muted: #92929b;
+  --aw-muted-dim: rgba(146, 146, 155, 0.65);
+  --aw-border: rgba(255, 255, 255, 0.09);
+  --aw-border-strong: rgba(255, 255, 255, 0.18);
+
+  /* Typography */
+  --aw-font-display: 'Bebas Neue', 'Space Grotesk', sans-serif;
+  --aw-font-heading: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --aw-font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --aw-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Spacing & Radii */
+  --aw-container: 1400px;
+  --aw-radius-sm: 4px;
+  --aw-radius-md: 10px;
+  --aw-radius-lg: 16px;
+  --aw-nav-height: 84px;
+}
+
+html {
+  background-color: var(--aw-bg-deep);
+  color: var(--aw-white);
+  scroll-padding-top: 96px;
+}
+
+body {
+  background-color: var(--aw-bg-deep);
+  color: var(--aw-white);
+  font-family: var(--aw-font-body);
+}
+
+/* Override legacy pure-black page background on redesigned surfaces */
+.aw-shell {
+  position: relative;
+  min-height: 100dvh;
+  background-color: var(--aw-bg-deep);
+  color: var(--aw-white);
+}
+
+.aw-container {
+  width: 100%;
+  max-width: var(--aw-container);
+  margin: 0 auto;
+  padding-inline: clamp(18px, 4vw, 48px);
+}
+
+.aw-section {
+  position: relative;
+  padding-block: clamp(72px, 9vw, 128px);
+  overflow-x: clip;
+}
+
+.aw-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.aw-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--aw-font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--aw-red);
+}
+
+.aw-eyebrow::before {
+  content: '';
+  width: 24px;
+  height: 1px;
+  background-color: var(--aw-red);
+  flex-shrink: 0;
+}
+
+.aw-display-title {
+  font-family: var(--aw-font-display);
+  font-size: clamp(2.8rem, 6vw, 5.4rem);
+  line-height: 0.94;
+  letter-spacing: 0.025em;
+  color: var(--aw-white);
+  margin: 14px 0 0;
+}
+
+.aw-lead {
+  font-family: var(--aw-font-body);
+  font-size: clamp(0.98rem, 1.3vw, 1.12rem);
+  line-height: 1.65;
+  color: var(--aw-muted);
+  max-width: 640px;
+}
+
+/* Precision architectural card */
+.aw-card {
+  position: relative;
+  background: linear-gradient(160deg, rgba(17, 17, 22, 0.92), rgba(10, 10, 13, 0.95));
+  border: 1px solid var(--aw-border);
+  border-radius: var(--aw-radius-md);
+  transition:
+    border-color 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aw-card:hover,
+.aw-card:focus-within {
+  border-color: var(--aw-red-border);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 23, 79, 0.14);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .aw-card:hover {
+    transform: translateY(-3px);
+  }
+}
+
+/* Primary & Secondary architectural buttons */
+.aw-btn-primary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 28px;
+  border-radius: var(--aw-radius-sm);
+  background: linear-gradient(135deg, var(--aw-red), var(--aw-red-dark));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--aw-white);
+  font-family: var(--aw-font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: 0 12px 32px rgba(255, 23, 79, 0.25);
+  transition:
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.22s ease;
+}
+
+.aw-btn-primary:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 16px 40px rgba(255, 23, 79, 0.42);
+}
+
+.aw-btn-primary:focus-visible,
+.aw-btn-secondary:focus-visible {
+  outline: 2px solid var(--aw-red);
+  outline-offset: 3px;
+}
+
+.aw-btn-secondary {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 28px;
+  border-radius: var(--aw-radius-sm);
+  background: rgba(17, 17, 22, 0.72);
+  border: 1px solid var(--aw-border-strong);
+  color: var(--aw-white);
+  font-family: var(--aw-font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  backdrop-filter: blur(12px);
+  transition:
+    border-color 0.22s ease,
+    background-color 0.22s ease,
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.aw-btn-secondary:hover {
+  border-color: var(--aw-red);
+  background: rgba(255, 23, 79, 0.08);
+}
+
+/* Marquee animation — compositor only, opt-in via reduced-motion check */
+@keyframes awMarqueeScroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.aw-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .aw-marquee-track--running {
+    animation: awMarqueeScroll 32s linear infinite;
+  }
+}
+
+.aw-marquee-track--paused {
+  animation-play-state: paused !important;
+}
+
+/* Scroll indicator line pulse */
+@keyframes awScrollPulse {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+.aw-scroll-beam {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: awScrollPulse 2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+}
+
+/* Subtle pulse for live indicators */
+@keyframes awStatusPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+.aw-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--aw-red);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: awStatusPulse 2.4s ease-in-out infinite;
+  }
+}
+
+/* Ensure section horizontal padding never breaks full-bleed hero/canvas */
+.aw-section-full {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* Reduced-motion safety: keep static final state readable */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { playClickSound, playHoverSound } from '../../utils/audio.js';
 import { mediaUrl, isGoogleDriveUrl, getGoogleDriveThumbnailUrl } from '../../api.js';
 import { AnimatedSectionTitle, AnimatedParagraph, AnimatedButtonText } from './CinematicTypography.jsx';
@@ -43,61 +43,83 @@ export function LearningPlatformHUD({ onOpenLearning, courses = [] }) {
   const filtered = activeTab === 'All' ? courses : courses.filter((c) => c.category === activeTab);
 
   return (
-    <section id="learning" style={{ padding: 'clamp(60px, 8vw, 100px) 0', position: 'relative' }}>
+    <section
+      id="academy"
+      style={{
+        padding: 'clamp(72px, 8vw, 112px) 0',
+        position: 'relative',
+        background: '#0A0A0D',
+        borderTop: '1px solid rgba(255,255,255,0.06)'
+      }}
+    >
+      <div id="learning" style={{ position: 'absolute', top: 0 }} aria-hidden="true" />
       <div style={{ maxWidth: 1440, margin: '0 auto', padding: '0 clamp(16px, 4vw, 32px) 32px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 20 }}>
           <div>
             <AnimatedSectionTitle
-              label="LEARNING PLATFORM"
-              title="ASSETS WEBER ACADEMY & COURSES"
-              sub="Browse courses, watch lessons, and build real skills with hands-on projects."
+              label="SECTION 10 // ASSETS WEBER ACADEMY"
+              title="LEARN TODAY. BUILD TOMORROW."
+              sub="Coding, web development, AI engineering, automation, game dev, and VFX — practical projects and mentorship."
               animationStyle="learning"
             />
           </div>
 
-          {/* Category Tabs — only show if there are courses */}
-          {courses.length > 0 && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  onClick={() => { playClickSound(); setActiveTab(cat); }}
-                  onMouseEnter={playHoverSound}
-                  style={{
-                    padding: '8px 18px', borderRadius: 999, fontSize: '0.85rem', fontWeight: 600,
-                    backgroundColor: activeTab === cat ? '#ff2d55' : 'rgba(255, 255, 255, 0.05)',
-                    border: activeTab === cat ? 'none' : '1px solid rgba(255, 255, 255, 0.12)',
-                    color: '#ffffff',
-                    boxShadow: activeTab === cat ? '0 0 20px rgba(255, 45, 85, 0.5)' : 'none',
-                    cursor: 'pointer', transition: 'all 0.25s ease'
-                  }}
-                >
-                  <AnimatedButtonText label={cat} />
-                </button>
-              ))}
-            </div>
-          )}
+          {/* Category Tabs & Explore CTA */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {courses.length > 0 && categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => { playClickSound(); setActiveTab(cat); }}
+                onMouseEnter={playHoverSound}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 4,
+                  fontSize: '0.8rem',
+                  fontFamily: "'JetBrains Mono', monospace",
+                  letterSpacing: '0.06em',
+                  fontWeight: 600,
+                  backgroundColor: activeTab === cat ? '#FF174F' : 'rgba(255, 255, 255, 0.04)',
+                  border: activeTab === cat ? '1px solid #FF174F' : '1px solid rgba(255, 255, 255, 0.12)',
+                  color: '#FFFFFF',
+                  cursor: 'pointer',
+                  transition: 'all 0.25s ease'
+                }}
+              >
+                <AnimatedButtonText label={cat} />
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => { playClickSound(); if (onOpenLearning) onOpenLearning(); }}
+              onMouseEnter={playHoverSound}
+              className="aw-btn-secondary"
+              style={{ padding: '9px 18px', fontSize: '0.76rem' }}
+            >
+              EXPLORE ACADEMY ↗
+            </button>
+          </div>
         </div>
       </div>
 
       {courses.length === 0 ? (
         /* Empty state — no courses in DB */
-        <div style={{ textAlign: 'center', padding: '60px 32px' }}>
-          <div style={{ fontSize: '3rem', marginBottom: 16, opacity: 0.3 }}>⬡</div>
-          <h4 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.6rem', color: 'rgba(255,255,255,0.5)', marginBottom: 8 }}>
-            COURSES COMING SOON
+        <div style={{ textAlign: 'center', padding: '56px 32px', maxWidth: 680, margin: '0 auto', background: '#111116', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6 }}>
+          <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.75rem', letterSpacing: '0.18em', color: '#FF174F', marginBottom: 12 }}>
+            ACADEMY CURRICULUM
+          </div>
+          <h4 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.8rem', color: '#FFFFFF', marginBottom: 10, letterSpacing: '0.04em' }}>
+            CURRICULUM MODULES PREPARING FOR RELEASE
           </h4>
-          <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: '0.9rem', maxWidth: 460, margin: '0 auto', lineHeight: 1.6 }}>
-            Our team is building world-class learning content. Stay tuned for professional courses on web development, VFX, AI, and more.
+          <p style={{ color: '#92929B', fontSize: '0.92rem', maxWidth: 460, margin: '0 auto', lineHeight: 1.65 }}>
+            Structured free resources and hands-on mentorship tracks covering web development, AI engineering, automation, game dev, and VFX.
           </p>
           <button
+            type="button"
             onClick={() => { playClickSound(); if (onOpenLearning) onOpenLearning(); }}
             onMouseEnter={playHoverSound}
-            style={{
-              marginTop: 24, padding: '12px 28px', borderRadius: 999, fontSize: '0.85rem', fontWeight: 600,
-              background: 'linear-gradient(135deg, #ff2d55, #c81e42)', color: '#ffffff',
-              border: 'none', cursor: 'pointer', boxShadow: '0 0 20px rgba(255,45,85,0.3)'
-            }}
+            className="aw-btn-primary"
+            style={{ marginTop: 24 }}
           >
             <AnimatedButtonText label="EXPLORE ACADEMY" />
           </button>
