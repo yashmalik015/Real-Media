@@ -270,8 +270,8 @@ button:active, a:active { transform: scale(0.96) !important; transition: transfo
 .footer-bottom{display:flex;justify-content:space-between;align-items:center;padding-top:22px;border-top:1px solid var(--line);flex-wrap:wrap;gap:12px}
 .footer-bottom p{color:var(--muted);font-size:.82rem}
 /* ── TOAST ── */
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(120%);background:rgba(229,57,53,.9);color:#fff;border-radius:999px;padding:12px 24px;font-size:.9rem;font-weight:500;z-index:999;transition:transform .4s cubic-bezier(.23,1,.32,1);backdrop-filter:blur(10px)}
-.toast.show{transform:translateX(-50%) translateY(0)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(200%);opacity:0;pointer-events:none;background:rgba(229,57,53,.9);color:#fff;border-radius:999px;padding:12px 24px;font-size:.9rem;font-weight:500;z-index:999;transition:transform .4s cubic-bezier(.23,1,.32,1),opacity .25s ease;backdrop-filter:blur(10px)}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1;pointer-events:auto}
 /* ── MULTISTEP FORM ── */
 .msf-backdrop{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.88);backdrop-filter:blur(14px);display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow-y:auto}
 .msf-modal{width:min(780px,100%);background:linear-gradient(145deg,rgba(12,12,14,.99),rgba(4,4,6,.99));border:1px solid var(--line2);border-radius:28px;padding:36px;margin:auto}

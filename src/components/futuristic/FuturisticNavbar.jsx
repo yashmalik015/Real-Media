@@ -66,15 +66,16 @@ export function FuturisticNavbar({
       <header
         style={{
           position: 'fixed',
-          top: scrolled ? 10 : 18,
+          top: scrolled ? 10 : 14,
           left: '50%',
           transform: 'translateX(-50%)',
-          width: scrolled ? 'min(94%, 1380px)' : 'min(96%, 1440px)',
+          width: scrolled ? 'min(95%, 1540px)' : 'min(96%, 1580px)',
           zIndex: 9999,
           transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       >
         <div
+          className="aw-nav-bar"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -316,6 +317,7 @@ export function FuturisticNavbar({
             ) : (
               <button
                 type="button"
+                className="nav-auth-btn"
                 onClick={() => {
                   playClickSound();
                   onOpenAuth();
@@ -502,6 +504,7 @@ export function FuturisticNavbar({
             ) : (
               <button
                 type="button"
+                className="nav-auth-btn"
                 onClick={() => {
                   playClickSound();
                   setMobileOpen(false);
@@ -532,6 +535,10 @@ export function FuturisticNavbar({
         @media (max-width: 640px) {
           .nav-cta-btn { display: none !important; }
           .nav-logo-sub { display: none !important; }
+        }
+        @media (max-width: 520px) {
+          .aw-nav-bar { padding: 8px 12px !important; gap: 8px !important; }
+          .nav-auth-btn { display: none !important; }
         }
       `}</style>
     </>

@@ -10,6 +10,7 @@ import { FuturisticCursor } from "./components/futuristic/FuturisticCursor.jsx";
 import { FuturisticBackground } from "./components/futuristic/FuturisticBackground.jsx";
 import { FuturisticNavbar } from "./components/futuristic/FuturisticNavbar.jsx";
 import { FlagshipHero } from "./components/aw/FlagshipHero.jsx";
+import { GPUArchitectureSection } from "./components/aw/GPUArchitectureSection.jsx";
 import { TechSolutionsSection } from "./components/aw/TechSolutionsSection.jsx";
 import { AIEngineeringSection } from "./components/aw/AIEngineeringSection.jsx";
 import { SoftwareProductsSection } from "./components/aw/SoftwareProductsSection.jsx";
@@ -3445,12 +3446,15 @@ export default function App() {
           <NotFound />
         ) : (
           /* ASSETS WEBER — MULTICOLOR 3D ENGINEERING & CREATIVE STUDIO HOMEPAGE */
-          <div className="page page--home" style={{ paddingTop: 0, backgroundColor: '#050609' }}>
+          <div className="page page--home aw-grid-bg" style={{ paddingTop: 0, backgroundColor: '#050505' }}>
             {/* 01. HERO: Exploded Workstation 3D Environment */}
             <FlagshipHero
               onExploreSolutions={() => requestPage("solutions", "/solutions")}
               onStartProject={() => setShowInquiry(true)}
             />
+
+            {/* 01B. PINNED 9-STEP EXPLODED GPU ARCHITECTURE */}
+            <GPUArchitectureSection />
 
             {/* 02. TECHNOLOGY SOLUTIONS: 3D Software Stack & Cloud */}
             <TechSolutionsSection

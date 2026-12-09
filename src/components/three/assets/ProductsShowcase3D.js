@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createCodeScreenTexture } from './textures.js';
 import { createSmartphoneMockup } from './SoftwareArchitecture3D.js';
 import { createDataConduit } from './MicrochipAssembly3D.js';
+import { computeCenterToExplode, tagInteractivePart } from '../threeUtils.js';
 
 /**
  * Proprietary Software Products 3D Showcase (Section 04 + /products):
@@ -25,7 +26,7 @@ export function buildProductsShowcaseScene({ scene, isMobile, alignRight = true 
   scene.add(purpleLight);
 
   const root = new THREE.Group();
-  root.position.set(isMobile ? 0 : alignRight ? 1.45 : 0, isMobile ? 0.1 : -0.05, 0);
+  root.position.set(0, -0.05, 0);
   scene.add(root);
 
   const makeWindow = (variant, w, h, borderHex) => {
@@ -101,26 +102,115 @@ export function buildProductsShowcaseScene({ scene, isMobile, alignRight = true 
     return { ...c, speed: 0.35 + idx * 0.05, offset: idx * 0.25 };
   });
 
-  return { root, winCRM, winOS, winAI, mobileApp, cubes, conduits, isMobile, alignRight };
+  tagInteractivePart(winCRM, {
+    partId: 'prod-crm',
+    label: 'AW CRM CLOUD',
+    spec: 'Pipeline & Tenant Isolation',
+    accent: '#3478F6',
+    separateOffset: [0, 0.28, 0.75],
+  });
+  tagInteractivePart(winOS, {
+    partId: 'prod-os',
+    label: 'STUDIO WORKBENCH OS',
+    spec: 'Project & Invoicing Engine',
+    accent: '#45D483',
+    separateOffset: [0.35, 0.22, 0.75],
+  });
+  tagInteractivePart(winAI, {
+    partId: 'prod-ai',
+    label: 'AI COPILOT RUNTIME',
+    spec: 'Workflow Agent Console',
+    accent: '#9164FF',
+    separateOffset: [-0.35, 0.35, 0.75],
+  });
+  tagInteractivePart(mobileApp, {
+    partId: 'prod-mobile',
+    label: 'MOBILE COMPANION',
+    spec: 'Real-Time Sync Client',
+    accent: '#45D483',
+    separateOffset: [-0.35, 0.18, 0.8],
+  });
+
+  const annotations = [
+    {
+      id: 'prod-ann-crm',
+      partId: 'prod-crm',
+      label: 'AW CRM SUITE',
+      sublabel: 'PIPELINE // LEAD INTELLIGENCE',
+      target: winCRM,
+      align: 'right',
+      elbowX: 44,
+      elbowY: -58,
+      armLength: 48,
+      accent: '#3478F6',
+    },
+    {
+      id: 'prod-ann-os',
+      partId: 'prod-os',
+      label: 'STUDIO OS',
+      sublabel: 'ANALYTICS // RUNTIME CONTROL',
+      target: winOS,
+      align: 'right',
+      elbowX: 42,
+      elbowY: 36,
+      armLength: 52,
+      accent: '#45D483',
+    },
+    {
+      id: 'prod-ann-ai',
+      partId: 'prod-ai',
+      label: 'COPILOT ENGINE',
+      sublabel: 'AUTONOMOUS WORKFLOWS',
+      target: winAI,
+      align: 'left',
+      elbowX: -40,
+      elbowY: -30,
+      armLength: 56,
+      accent: '#9164FF',
+      hideOnMobile: true,
+    },
+  ];
+
+  return { root, winCRM, winOS, winAI, mobileApp, cubes, conduits, annotations, isMobile, alignRight };
 }
 
 export function tickProductsShowcaseScene({ elapsed, pointer, scrollProgress = 0, camera, built, reducedMotion }) {
   if (!built?.root) return;
 
-  const spread = Math.max(0, Math.min(1, (scrollProgress - 0.3) * 1.2));
-  camera.position.set(pointer.x * 0.45, 0.22 + pointer.y * 0.3, (built.isMobile ? 9.2 : 8.1) - spread * 0.8);
-  camera.lookAt(built.isMobile ? 0 : built.alignRight ? 0.65 : 0, 0, 0);
+  const choreo = computeCenterToExplode(scrollProgress, {
+    isMobile: built.isMobile,
+    shiftDir: built.alignRight ? 1 : 0,
+    shiftAmount: 1.72,
+    restScale: 1.12,
+    explodedScale: 0.92,
+    mobileScale: 0.86,
+    baseZ: 8.4,
+    explodedZ: 10.2,
+    mobileZ: 10.8,
+  });
+
+  const ex = choreo.explode;
+  built.root.position.set(choreo.rootX, -0.05, 0);
+  built.root.scale.setScalar(choreo.scale);
+  built.root.rotation.set(0, -0.18 + choreo.shiftT * 0.34, 0);
+
+  camera.position.set(pointer.x * 0.42, 0.22 + pointer.y * 0.26, choreo.camZ);
+  camera.lookAt(0, 0, 0);
 
   if (reducedMotion) return;
 
-  built.winCRM.position.y = 0.25 + Math.sin(elapsed * 0.75) * 0.06;
-  built.winOS.position.y = -0.52 + Math.cos(elapsed * 0.82) * 0.07;
-  built.winAI.position.y = 1.05 + Math.sin(elapsed * 0.68 + 1.2) * 0.08;
-  built.mobileApp.position.y = -0.68 + Math.cos(elapsed * 0.9) * 0.08;
+  built.winCRM.userData.awPart.basePos.set(-0.25, 0.25 + Math.sin(elapsed * 0.75) * 0.06, 0.35 + ex * 0.72);
+  built.winOS.userData.awPart.basePos.set(1.38 + ex * 0.65, -0.52 + Math.cos(elapsed * 0.82) * 0.07 - ex * 0.25, -0.55 - ex * 0.32);
+  built.winAI.userData.awPart.basePos.set(-1.32 - ex * 0.58, 1.05 + Math.sin(elapsed * 0.68 + 1.2) * 0.08 + ex * 0.42, -0.75);
+  built.mobileApp.userData.awPart.basePos.set(-1.62 - ex * 0.55, -0.68 + Math.cos(elapsed * 0.9) * 0.08 - ex * 0.2, 0.75 + ex * 0.55);
 
   built.cubes.forEach((c) => {
     const t = elapsed + c.phase;
-    c.mesh.position.y = c.basePos.y + Math.sin(t * 1.1) * 0.1;
+    c.mesh.position.set(
+      c.basePos.x * (1 + ex * 0.32),
+      c.basePos.y * (1 + ex * 0.25) + Math.sin(t * 1.1) * 0.1,
+      c.basePos.z * (1 + ex * 0.35)
+    );
     c.mesh.rotation.x = t * 0.5;
     c.mesh.rotation.y = t * 0.65;
   });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createDataConduit, createMicrochipPackage } from './MicrochipAssembly3D.js';
 import { createSiliconDieTextures } from './textures.js';
 import { createNeuralWaveFloor } from './shaders.js';
+import { computeCenterToExplode, tagInteractivePart } from '../threeUtils.js';
 
 /**
  * AI & Automation Neural Environment (Section 03):
@@ -28,7 +29,7 @@ export function buildAINeuralCoreScene({ scene, isMobile, alignLeft = true }) {
   scene.add(waveFloor.mesh);
 
   const root = new THREE.Group();
-  root.position.set(isMobile ? 0 : alignLeft ? -1.45 : 0, isMobile ? 0.1 : -0.05, 0);
+  root.position.set(0, -0.05, 0);
   scene.add(root);
 
   // 1. Central TPU / NPU Neural Compute Blade Matrix
@@ -101,6 +102,13 @@ export function buildAINeuralCoreScene({ scene, isMobile, alignLeft = true }) {
     chip.position.set(nx, ny, nz);
     chip.lookAt(0, 0, 0);
     root.add(chip);
+    tagInteractivePart(chip, {
+      partId: `ai-node-${i}`,
+      label: stageLabels[i] || `NODE 0${i + 1}`,
+      spec: 'Autonomous Pipeline Trigger',
+      accent: stageHexes[i],
+      separateOffset: [nx * 0.25, ny * 0.25 + 0.25, 0.72],
+    });
     nodes.push({ mesh: chip, basePos: new THREE.Vector3(nx, ny, nz), index: i });
 
     const mid = [nx * 0.5, ny * 0.5 + 0.25, nz * 0.5 + 0.35];
@@ -112,12 +120,61 @@ export function buildAINeuralCoreScene({ scene, isMobile, alignLeft = true }) {
     conduits.push({ ...conduit, speed: 0.4, offset: i * 0.2 });
   }
 
-  return { root, matrixGroup, wafers, nodes, conduits, waveFloor, isMobile, alignLeft };
+  tagInteractivePart(matrixGroup, {
+    partId: 'ai-npu-matrix',
+    label: 'TENSOR NPU CORE',
+    spec: '3-Wafer Neural Inference Matrix',
+    accent: '#9164FF',
+    separateOffset: [0, 0.35, 0.65],
+  });
+
+  const annotations = [
+    {
+      id: 'ai-ann-core',
+      partId: 'ai-npu-matrix',
+      label: 'NEURAL TENSOR CORE',
+      sublabel: 'STACKED TPU WAFER MATRIX',
+      target: matrixGroup,
+      align: 'left',
+      elbowX: -48,
+      elbowY: -44,
+      armLength: 62,
+      accent: '#9164FF',
+    },
+    {
+      id: 'ai-ann-decision',
+      partId: 'ai-node-2',
+      label: 'DECISION ROUTER',
+      sublabel: 'LIVE POLICY + CRM TRIGGER',
+      target: nodes[2].mesh,
+      align: 'right',
+      elbowX: 44,
+      elbowY: -32,
+      armLength: 56,
+      accent: '#00D5FF',
+    },
+    {
+      id: 'ai-ann-action',
+      partId: 'ai-node-3',
+      label: 'WORKFLOW EXECUTION',
+      sublabel: 'AUTOMATED TELEMETRY DISPATCH',
+      target: nodes[3].mesh,
+      align: 'left',
+      elbowX: -44,
+      elbowY: 36,
+      armLength: 58,
+      accent: '#45D483',
+      hideOnMobile: true,
+    },
+  ];
+
+  return { root, matrixGroup, wafers, nodes, conduits, waveFloor, annotations, isMobile, alignLeft };
 }
 
 export function tickAINeuralCoreScene({
   elapsed,
   pointer,
+  scrollProgress = 0,
   camera,
   built,
   reducedMotion,
@@ -125,24 +182,47 @@ export function tickAINeuralCoreScene({
 }) {
   if (!built?.root) return;
 
-  camera.position.set(pointer.x * 0.4, 0.28 + pointer.y * 0.28, built.isMobile ? 9.0 : 8.0);
-  camera.lookAt(built.isMobile ? 0 : built.alignLeft ? -0.55 : 0, 0, 0);
+  const choreo = computeCenterToExplode(scrollProgress, {
+    isMobile: built.isMobile,
+    shiftDir: built.alignLeft ? -1 : 0,
+    shiftAmount: 1.72,
+    restScale: 1.12,
+    explodedScale: 0.92,
+    mobileScale: 0.86,
+    baseZ: 8.4,
+    explodedZ: 10.2,
+    mobileZ: 10.8,
+  });
+
+  const ex = choreo.explode;
+  built.root.position.set(choreo.rootX, -0.05, 0);
+  built.root.scale.setScalar(choreo.scale);
+  built.root.rotation.set(0, -0.2 + choreo.shiftT * 0.38, 0);
+
+  camera.position.set(pointer.x * 0.38, 0.26 + pointer.y * 0.26, choreo.camZ);
+  camera.lookAt(0, 0, 0);
 
   if (!reducedMotion) {
     built.waveFloor.uniforms.uTime.value = elapsed;
-    built.matrixGroup.rotation.y = elapsed * 0.24;
-    built.matrixGroup.rotation.x = Math.sin(elapsed * 0.35) * 0.12 + 0.22;
+    built.matrixGroup.rotation.y = elapsed * 0.24 + ex * 0.8;
+    built.matrixGroup.rotation.x = Math.sin(elapsed * 0.35) * 0.12 + 0.22 - ex * 0.08;
     built.wafers.forEach((w, idx) => {
-      w.position.y = (idx - 1) * 0.56 + Math.sin(elapsed * 1.1 + idx) * 0.06;
+      // Dramatic vertical NPU wafer explosion on scroll!
+      w.position.y = (idx - 1) * (0.48 + ex * 0.65) + Math.sin(elapsed * 1.1 + idx) * 0.06;
     });
   }
 
   built.nodes.forEach((n, idx) => {
     const isSelected = idx === activeStage;
-    const targetScale = isSelected ? 1.24 : 0.94;
-    n.mesh.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.1);
+    const scaleMult = isSelected ? 1.24 : 0.94;
+    n.mesh.userData.awPart.baseScale.setScalar(scaleMult * 0.44);
     if (!reducedMotion) {
-      n.mesh.position.y = n.basePos.y + Math.sin(elapsed * 1.1 + idx) * 0.08;
+      const radialBoost = 1 + ex * 0.38;
+      n.mesh.userData.awPart.basePos.set(
+        n.basePos.x * radialBoost,
+        n.basePos.y * radialBoost + Math.sin(elapsed * 1.1 + idx) * 0.08,
+        n.basePos.z * radialBoost + ex * 0.45
+      );
     }
     const tubeMat = built.conduits[idx]?.tube?.material;
     if (tubeMat) {

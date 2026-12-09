@@ -181,65 +181,6 @@ export function ArchitecturalCard({
 }
 
 /**
- * FloatingTechPanel — translucent brand telemetry badge over 3D exhibitions.
- */
-export function FloatingTechPanel({
-  label,
-  code,
-  tone = 'red',
-  icon: Icon = null,
-  className = '',
-  style = {},
-}) {
-  const isRed = tone !== 'neutral';
-  return (
-    <div
-      className={className}
-      style={{
-        position: 'absolute',
-        zIndex: 3,
-        padding: '10px 14px',
-        borderRadius: 6,
-        backgroundColor: 'rgba(10, 10, 13, 0.82)',
-        border: `1px solid ${isRed ? 'rgba(255, 23, 79, 0.34)' : 'rgba(255, 255, 255, 0.14)'}`,
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
-        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.65)',
-        pointerEvents: 'none',
-        ...style,
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          fontFamily: 'var(--aw-font-mono)',
-          fontSize: '0.64rem',
-          letterSpacing: '0.14em',
-          color: isRed ? '#FF174F' : '#92929B',
-          marginBottom: 4,
-        }}
-      >
-        {Icon && <Icon size={12} />}
-        <span>{label}</span>
-      </div>
-      {code && (
-        <code
-          style={{
-            fontFamily: 'var(--aw-font-mono)',
-            fontSize: '0.72rem',
-            color: 'rgba(255, 255, 255, 0.88)',
-          }}
-        >
-          {code}
-        </code>
-      )}
-    </div>
-  );
-}
-
-/**
  * TechnicalTag — original monospace micro annotation badge.
  */
 export function TechnicalTag({ children, tone = 'neutral', style = {} }) {

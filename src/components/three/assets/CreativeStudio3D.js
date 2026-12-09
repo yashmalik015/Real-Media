@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createCodeScreenTexture } from './textures.js';
+import { computeCenterToExplode, tagInteractivePart } from '../threeUtils.js';
 
 /**
  * Creative Technology Studio Rig (Section 05 + /work):
@@ -25,7 +26,7 @@ export function buildCreativeStudioScene({ scene, isMobile, alignLeft = true }) 
   scene.add(purpleRim);
 
   const root = new THREE.Group();
-  root.position.set(isMobile ? 0 : alignLeft ? -1.45 : 0, isMobile ? 0.1 : -0.05, 0);
+  root.position.set(0, 0, 0);
   scene.add(root);
 
   const cameraMetalMat = new THREE.MeshPhysicalMaterial({
@@ -122,7 +123,7 @@ export function buildCreativeStudioScene({ scene, isMobile, alignLeft = true }) 
     const layer = new THREE.Mesh(
       new THREE.PlaneGeometry(1.75, 1.08),
       new THREE.MeshBasicMaterial({
-        map: i === 2 ? vfxTex : undefined,
+        ...(i === 2 ? { map: vfxTex } : {}),
         color: i === 2 ? 0xffffff : vfxColors[i],
         transparent: true,
         opacity: i === 2 ? 0.88 : 0.18,
@@ -194,27 +195,105 @@ export function buildCreativeStudioScene({ scene, isMobile, alignLeft = true }) 
   });
   root.add(controller);
 
-  return { root, cinemaCam, studioLight, vfxLayers, timelineGroup, playhead, controller, isMobile, alignLeft };
+  tagInteractivePart(cinemaCam, {
+    partId: 'cre-cam',
+    label: 'CINEMA OPTICS',
+    spec: 'Anamorphic 8K Studio Body',
+    accent: '#FF963D',
+    separateOffset: [-0.35, 0.35, 0.68],
+  });
+  tagInteractivePart(timelineGroup, {
+    partId: 'cre-timeline',
+    label: 'TIMELINE ENGINE',
+    spec: 'Multi-Track VFX Scrubber',
+    accent: '#9164FF',
+    separateOffset: [0.35, 0.28, 0.7],
+  });
+  tagInteractivePart(controller, {
+    partId: 'cre-ctrl',
+    label: 'INTERACTIVE RIG',
+    spec: 'Real-Time 3D Input Controller',
+    accent: '#00D5FF',
+    separateOffset: [0.22, 0.42, 0.72],
+  });
+
+  const annotations = [
+    {
+      id: 'cre-ann-cam',
+      partId: 'cre-cam',
+      label: 'ANAMORPHIC OPTICS',
+      sublabel: 'CINEMA CAMERA RIG',
+      target: cinemaCam,
+      align: 'left',
+      elbowX: -40,
+      elbowY: -38,
+      armLength: 56,
+      accent: '#FF963D',
+    },
+    {
+      id: 'cre-ann-tl',
+      partId: 'cre-timeline',
+      label: 'VFX COMPOSITING',
+      sublabel: 'DEPTH + GRADE PIPELINE',
+      target: timelineGroup,
+      align: 'right',
+      elbowX: 44,
+      elbowY: -34,
+      armLength: 58,
+      accent: '#9164FF',
+    },
+    {
+      id: 'cre-ann-ctrl',
+      partId: 'cre-ctrl',
+      label: 'UNREAL ENGINE INPUT',
+      sublabel: 'REAL-TIME GAME RIG',
+      target: controller,
+      align: 'right',
+      elbowX: 42,
+      elbowY: 36,
+      armLength: 56,
+      accent: '#00D5FF',
+      hideOnMobile: true,
+    },
+  ];
+
+  return { root, cinemaCam, studioLight, vfxLayers, timelineGroup, playhead, controller, annotations, isMobile, alignLeft };
 }
 
 export function tickCreativeStudioScene({ elapsed, pointer, scrollProgress = 0, camera, built, reducedMotion }) {
   if (!built?.root) return;
 
-  const shift = Math.max(0, Math.min(1, (scrollProgress - 0.28) * 1.2));
-  camera.position.set(pointer.x * 0.42, 0.2 + pointer.y * 0.28, (built.isMobile ? 9.2 : 8.0) - shift * 0.7);
-  camera.lookAt(built.isMobile ? 0 : built.alignLeft ? -0.55 : 0, 0, 0);
+  const choreo = computeCenterToExplode(scrollProgress, {
+    isMobile: built.isMobile,
+    shiftDir: built.alignLeft ? -1 : 0,
+    shiftAmount: 1.5,
+    restScale: 1.16,
+    explodedScale: 0.98,
+    mobileScale: 0.88,
+    baseZ: 8.2,
+    explodedZ: 9.8,
+    mobileZ: 10.6,
+  });
+
+  const ex = choreo.explode;
+  built.root.position.set(choreo.rootX, 0.08 - choreo.shiftT * 0.12, 0);
+  built.root.scale.setScalar(choreo.scale);
+  built.root.rotation.set(0, -0.18 + choreo.shiftT * 0.36, 0);
+
+  camera.position.set(pointer.x * 0.38, 0.2 + pointer.y * 0.25, choreo.camZ);
+  camera.lookAt(0, 0, 0);
 
   if (reducedMotion) return;
 
-  built.cinemaCam.position.y = 0.25 + Math.sin(elapsed * 0.75) * 0.08;
-  built.cinemaCam.rotation.y = 0.42 + Math.sin(elapsed * 0.42) * 0.1 + shift * 0.16;
+  built.cinemaCam.userData.awPart.basePos.set(-1.35 - ex * 0.55, 0.25 + Math.sin(elapsed * 0.75) * 0.08 + ex * 0.25, 0.4 + ex * 0.55);
+  built.cinemaCam.rotation.y = 0.42 + Math.sin(elapsed * 0.42) * 0.1 + ex * 0.24;
 
   built.vfxLayers.forEach((v) => {
-    v.mesh.position.z = v.basePos.z + shift * v.idx * 0.22;
-    v.mesh.position.y = v.basePos.y + Math.sin(elapsed * 0.8 + v.idx) * 0.05;
+    v.mesh.position.z = v.basePos.z + ex * (v.idx + 0.4) * 0.55;
+    v.mesh.position.y = v.basePos.y + ex * (v.idx - 1) * 0.24 + Math.sin(elapsed * 0.8 + v.idx) * 0.05;
   });
 
-  built.timelineGroup.position.y = -0.18 + Math.cos(elapsed * 0.7) * 0.06;
+  built.timelineGroup.userData.awPart.basePos.set(1.25 + ex * 0.55, -0.18 + Math.cos(elapsed * 0.7) * 0.06, -0.25 + ex * 0.2);
   built.playhead.position.x = Math.sin(elapsed * 0.9) * 0.92;
-  built.controller.position.y = -1.18 + Math.sin(elapsed * 1.1) * 0.08;
+  built.controller.userData.awPart.basePos.set(0.65, -1.18 - ex * 0.3 + Math.sin(elapsed * 1.1) * 0.08, 0.85 + ex * 0.65);
 }

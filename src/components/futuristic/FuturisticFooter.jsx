@@ -51,9 +51,9 @@ export function FuturisticFooter({ onNavigate }) {
     <footer
       style={{
         position: 'relative',
-        backgroundColor: '#050505',
-        borderTop: '1px solid rgba(255, 23, 79, 0.28)',
-        padding: 'clamp(60px, 8vw, 84px) clamp(16px, 4vw, 32px) 40px',
+        background:
+          'linear-gradient(180deg, rgba(5, 5, 5, 0) 0%, rgba(10, 10, 14, 0.88) 18%, #050505 100%)',
+        padding: 'clamp(64px, 8vw, 88px) 0 40px',
         overflow: 'hidden'
       }}
     >
@@ -71,7 +71,7 @@ export function FuturisticFooter({ onNavigate }) {
         }}
       />
 
-      <div style={{ maxWidth: 1440, margin: '0 auto', position: 'relative', zIndex: 2 }}>
+      <div className="aw-container" style={{ position: 'relative', zIndex: 2 }}>
         <div
           className="footer-grid"
           style={{

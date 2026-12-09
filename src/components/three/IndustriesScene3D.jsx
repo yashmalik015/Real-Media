@@ -15,7 +15,7 @@ function IndustriesFallback() {
   );
 }
 
-export default function IndustriesScene3D({ activeIndustry = 'education', alignRight = true }) {
+export default function IndustriesScene3D({ activeIndustry = 'education', alignRight = true, scrubProgressRef = null }) {
   const sectorRef = useRef(activeIndustry);
 
   useEffect(() => {
@@ -35,7 +35,10 @@ export default function IndustriesScene3D({ activeIndustry = 'education', alignR
     <ThreeCanvasShell
       onBuildScene={handleBuild}
       onTick={handleTick}
+      scrubProgressRef={scrubProgressRef}
+      textSide={alignRight ? 'left' : 'right'}
       pointerParallax={true}
+      interactive={true}
       fallback={<IndustriesFallback />}
       ariaLabel="Interactive 3D industry technology environment"
     />

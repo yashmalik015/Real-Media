@@ -18,7 +18,7 @@ function CreativeFallback() {
   );
 }
 
-export default function CreativeScene3D({ alignLeft = true }) {
+export default function CreativeScene3D({ alignLeft = true, scrubProgressRef = null }) {
   const handleBuild = useCallback(
     (ctx) => buildCreativeStudioScene({ ...ctx, alignLeft }),
     [alignLeft]
@@ -29,7 +29,10 @@ export default function CreativeScene3D({ alignLeft = true }) {
     <ThreeCanvasShell
       onBuildScene={handleBuild}
       onTick={handleTick}
+      scrubProgressRef={scrubProgressRef}
+      textSide={alignLeft ? 'right' : 'none'}
       pointerParallax={true}
+      interactive={true}
       fallback={<CreativeFallback />}
       ariaLabel="Interactive 3D cinema camera, studio key light, VFX compositing layers, editing timeline, and game controller"
     />

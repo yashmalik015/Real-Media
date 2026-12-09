@@ -1,6 +1,7 @@
-import { Suspense, lazy } from 'react';
+import { lazy } from 'react';
 import { Cpu, Bot, Layers, Clapperboard, GraduationCap, ArrowRight, Shield, Zap, Compass } from 'lucide-react';
-import { ArchitecturalCard, FloatingTechPanel, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
 
 const AboutScene3D = lazy(() => import('../../three/AboutScene3D.jsx'));
 
@@ -67,89 +68,44 @@ const PRINCIPLES = [
 
 export function AboutPage({ onNavigate, onStartProject }) {
   return (
-    <div style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
-      {/* Full-Bleed Multicolor 3D Architectural Compass Monoliths Hero with Brand UI */}
-      <section
-        className="aw-section-full aw-grid-bg"
-        style={{
-          position: 'relative',
-          minHeight: 'clamp(560px, 76vh, 760px)',
-          display: 'flex',
-          alignItems: 'center',
-          paddingTop: 120,
-          paddingBottom: 64,
-          borderBottom: '1px solid rgba(255,255,255,0.08)',
-          overflow: 'hidden',
-        }}
+    <div className="aw-grid-bg" style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
+      <ScrollShowcaseShell
+        id="about-hero"
+        isPageHero={true}
+        textSide="left"
+        eyebrow="ABOUT ASSETS WEBER"
+        introTitle="WE BUILD SOFTWARE & AI THAT WORK BETTER."
+        introAccentWord="WORK BETTER."
+        pinEnd="+=115%"
+        gradient="radial-gradient(ellipse 62% 60% at 52% 48%, rgba(0,213,255,0.095) 0%, rgba(145,100,255,0.055) 38%, transparent 74%)"
+        SceneComponent={AboutScene3D}
+        sceneProps={{ alignRight: true }}
       >
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'radial-gradient(circle at 72% 45%, rgba(0,213,255,0.1) 0%, rgba(145,100,255,0.08) 38%, #050505 74%)',
-            pointerEvents: 'none',
-            zIndex: 1,
-          }}
-        />
+        <TechnicalTag tone="red">ABOUT ASSETS WEBER</TechnicalTag>
+        <h1
+          className="aw-section-title"
+          style={{ fontSize: 'clamp(2.8rem, 4.9vw, 4.6rem)' }}
+        >
+          WE BUILD SOFTWARE &amp; AI THAT HELP BUSINESSES{' '}
+          <span style={{ color: '#FF174F' }}>WORK BETTER.</span>
+        </h1>
+        <p className="aw-section-body">
+          Assets Weber combines custom software development, smart AI tools, original digital
+          products, creative production, and practical technology education.
+        </p>
 
-        <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
-          <Suspense fallback={null}>
-            <AboutScene3D alignRight={true} />
-          </Suspense>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+          <MagneticButton variant="primary" onClick={onStartProject}>
+            <span>START A PROJECT</span>
+            <ArrowRight size={15} />
+          </MagneticButton>
+          <MagneticButton variant="secondary" onClick={() => onNavigate('contact', '/contact')}>
+            <span>CONTACT US</span>
+          </MagneticButton>
         </div>
+      </ScrollShowcaseShell>
 
-        <div className="aw-exhibition-callouts" aria-hidden="true">
-          <FloatingTechPanel
-            tone="red"
-            icon={Compass}
-            label="COMPANY // FIVE DIVISIONS"
-            code="company.structure(['tech','ai','products','creative','academy'])"
-            style={{ top: '20%', right: '5%' }}
-          />
-          <FloatingTechPanel
-            tone="red"
-            icon={Shield}
-            label="MISSION // DIGITAL FUTURE"
-            code="systems.purpose('empower-people')"
-            style={{ bottom: '18%', right: '6%' }}
-          />
-        </div>
-
-        <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
-          <div style={{ maxWidth: 660 }}>
-            <TechnicalTag tone="red">PAGE // ABOUT ASSETS WEBER</TechnicalTag>
-            <h1
-              style={{
-                fontFamily: 'var(--aw-font-display)',
-                fontSize: 'clamp(3.1rem, 6.4vw, 5.8rem)',
-                lineHeight: 0.9,
-                color: '#FFFFFF',
-                margin: '16px 0 18px',
-              }}
-            >
-              WE TURN COMPLEX PROBLEMS INTO{' '}
-              <span style={{ color: '#FF174F' }}>INTELLIGENT</span> DIGITAL SOLUTIONS.
-            </h1>
-            <p className="aw-lead" style={{ marginBottom: 32, backgroundColor: 'rgba(5,5,5,0.52)', padding: '6px 10px 6px 0', borderRadius: 4 }}>
-              Assets Weber is a technology and innovation company building custom software, developing intelligent AI automation systems, engineering proprietary products, crafting creative technology, and empowering learners.
-            </p>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-              <MagneticButton variant="primary" onClick={onStartProject}>
-                <span>START A PROJECT WITH US</span>
-                <ArrowRight size={15} />
-              </MagneticButton>
-              <MagneticButton variant="secondary" onClick={() => onNavigate('contact', '/contact')}>
-                <span>CONTACT STUDIO</span>
-              </MagneticButton>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="aw-section" style={{ backgroundColor: '#0A0A0D', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+      <section className="aw-section" style={{ background: 'radial-gradient(ellipse 75% 60% at 50% 50%, rgba(255,23,79,0.04) 0%, transparent 70%)' }}>
         <div className="aw-container">
           <div style={{ marginBottom: 28 }}>
             <TechnicalTag tone="red">HOW WE WORK</TechnicalTag>

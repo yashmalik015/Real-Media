@@ -1,344 +1,291 @@
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import { gsap } from 'gsap';
-import { ArrowRight, Cpu, Code2, Layers } from 'lucide-react';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { ArrowRight } from 'lucide-react';
 import { MagneticButton, TechnicalTag } from './AWPrimitives.jsx';
+
+gsap.registerPlugin(ScrollTrigger);
 
 const HeroScene3D = lazy(() => import('../three/HeroScene3D.jsx'));
 
-const HOLOGRAPHIC_FRAGMENTS = [
-  {
-    id: 'frag-gpu',
-    icon: Cpu,
-    label: 'HARDWARE // GPU+CPU',
-    color: '#00D5FF',
-    border: 'rgba(0, 213, 255, 0.34)',
-    code: 'compute.allocate({ pipeline: "webgl" })',
-    style: { top: '18%', right: '4%' },
-  },
-  {
-    id: 'frag-code',
-    icon: Code2,
-    label: 'SOFTWARE // STACK',
-    color: '#3478F6',
-    border: 'rgba(52, 120, 246, 0.36)',
-    code: 'api.compile({ routes, auth: "jwt" })',
-    style: { bottom: '24%', right: '6%' },
-  },
-  {
-    id: 'frag-ai',
-    icon: Layers,
-    label: 'AI // WORKFLOW',
-    color: '#9164FF',
-    border: 'rgba(145, 100, 255, 0.36)',
-    code: 'agent.dispatch({ trigger: "ready" })',
-    style: { top: '60%', right: '34%' },
-  },
-];
-
 export function FlagshipHero({ onExploreSolutions, onStartProject }) {
-  const heroRef = useRef(null);
+  const outerRef = useRef(null);
+  const pinRef = useRef(null);
+  const introTopRef = useRef(null);
+  const introBottomRef = useRef(null);
+  const copyRef = useRef(null);
+  const scrubProgressRef = useRef(0);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isDesktop = window.innerWidth >= 960;
+
+    if (reduced) {
+      scrubProgressRef.current = 0.45;
+      if (introTopRef.current) introTopRef.current.style.opacity = '0';
+      if (introBottomRef.current) introBottomRef.current.style.opacity = '0';
+      if (copyRef.current) {
+        copyRef.current.style.opacity = '1';
+        copyRef.current.style.transform = 'none';
+        copyRef.current.style.pointerEvents = 'auto';
+      }
+      return;
+    }
+
+    const applyHeroProgress = (p) => {
+      scrubProgressRef.current = p;
+      if (!isDesktop) return;
+
+      // Top title + bottom quick-CTA fade out gracefully once scroll begins (p = 0.04 -> 0.22)
+      const introFade = Math.max(0, Math.min(1, 1 - (p - 0.04) / 0.18));
+      if (introTopRef.current) {
+        introTopRef.current.style.opacity = String(introFade);
+        introTopRef.current.style.transform = `translate3d(-50%, ${((1 - introFade) * -18).toFixed(1)}px, 0)`;
+      }
+      if (introBottomRef.current) {
+        introBottomRef.current.style.opacity = String(introFade);
+        introBottomRef.current.style.transform = `translate3d(-50%, ${((1 - introFade) * 18).toFixed(1)}px, 0)`;
+        introBottomRef.current.style.pointerEvents = introFade > 0.25 ? 'auto' : 'none';
+      }
+
+      // Full left editorial block slides in synced with 3D explosion & right shift (p = 0.15 -> 0.44)
+      if (copyRef.current) {
+        const copyT = Math.max(0, Math.min(1, (p - 0.15) / 0.29));
+        const eased = 1 - Math.pow(1 - copyT, 3);
+        const slideX = (1 - eased) * -46;
+        const slideY = (1 - eased) * 12;
+        copyRef.current.style.opacity = String(eased);
+        copyRef.current.style.transform = `translate3d(${slideX.toFixed(1)}px, ${slideY.toFixed(1)}px, 0)`;
+        copyRef.current.style.pointerEvents = eased > 0.35 ? 'auto' : 'none';
+      }
+    };
 
     const ctx = gsap.context(() => {
-      gsap.fromTo(
-        '.aw-hero-reveal',
-        { y: 28, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.72,
-          stagger: 0.085,
-          ease: 'power3.out',
-          clearProps: 'transform,opacity',
-        }
-      );
+      if (isDesktop) {
+        applyHeroProgress(0);
+        gsap.fromTo(
+          '.aw-hero-center-enter',
+          { y: 18, opacity: 0 },
+          { y: 0, opacity: 1, duration: 0.65, stagger: 0.08, ease: 'power3.out', clearProps: 'transform' }
+        );
 
-      gsap.fromTo(
-        '.aw-hero-frag',
-        { x: 36, opacity: 0 },
-        {
-          x: 0,
-          opacity: 1,
-          duration: 0.7,
-          stagger: 0.14,
-          delay: 0.25,
-          ease: 'power3.out',
-          clearProps: 'transform,opacity',
+        ScrollTrigger.create({
+          trigger: pinRef.current,
+          start: 'top top',
+          end: '+=115%',
+          pin: true,
+          scrub: 0.78,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+          onUpdate: (self) => applyHeroProgress(self.progress),
+        });
+      } else {
+        ScrollTrigger.create({
+          trigger: pinRef.current,
+          start: 'top 90%',
+          end: 'bottom top',
+          scrub: 0.65,
+          onUpdate: (self) => {
+            scrubProgressRef.current = self.progress;
+          },
+        });
+        if (copyRef.current) {
+          gsap.fromTo(
+            copyRef.current,
+            { y: 24, opacity: 0 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.68,
+              ease: 'power3.out',
+              clearProps: 'transform,opacity',
+            }
+          );
         }
-      );
-    }, heroRef);
+      }
+    }, outerRef);
 
     return () => ctx.revert();
   }, []);
 
   return (
-    <section
-      id="hero"
-      ref={heroRef}
-      className="aw-section-full aw-grid-bg"
-      style={{
-        position: 'relative',
-        minHeight: '100dvh',
-        display: 'flex',
-        alignItems: 'center',
-        paddingTop: 108,
-        paddingBottom: 72,
-        backgroundColor: '#050609',
-        overflow: 'hidden',
-      }}
-    >
-      {/* Multi-tonal depth studio backdrop (cool electric blue + cyan hardware lighting + subtle brand warmth) */}
-      <div
-        aria-hidden="true"
+    <div ref={outerRef}>
+      <section
+        id="hero"
+        ref={pinRef}
+        className="aw-split-section"
         style={{
-          position: 'absolute',
-          inset: 0,
+          minHeight: 'min(96dvh, 840px)',
+          paddingTop: 94,
+          paddingBottom: 42,
           background:
-            'radial-gradient(circle at 72% 44%, rgba(52, 120, 246, 0.18) 0%, rgba(0, 213, 255, 0.08) 28%, rgba(145, 100, 255, 0.06) 46%, #050609 78%)',
-          pointerEvents: 'none',
-          zIndex: 1,
-        }}
-      />
-
-      {/* Interactive 3D Exploded PC Hardware & Glass Workstation Environment */}
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          zIndex: 2,
-          pointerEvents: 'none',
+            'radial-gradient(ellipse 62% 58% at 50% 48%, rgba(52, 120, 246, 0.13) 0%, rgba(0, 213, 255, 0.055) 36%, transparent 74%)',
         }}
       >
-        <Suspense fallback={null}>
-          <HeroScene3D />
-        </Suspense>
-      </div>
-
-      {/* Floating Holographic Multi-Color Spec Panels (Desktop) */}
-      <div className="aw-hero-fragments" aria-hidden="true">
-        {HOLOGRAPHIC_FRAGMENTS.map((frag) => {
-          const Icon = frag.icon;
-          return (
-            <div
-              key={frag.id}
-              className="aw-hero-frag"
-              style={{
-                position: 'absolute',
-                zIndex: 3,
-                padding: '10px 14px',
-                borderRadius: 6,
-                backgroundColor: 'rgba(8, 11, 18, 0.78)',
-                border: `1px solid ${frag.border}`,
-                backdropFilter: 'blur(12px)',
-                boxShadow: '0 14px 36px rgba(0, 0, 0, 0.65)',
-                pointerEvents: 'none',
-                ...frag.style,
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontFamily: 'var(--aw-font-mono)',
-                  fontSize: '0.64rem',
-                  letterSpacing: '0.14em',
-                  color: frag.color,
-                  marginBottom: 4,
-                }}
-              >
-                <Icon size={12} />
-                <span>{frag.label}</span>
-              </div>
-              <code
-                style={{
-                  fontFamily: 'var(--aw-font-mono)',
-                  fontSize: '0.72rem',
-                  color: '#E2E8F0',
-                }}
-              >
-                {frag.code}
-              </code>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Foreground Editorial Headline & Actions */}
-      <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
-        <div style={{ maxWidth: 680 }}>
-          <div className="aw-hero-reveal" style={{ marginBottom: 22 }}>
-            <TechnicalTag tone="cyan">
-              <span
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: '50%',
-                  backgroundColor: '#00D5FF',
-                }}
-              />
-              ASSETS WEBER // ENGINEERING &amp; CREATIVE TECHNOLOGY
-            </TechnicalTag>
+        {/* Centered Top Hero Title Over Large Centered 3D Workstation (Desktop p = 0) */}
+        <div
+          ref={introTopRef}
+          className="aw-showcase-intro"
+          style={{
+            position: 'absolute',
+            top: 90,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: 'min(92vw, 820px)',
+            textAlign: 'center',
+            zIndex: 5,
+            pointerEvents: 'none',
+          }}
+        >
+          <div className="aw-hero-center-enter" style={{ marginBottom: 8 }}>
+            <TechnicalTag tone="red">ASSETS WEBER // SOFTWARE, AI &amp; CREATIVE STUDIO</TechnicalTag>
           </div>
-
           <h1
-            className="aw-hero-reveal"
+            className="aw-hero-center-enter"
             style={{
               fontFamily: 'var(--aw-font-display)',
-              fontSize: 'clamp(3.75rem, 8.6vw, 7.6rem)',
-              lineHeight: 0.88,
+              fontSize: 'clamp(2.55rem, 4.7vw, 4.35rem)',
+              lineHeight: 0.94,
               letterSpacing: '0.025em',
               color: '#FFFFFF',
               margin: 0,
             }}
           >
-            WE ENGINEER
-            <br />
-            THE{' '}
-            <span
-              style={{
-                color: '#3478F6',
-                textShadow: '0 0 32px rgba(52, 120, 246, 0.35)',
-              }}
-            >
-              DIGITAL
-            </span>
-            <br />
-            <span
-              style={{
-                color: '#FF174F',
-                textShadow: '0 0 32px rgba(255, 23, 79, 0.25)',
-              }}
-            >
-              FUTURE.
-            </span>
+            WE ENGINEER THE DIGITAL <span style={{ color: '#FF174F' }}>FUTURE.</span>
           </h1>
+        </div>
 
-          <p
-            className="aw-hero-reveal"
-            style={{
-              marginTop: 24,
-              fontFamily: 'var(--aw-font-body)',
-              fontSize: 'clamp(1rem, 1.35vw, 1.18rem)',
-              lineHeight: 1.65,
-              color: '#D4DAE6',
-              maxWidth: 560,
-              backgroundColor: 'rgba(5, 6, 9, 0.55)',
-              padding: '8px 12px 8px 0',
-              borderRadius: 4,
-            }}
-          >
-            From intelligent software to advanced AI systems, we build technology that simplifies
-            work, empowers businesses and creates new possibilities.
-          </p>
-
-          <div
-            className="aw-hero-reveal"
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 14,
-              marginTop: 32,
-            }}
-          >
-            <MagneticButton variant="blue" onClick={onExploreSolutions}>
-              <span>EXPLORE OUR SOLUTIONS</span>
+        {/* Centered Bottom Quick-CTA Bar (Desktop p = 0) */}
+        <div
+          ref={introBottomRef}
+          className="aw-showcase-intro"
+          style={{
+            position: 'absolute',
+            bottom: 20,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: 'min(92vw, 680px)',
+            textAlign: 'center',
+            zIndex: 5,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 12,
+          }}
+        >
+          <div className="aw-hero-center-enter" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
+            <MagneticButton variant="primary" onClick={onExploreSolutions}>
+              <span>EXPLORE SOLUTIONS</span>
               <ArrowRight size={15} />
             </MagneticButton>
-            <MagneticButton variant="primary" onClick={onStartProject}>
+            <MagneticButton variant="secondary" onClick={onStartProject}>
               <span>START A PROJECT</span>
             </MagneticButton>
           </div>
 
-          {/* 5 Divisions Multicolor Index Strip */}
-          <div
-            className="aw-hero-reveal"
+          <button
+            type="button"
+            onClick={() => {
+              window.scrollTo({ top: window.innerHeight * 0.45, behavior: 'smooth' });
+            }}
+            aria-label="Scroll to explode workstation and explore divisions"
             style={{
-              marginTop: 44,
-              paddingTop: 18,
-              borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '10px 24px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              background: 'none',
+              border: 'none',
+              padding: 4,
+              cursor: 'pointer',
               fontFamily: 'var(--aw-font-mono)',
-              fontSize: '0.68rem',
-              letterSpacing: '0.12em',
+              fontSize: '0.6rem',
+              letterSpacing: '0.2em',
               color: '#9DA5B4',
             }}
           >
-            <span><strong style={{ color: '#3478F6' }}>01</strong> TECH SOLUTIONS</span>
-            <span><strong style={{ color: '#9164FF' }}>02</strong> AI &amp; AUTOMATION</span>
-            <span><strong style={{ color: '#45D483' }}>03</strong> PRODUCTS</span>
-            <span><strong style={{ color: '#FF963D' }}>04</strong> CREATIVE TECH</span>
-            <span><strong style={{ color: '#00D5FF' }}>05</strong> ACADEMY</span>
+            <span>SCROLL TO EXPLODE &amp; EXPLORE</span>
+            <span style={{ color: '#FF174F' }}>↓</span>
+          </button>
+        </div>
+
+        {/* Full-Frame Interactive Centered->Exploded 3D Workstation */}
+        <div className="aw-stage-fullframe">
+          <Suspense fallback={null}>
+            <HeroScene3D scrubProgressRef={scrubProgressRef} />
+          </Suspense>
+        </div>
+
+        {/* Left Editorial Column (Reveals Smoothly on Scroll / Stacks Below on Mobile) */}
+        <div className="aw-container" style={{ position: 'relative', zIndex: 4, pointerEvents: 'none' }}>
+          <div ref={copyRef} className="aw-swiss-copy">
+            <div style={{ marginBottom: 14 }}>
+              <TechnicalTag tone="red">ASSETS WEBER // SOFTWARE, AI &amp; CREATIVE STUDIO</TechnicalTag>
+            </div>
+
+            <h2
+              style={{
+                fontFamily: 'var(--aw-font-display)',
+                fontSize: 'clamp(2.8rem, 4.9vw, 4.7rem)',
+                lineHeight: 0.9,
+                letterSpacing: '0.02em',
+                color: '#FFFFFF',
+                margin: 0,
+              }}
+            >
+              WE ENGINEER
+              <br />
+              THE DIGITAL{' '}
+              <span style={{ color: '#FF174F' }}>FUTURE.</span>
+            </h2>
+
+            <p className="aw-section-body" style={{ marginTop: 18 }}>
+              We build reliable software, smart AI tools, and creative digital products that help
+              businesses work faster and grow.
+            </p>
+
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 14,
+                marginTop: 22,
+              }}
+            >
+              <MagneticButton variant="primary" onClick={onExploreSolutions}>
+                <span>EXPLORE SOLUTIONS</span>
+                <ArrowRight size={15} />
+              </MagneticButton>
+              <MagneticButton variant="secondary" onClick={onStartProject}>
+                <span>START A PROJECT</span>
+              </MagneticButton>
+            </div>
+
+            <div
+              style={{
+                marginTop: 28,
+                paddingTop: 14,
+                borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '8px 18px',
+                fontFamily: 'var(--aw-font-mono)',
+                fontSize: '0.67rem',
+                letterSpacing: '0.12em',
+                color: '#9DA5B4',
+              }}
+            >
+              <span><strong style={{ color: '#FF174F' }}>01</strong> SOLUTIONS</span>
+              <span><strong style={{ color: '#FF174F' }}>02</strong> AI &amp; AUTOMATION</span>
+              <span><strong style={{ color: '#FF174F' }}>03</strong> PRODUCTS</span>
+              <span><strong style={{ color: '#FF174F' }}>04</strong> CREATIVE TECH</span>
+              <span><strong style={{ color: '#FF174F' }}>05</strong> ACADEMY</span>
+            </div>
           </div>
         </div>
-      </div>
-
-      {/* Scroll Prompt */}
-      <button
-        type="button"
-        onClick={() => {
-          const el = document.getElementById('tech-solutions');
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
-        }}
-        aria-label="Scroll down to explore divisions"
-        style={{
-          position: 'absolute',
-          bottom: 24,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          zIndex: 5,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 8,
-          background: 'none',
-          border: 'none',
-          padding: 6,
-          cursor: 'pointer',
-        }}
-      >
-        <span
-          style={{
-            fontFamily: 'var(--aw-font-mono)',
-            fontSize: '0.62rem',
-            letterSpacing: '0.2em',
-            color: '#9DA5B4',
-          }}
-        >
-          SCROLL EXPLORATION
-        </span>
-        <span
-          style={{
-            position: 'relative',
-            width: 1,
-            height: 36,
-            backgroundColor: 'rgba(255, 255, 255, 0.15)',
-            overflow: 'hidden',
-          }}
-        >
-          <span
-            className="aw-scroll-beam"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background: 'linear-gradient(to bottom, transparent, #00D5FF, transparent)',
-            }}
-          />
-        </span>
-      </button>
-
-      <style>{`
-        @media (max-width: 1024px) {
-          .aw-hero-fragments {
-            display: none;
-          }
-        }
-      `}</style>
-    </section>
+      </section>
+    </div>
   );
 }
+
+export default FlagshipHero;

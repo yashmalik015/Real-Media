@@ -17,7 +17,7 @@ function ProductsFallback() {
   );
 }
 
-export default function ProductsScene3D({ alignRight = true }) {
+export default function ProductsScene3D({ alignRight = true, scrubProgressRef = null }) {
   const handleBuild = useCallback(
     (ctx) => buildProductsShowcaseScene({ ...ctx, alignRight }),
     [alignRight]
@@ -28,7 +28,10 @@ export default function ProductsScene3D({ alignRight = true }) {
     <ThreeCanvasShell
       onBuildScene={handleBuild}
       onTick={handleTick}
+      scrubProgressRef={scrubProgressRef}
+      textSide={alignRight ? 'left' : 'right'}
       pointerParallax={true}
+      interactive={true}
       fallback={<ProductsFallback />}
       ariaLabel="Interactive 3D proprietary software windows, CRM workspace, and mobile companion showcase"
     />

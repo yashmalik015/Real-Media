@@ -5,7 +5,7 @@ import {
   tickContactRelayScene,
 } from './assets/ContactRelay3D.js';
 
-export default function ContactScene3D({ alignRight = true }) {
+export default function ContactScene3D({ alignRight = true, scrubProgressRef = null }) {
   const handleBuild = useCallback(
     (ctx) => buildContactRelayScene({ ...ctx, alignRight }),
     [alignRight]
@@ -16,7 +16,10 @@ export default function ContactScene3D({ alignRight = true }) {
     <ThreeCanvasShell
       onBuildScene={handleBuild}
       onTick={handleTick}
+      scrubProgressRef={scrubProgressRef}
+      textSide={alignRight ? 'left' : 'right'}
       pointerParallax={true}
+      interactive={true}
       ariaLabel="Interactive 3D signal relay beacon converging project briefs"
     />
   );

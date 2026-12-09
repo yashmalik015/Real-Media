@@ -30,7 +30,7 @@ function HeroWorkstationFallback() {
   );
 }
 
-export default function HeroScene3D() {
+export default function HeroScene3D({ scrubProgressRef = null }) {
   const handleBuild = useCallback((ctx) => buildHeroWorkstationScene(ctx), []);
   const handleTick = useCallback((ctx) => tickHeroWorkstationScene(ctx), []);
 
@@ -38,7 +38,10 @@ export default function HeroScene3D() {
     <ThreeCanvasShell
       onBuildScene={handleBuild}
       onTick={handleTick}
+      scrubProgressRef={scrubProgressRef}
+      textSide="left"
       pointerParallax={true}
+      interactive={true}
       fallback={<HeroWorkstationFallback />}
       ariaLabel="Interactive 3D exploded workstation assembly featuring motherboard, GPU, CPU, RAM, and glass laptop"
     />

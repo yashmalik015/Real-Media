@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { lazy, useState } from 'react';
 import {
   GraduationCap,
   ShoppingBag,
@@ -9,9 +9,9 @@ import {
   Clapperboard,
   ArrowRight,
   Layers,
-  Cpu,
 } from 'lucide-react';
-import { ArchitecturalCard, FloatingTechPanel, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
 
 const IndustriesScene3D = lazy(() => import('../../three/IndustriesScene3D.jsx'));
 
@@ -122,114 +122,69 @@ export function IndustriesPage({ onStartProjectForIndustry, onNavigate }) {
   const ActiveIcon = active.icon;
 
   return (
-    <div style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
-      {/* Full-Bleed Multicolor 3D Industry World Hero with Brand UI */}
-      <section
-        className="aw-section-full aw-grid-bg"
-        style={{
-          position: 'relative',
-          minHeight: 'clamp(560px, 76vh, 760px)',
-          display: 'flex',
-          alignItems: 'center',
-          paddingTop: 120,
-          paddingBottom: 64,
-          borderBottom: '1px solid rgba(255,255,255,0.08)',
-          overflow: 'hidden',
-        }}
+    <div className="aw-grid-bg" style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
+      <ScrollShowcaseShell
+        id="industries-hero"
+        isPageHero={true}
+        textSide="left"
+        eyebrow="INDUSTRIES WE SERVE"
+        introTitle={`SOLUTIONS FOR ${active.name.toUpperCase()}.`}
+        introAccentWord={`${active.name.toUpperCase()}.`}
+        pinEnd="+=115%"
+        gradient={`radial-gradient(ellipse 62% 60% at 52% 48%, ${active.halo} 0%, rgba(10,10,13,0.28) 42%, transparent 76%)`}
+        SceneComponent={IndustriesScene3D}
+        sceneProps={{ activeIndustry: active.id, alignRight: true }}
       >
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: `radial-gradient(circle at 72% 45%, ${active.halo} 0%, rgba(10,10,13,0.4) 40%, #050505 76%)`,
-            pointerEvents: 'none',
-            transition: 'background 0.4s ease',
-            zIndex: 1,
-          }}
-        />
+        <TechnicalTag tone="red">INDUSTRIES WE SERVE</TechnicalTag>
+        <h1
+          className="aw-section-title"
+          style={{ fontSize: 'clamp(2.8rem, 4.9vw, 4.6rem)' }}
+        >
+          SOLUTIONS FOR{' '}
+          <span style={{ color: '#FF174F' }}>
+            {active.name.toUpperCase()}
+          </span>
+        </h1>
+        <p className="aw-section-body">
+          Pick an industry below to explore the live 3D environment and see how we tailor
+          software and AI tools for that sector.
+        </p>
 
-        <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
-          <Suspense fallback={null}>
-            <IndustriesScene3D activeIndustry={active.id} alignRight={true} />
-          </Suspense>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9 }}>
+          {SECTOR_ENVIRONMENTS.map((sec) => {
+            const Icon = sec.icon;
+            const isSelected = sec.id === active.id;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => setActiveId(sec.id)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '9px 14px',
+                  borderRadius: 6,
+                  fontFamily: 'var(--aw-font-mono)',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  backgroundColor: isSelected ? 'rgba(255,23,79,0.16)' : 'rgba(17,17,22,0.68)',
+                  border: `1px solid ${isSelected ? '#FF174F' : 'rgba(255,255,255,0.12)'}`,
+                  color: isSelected ? '#FFFFFF' : '#92929B',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                }}
+              >
+                <Icon size={14} color={isSelected ? '#FF174F' : '#92929B'} />
+                <span>{sec.name}</span>
+              </button>
+            );
+          })}
         </div>
-
-        <div className="aw-exhibition-callouts" aria-hidden="true">
-          <FloatingTechPanel
-            tone="red"
-            icon={Cpu}
-            label={active.worldLabel}
-            code={`sector.activate("${active.id}")`}
-            style={{ top: '20%', right: '5%' }}
-          />
-          <FloatingTechPanel
-            tone="red"
-            icon={Layers}
-            label="SECTOR // ARCHITECTURE"
-            code={active.recommended[0]}
-            style={{ bottom: '18%', right: '6%' }}
-          />
-        </div>
-
-        <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
-          <div style={{ maxWidth: 640 }}>
-            <TechnicalTag tone="red">PAGE // INDUSTRIES &amp; 3D ENVIRONMENTS</TechnicalTag>
-            <h1
-              style={{
-                fontFamily: 'var(--aw-font-display)',
-                fontSize: 'clamp(3rem, 6.2vw, 5.6rem)',
-                lineHeight: 0.92,
-                color: '#FFFFFF',
-                margin: '16px 0 14px',
-              }}
-            >
-              DOMAIN SYSTEMS FOR{' '}
-              <span style={{ color: '#FF174F' }}>
-                {active.name.toUpperCase()}
-              </span>
-            </h1>
-            <p className="aw-lead" style={{ marginBottom: 24, backgroundColor: 'rgba(5,5,5,0.52)', padding: '6px 10px 6px 0', borderRadius: 4 }}>
-              Select any industry sector below to switch the live 3D technology environment and inspect our sector architecture.
-            </p>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9 }}>
-              {SECTOR_ENVIRONMENTS.map((sec) => {
-                const Icon = sec.icon;
-                const isSelected = sec.id === active.id;
-                return (
-                  <button
-                    key={sec.id}
-                    type="button"
-                    onClick={() => setActiveId(sec.id)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '9px 14px',
-                      borderRadius: 6,
-                      fontFamily: 'var(--aw-font-mono)',
-                      fontSize: '0.72rem',
-                      fontWeight: 600,
-                      backgroundColor: isSelected ? 'rgba(255,23,79,0.16)' : 'rgba(17,17,22,0.88)',
-                      border: `1px solid ${isSelected ? '#FF174F' : 'rgba(255,255,255,0.12)'}`,
-                      color: isSelected ? '#FFFFFF' : '#92929B',
-                      cursor: 'pointer',
-                      transition: 'all 0.2s ease',
-                    }}
-                  >
-                    <Icon size={14} color={isSelected ? '#FF174F' : '#92929B'} />
-                    <span>{sec.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </section>
+      </ScrollShowcaseShell>
 
       {/* Sector Blueprint Detail Band */}
-      <section className="aw-section" style={{ backgroundColor: '#0A0A0D' }}>
+      <section className="aw-section" style={{ background: 'radial-gradient(ellipse 75% 60% at 50% 50%, rgba(17,17,24,0.38) 0%, transparent 72%)' }}>
         <div className="aw-container">
           <ArchitecturalCard
             style={{

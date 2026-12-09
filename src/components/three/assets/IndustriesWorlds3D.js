@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createCodeScreenTexture, createBookCoverTexture } from './textures.js';
 import { createDataConduit } from './MicrochipAssembly3D.js';
+import { computeCenterToExplode, tagInteractivePart } from '../threeUtils.js';
 
 const SECTOR_CONFIG = {
   education: { color: 0x00d5ff, hex: '#00D5FF' },
@@ -35,7 +36,7 @@ export function buildIndustriesWorldsScene({ scene, isMobile, alignRight = true 
   scene.add(sectorLight);
 
   const root = new THREE.Group();
-  root.position.set(isMobile ? 0 : alignRight ? 1.35 : 0, 0, 0);
+  root.position.set(0, 0, 0);
   scene.add(root);
 
   const metalMat = new THREE.MeshPhysicalMaterial({
@@ -143,12 +144,64 @@ export function buildIndustriesWorldsScene({ scene, isMobile, alignRight = true 
   root.add(startGroup);
   worlds.startups = startGroup;
 
-  return { root, worlds, sectorLight, isMobile, alignRight };
+  tagInteractivePart(eduGroup, {
+    partId: 'ind-edu',
+    label: 'EDTECH LMS CORE',
+    spec: 'Live Classroom & Student Graph',
+    accent: '#00D5FF',
+    separateOffset: [0, 0.25, 0.7],
+  });
+  tagInteractivePart(healthGroup, {
+    partId: 'ind-health',
+    label: 'CLINICAL SUITE',
+    spec: 'Telehealth + Diagnostic Telemetry',
+    accent: '#45D483',
+    separateOffset: [0, 0.25, 0.7],
+  });
+  tagInteractivePart(retailGroup, {
+    partId: 'ind-retail',
+    label: 'COMMERCE ENGINE',
+    spec: 'Omnichannel Inventory & POS',
+    accent: '#FF963D',
+    separateOffset: [0, 0.25, 0.7],
+  });
+  tagInteractivePart(hospGroup, {
+    partId: 'ind-hosp',
+    label: 'HOSPITALITY OS',
+    spec: 'Property & Keyless Operations',
+    accent: '#9164FF',
+    separateOffset: [0, 0.25, 0.7],
+  });
+  tagInteractivePart(startGroup, {
+    partId: 'ind-startups',
+    label: 'VENTURE CLUSTER',
+    spec: 'Cloud Scale SaaS Stack',
+    accent: '#3478F6',
+    separateOffset: [0, 0.25, 0.7],
+  });
+
+  const annotations = [
+    {
+      id: 'ind-ann-main',
+      partId: 'ind-edu',
+      label: 'DOMAIN ARCHITECTURE',
+      sublabel: 'VERTICAL CLOUD DEPLOYMENT',
+      target: root,
+      align: 'right',
+      elbowX: 48,
+      elbowY: -44,
+      armLength: 62,
+      accent: '#00D5FF',
+    },
+  ];
+
+  return { root, worlds, sectorLight, annotations, isMobile, alignRight };
 }
 
 export function tickIndustriesWorldsScene({
   elapsed,
   pointer,
+  scrollProgress = 0,
   camera,
   built,
   reducedMotion,
@@ -156,8 +209,25 @@ export function tickIndustriesWorldsScene({
 }) {
   if (!built?.root) return;
 
-  camera.position.set(pointer.x * 0.4, 0.18 + pointer.y * 0.25, built.isMobile ? 8.8 : 7.4);
-  camera.lookAt(built.isMobile ? 0 : built.alignRight ? 0.55 : 0, 0, 0);
+  const choreo = computeCenterToExplode(scrollProgress, {
+    isMobile: built.isMobile,
+    shiftDir: built.alignRight ? 1 : 0,
+    shiftAmount: 1.68,
+    restScale: 1.12,
+    explodedScale: 0.92,
+    mobileScale: 0.86,
+    baseZ: 8.4,
+    explodedZ: 10.1,
+    mobileZ: 10.8,
+  });
+
+  const ex = choreo.explode;
+  built.root.position.set(choreo.rootX, 0, 0);
+  built.root.scale.setScalar(choreo.scale);
+  built.root.rotation.set(0, -0.15 + choreo.shiftT * 0.34, 0);
+
+  camera.position.set(pointer.x * 0.38, 0.18 + pointer.y * 0.25, choreo.camZ);
+  camera.lookAt(0, 0, 0);
 
   const cfg = SECTOR_CONFIG[activeIndustry] || SECTOR_CONFIG.education;
   built.sectorLight.color.setHex(cfg.color);
@@ -167,10 +237,12 @@ export function tickIndustriesWorldsScene({
     const isSelected = key === mappedKey;
     const s = isSelected ? 1 : 0.001;
     grp.visible = grp.scale.x > 0.02 || isSelected;
-    grp.scale.lerp(new THREE.Vector3(s, s, s), 0.12);
-    if (isSelected && !reducedMotion) {
-      grp.position.y = Math.sin(elapsed * 0.85) * 0.08;
-      grp.rotation.y = Math.sin(elapsed * 0.45) * 0.18;
+    if (grp.userData?.awPart) {
+      grp.userData.awPart.baseScale.lerp(new THREE.Vector3(s, s, s), 0.12);
+      if (isSelected && !reducedMotion) {
+        grp.userData.awPart.basePos.set(0, Math.sin(elapsed * 0.85) * 0.08 + ex * 0.15, ex * 0.45);
+        grp.rotation.y = Math.sin(elapsed * 0.45) * 0.18 + ex * 0.35;
+      }
     }
   });
 }

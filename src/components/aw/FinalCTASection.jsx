@@ -5,11 +5,10 @@ export function FinalCTASection({ onStartProject, onOpenContact }) {
   return (
     <section
       id="final-cta"
-      className="aw-section aw-grid-bg"
+      className="aw-section"
       style={{
-        backgroundColor: '#050505',
-        borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        background:
+          'radial-gradient(ellipse 68% 60% at 50% 50%, rgba(255, 23, 79, 0.07) 0%, transparent 72%)',
       }}
     >
       <div className="aw-container">
@@ -36,21 +35,18 @@ export function FinalCTASection({ onStartProject, onOpenContact }) {
           />
 
           <div style={{ position: 'relative', zIndex: 1, maxWidth: 680, margin: '0 auto' }}>
-            <TechnicalTag tone="red">SECTION 10 // INITIATE PROJECT</TechnicalTag>
+            <TechnicalTag tone="red">START WITH ASSETS WEBER</TechnicalTag>
 
             <h2
+              className="aw-section-title"
               style={{
-                fontFamily: 'var(--aw-font-display)',
-                fontSize: 'clamp(3rem, 6.5vw, 5.5rem)',
-                lineHeight: 0.9,
-                letterSpacing: '0.025em',
-                color: '#FFFFFF',
-                margin: '20px 0 18px',
+                fontSize: 'clamp(2.8rem, 5.4vw, 4.8rem)',
+                margin: '18px 0 16px',
               }}
             >
               HAVE AN IDEA?
               <br />
-              <span style={{ color: '#FF174F' }}>LET&apos;S ENGINEER IT.</span>
+              <span style={{ color: '#FF174F' }}>LET&apos;S BUILD IT TOGETHER.</span>
             </h2>
 
             <p

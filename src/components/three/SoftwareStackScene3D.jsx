@@ -17,7 +17,7 @@ function SoftwareFallback() {
   );
 }
 
-export default function SoftwareStackScene3D({ alignRight = true }) {
+export default function SoftwareStackScene3D({ alignRight = true, scrubProgressRef = null }) {
   const handleBuild = useCallback(
     (ctx) => buildSoftwareArchitectureScene({ ...ctx, alignRight }),
     [alignRight]
@@ -28,7 +28,10 @@ export default function SoftwareStackScene3D({ alignRight = true }) {
     <ThreeCanvasShell
       onBuildScene={handleBuild}
       onTick={handleTick}
+      scrubProgressRef={scrubProgressRef}
+      textSide={alignRight ? 'left' : 'right'}
       pointerParallax={true}
+      interactive={true}
       fallback={<SoftwareFallback />}
       ariaLabel="Interactive 3D software architecture showing open laptop, floating browser windows, mobile mockup, API node, and database stack"
     />

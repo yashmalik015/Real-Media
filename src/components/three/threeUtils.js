@@ -70,3 +70,139 @@ export function createStudioEnvMap(renderer) {
 
   return envRT;
 }
+
+/**
+ * Tags a 3D mesh or group so ThreeCanvasShell's Raycaster can highlight,
+ * select, and animate its physical separation.
+ */
+export function tagInteractivePart(object3D, meta) {
+  if (!object3D) return object3D;
+  const offset = meta.separateOffset || [0, 0.35, 0.45];
+  object3D.userData.awPart = {
+    partId: meta.partId,
+    label: meta.label || meta.partId,
+    spec: meta.spec || '',
+    accent: meta.accent || '#00D5FF',
+    separateOffset: new THREE.Vector3(offset[0], offset[1], offset[2]),
+    basePos: object3D.position.clone(),
+    baseScale: object3D.scale.clone(),
+    inspectProgress: 0,
+    hoverProgress: 0,
+  };
+  return object3D;
+}
+
+/**
+ * Walks up the Three.js parent chain to locate the tagged interactive component.
+ */
+export function findInteractivePart(obj) {
+  let curr = obj;
+  while (curr) {
+    if (curr.userData && curr.userData.awPart) {
+      return curr;
+    }
+    curr = curr.parent;
+  }
+  return null;
+}
+
+/**
+ * Collects all tagged interactive groups and their descendant raycastable meshes.
+ */
+export function collectInteractiveRegistry(root) {
+  const parts = [];
+  const hitMeshes = [];
+  if (!root) return { parts, hitMeshes };
+
+  root.traverse((node) => {
+    if (node.userData?.awPart) {
+      parts.push(node);
+      node.traverse((child) => {
+        if (child.isMesh && child.visible) {
+          hitMeshes.push(child);
+        }
+      });
+    }
+  });
+  return { parts, hitMeshes };
+}
+
+/**
+ * Updates per-component hover scale, click-to-inspect physical separation, and
+ * subtle emissive emphasis uniformly across interactive scenes.
+ */
+export function applyPartsInteraction(parts, { hoveredId, selectedId, dt = 0.016, separateScale = 1 }) {
+  if (!parts || parts.length === 0) return;
+  const k = Math.min(1, dt * 8.5);
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    const meta = part.userData.awPart;
+    if (!meta) continue;
+
+    const isSelected = selectedId === meta.partId;
+    const isHovered = hoveredId === meta.partId;
+
+    const targetInspect = isSelected ? 1 : isHovered ? 0.22 : 0;
+    const targetHover = isHovered || isSelected ? 1 : 0;
+
+    meta.inspectProgress += (targetInspect - meta.inspectProgress) * k;
+    meta.hoverProgress += (targetHover - meta.hoverProgress) * k;
+
+    const s = meta.inspectProgress * separateScale;
+    part.position.set(
+      meta.basePos.x + meta.separateOffset.x * s,
+      meta.basePos.y + meta.separateOffset.y * s,
+      meta.basePos.z + meta.separateOffset.z * s
+    );
+
+    const scaleBoost = 1 + meta.hoverProgress * 0.032;
+    part.scale.set(
+      meta.baseScale.x * scaleBoost,
+      meta.baseScale.y * scaleBoost,
+      meta.baseScale.z * scaleBoost
+    );
+  }
+}
+
+export function clamp01(v) {
+  return Math.max(0, Math.min(1, v));
+}
+
+export function smoothRange(edge0, edge1, x) {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Shared center-hero -> scroll-explode -> shift-for-copy -> reassemble choreography
+ * used across all homepage & internal page 3D showcase scenes.
+ */
+export function computeCenterToExplode(
+  scrollProgress = 0,
+  {
+    isMobile = false,
+    shiftDir = 1, // +1 shifts right (copy on left), -1 shifts left (copy on right), 0 stays centered
+    shiftAmount = 1.72,
+    restScale = 1.12,
+    explodedScale = 0.92,
+    mobileScale = 0.86,
+    baseZ = 8.4,
+    explodedZ = 10.2,
+    mobileZ = 10.6,
+  } = {}
+) {
+  const p = clamp01(scrollProgress);
+
+  const explodeOut = smoothRange(0.14, 0.54, p);
+  const reassemble = 1 - smoothRange(0.76, 0.94, p);
+  const explode = explodeOut * reassemble;
+  const shiftT = smoothRange(0.18, 0.46, p);
+
+  const rootX = isMobile ? 0 : shiftDir * shiftAmount * shiftT;
+  const scale = isMobile
+    ? mobileScale - explode * 0.08
+    : restScale + (explodedScale - restScale) * shiftT;
+  const camZ = isMobile ? mobileZ + explode * 0.8 : baseZ + (explodedZ - baseZ) * shiftT;
+
+  return { p, explode, explodeOut, reassemble, shiftT, rootX, scale, camZ };
+}

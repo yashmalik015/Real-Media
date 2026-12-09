@@ -32,7 +32,7 @@
   --aw-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   /* Spacing & Radii */
-  --aw-container: 1400px;
+  --aw-container: 1580px;
   --aw-radius-sm: 4px;
   --aw-radius-md: 10px;
   --aw-radius-lg: 16px;
@@ -63,15 +63,124 @@ body {
   width: 100%;
   max-width: var(--aw-container);
   margin: 0 auto;
-  padding-inline: clamp(18px, 4vw, 48px);
+  padding-inline: clamp(18px, 3vw, 44px);
 }
 
 .aw-section {
   position: relative;
-  padding-block: clamp(72px, 9vw, 128px);
+  padding-block: clamp(56px, 6.2vw, 92px);
   padding-left: 0 !important;
   padding-right: 0 !important;
   overflow-x: clip;
+}
+
+.aw-split-section {
+  position: relative;
+  min-height: clamp(580px, 74vh, 760px);
+  display: flex;
+  align-items: center;
+  padding-block: clamp(56px, 6vw, 88px);
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  overflow: hidden;
+}
+
+/* Full-frame WebGL canvas layer on desktop (prevents 3D edge slicing) */
+.aw-stage-fullframe {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.aw-swiss-copy {
+  position: relative;
+  z-index: 4;
+  max-width: 510px;
+  pointer-events: auto;
+}
+
+.aw-swiss-copy--right {
+  margin-left: auto;
+}
+
+.aw-swiss-copy--center {
+  margin-inline: auto;
+  max-width: 780px;
+}
+
+.aw-swiss-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: center;
+}
+
+.aw-3d-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(420px, 56vh, 560px);
+}
+
+.aw-3d-stage--wide {
+  position: relative;
+  width: 100%;
+  height: clamp(400px, 52vh, 520px);
+}
+
+.aw-section-title {
+  font-family: var(--aw-font-display);
+  font-size: clamp(2.45rem, 4.2vw, 4rem);
+  line-height: 0.94;
+  letter-spacing: 0.02em;
+  color: var(--aw-white);
+  margin: 12px 0 16px;
+}
+
+.aw-section-body {
+  font-family: var(--aw-font-body);
+  font-size: clamp(0.96rem, 1.08vw, 1.05rem);
+  line-height: 1.62;
+  color: #b4b4be;
+  max-width: 470px;
+  margin: 0 0 22px;
+}
+
+@media (max-width: 960px) {
+  .aw-split-section {
+    min-height: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding-block: 48px;
+  }
+
+  .aw-showcase-intro {
+    display: none;
+  }
+
+  .aw-stage-fullframe {
+    position: relative;
+    height: clamp(340px, 50vh, 430px);
+    margin-bottom: 24px;
+  }
+
+  .aw-swiss-copy,
+  .aw-swiss-copy--right,
+  .aw-swiss-copy--center {
+    max-width: 100%;
+    margin-left: 0;
+  }
+
+  .aw-swiss-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .aw-3d-stage,
+  .aw-3d-stage--wide {
+    height: clamp(330px, 46vh, 420px);
+  }
 }
 
 .aw-grid-bg {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createDataConduit } from './MicrochipAssembly3D.js';
+import { computeCenterToExplode, tagInteractivePart } from '../threeUtils.js';
 
 /**
  * Interactive Project Initiation Signal Relay (/contact):
@@ -18,7 +19,7 @@ export function buildContactRelayScene({ scene, isMobile, alignRight = true }) {
   scene.add(cyanLight);
 
   const root = new THREE.Group();
-  root.position.set(isMobile ? 0 : alignRight ? 1.45 : 0, 0, 0);
+  root.position.set(0, 0, 0);
   scene.add(root);
 
   const relayGroup = new THREE.Group();
@@ -52,6 +53,21 @@ export function buildContactRelayScene({ scene, isMobile, alignRight = true }) {
   );
   relayGroup.add(ringOuter, ringInner, corePrism);
 
+  tagInteractivePart(corePrism, {
+    partId: 'contact-core',
+    label: 'SIGNAL PRISM',
+    spec: 'Brief Dispatch Intake Node',
+    accent: '#00D5FF',
+    separateOffset: [0, 0.28, 0.68],
+  });
+  tagInteractivePart(ringOuter, {
+    partId: 'contact-outer',
+    label: 'TELEMETRY RECEIVER',
+    spec: 'Multi-Channel Project Sync',
+    accent: '#3478F6',
+    separateOffset: [0, 0.18, 0.55],
+  });
+
   const streamColors = [0x00d5ff, 0x3478f6, 0x45d483, 0xff963d];
   const conduits = [
     [[-2.2, 1.2, -0.4], [-1.0, 0.6, 0], [0, 0, 0]],
@@ -64,20 +80,67 @@ export function buildContactRelayScene({ scene, isMobile, alignRight = true }) {
     return { ...c, speed: 0.42 + idx * 0.04, offset: idx * 0.25 };
   });
 
-  return { root, relayGroup, ringOuter, ringInner, corePrism, conduits, isMobile, alignRight };
+  const annotations = [
+    {
+      id: 'ct-ann-core',
+      partId: 'contact-core',
+      label: 'BRIEF RECEIVER',
+      sublabel: '24H ARCHITECTURAL DISPATCH',
+      target: corePrism,
+      align: 'left',
+      elbowX: -44,
+      elbowY: -36,
+      armLength: 56,
+      accent: '#00D5FF',
+    },
+    {
+      id: 'ct-ann-ring',
+      partId: 'contact-outer',
+      label: 'SIGNAL UPLINK',
+      sublabel: 'DIRECT ENGINEERING HANDOFF',
+      target: ringOuter,
+      align: 'right',
+      elbowX: 44,
+      elbowY: 32,
+      armLength: 56,
+      accent: '#3478F6',
+    },
+  ];
+
+  return { root, relayGroup, ringOuter, ringInner, corePrism, conduits, annotations, isMobile, alignRight };
 }
 
-export function tickContactRelayScene({ elapsed, pointer, camera, built, reducedMotion }) {
+export function tickContactRelayScene({ elapsed, pointer, scrollProgress = 0, camera, built, reducedMotion }) {
   if (!built?.root) return;
 
-  camera.position.set(pointer.x * 0.4, 0.2 + pointer.y * 0.28, built.isMobile ? 8.8 : 7.4);
-  camera.lookAt(built.isMobile ? 0 : built.alignRight ? 0.55 : 0, 0, 0);
+  const choreo = computeCenterToExplode(scrollProgress, {
+    isMobile: built.isMobile,
+    shiftDir: built.alignRight ? 1 : 0,
+    shiftAmount: 1.68,
+    restScale: 1.12,
+    explodedScale: 0.92,
+    mobileScale: 0.86,
+    baseZ: 8.2,
+    explodedZ: 10.0,
+    mobileZ: 10.6,
+  });
+
+  const ex = choreo.explode;
+  built.root.position.set(choreo.rootX, 0, 0);
+  built.root.scale.setScalar(choreo.scale);
+  built.root.rotation.set(0, -0.1 + ex * 0.35, 0);
+
+  camera.position.set(pointer.x * 0.38, 0.2 + pointer.y * 0.26, choreo.camZ);
+  camera.lookAt(0, 0, 0);
 
   if (reducedMotion) return;
 
-  built.ringOuter.rotation.z = elapsed * 0.22;
+  built.ringOuter.userData.awPart.basePos.set(0, 0, -ex * 0.52);
+  built.ringOuter.rotation.z = elapsed * 0.22 + ex * 0.5;
   built.ringOuter.rotation.x = Math.sin(elapsed * 0.4) * 0.25;
   built.ringInner.rotation.z = -elapsed * 0.35;
+  built.ringInner.position.z = ex * 0.22;
+  built.corePrism.userData.awPart.basePos.set(0, 0, ex * 0.72);
   built.corePrism.rotation.y = elapsed * 0.55;
 
   built.conduits.forEach((c) => {

@@ -1,6 +1,7 @@
-import { Suspense, lazy, useState } from 'react';
-import { ArrowRight, Layers, Sparkles, ShieldCheck, BarChart3 } from 'lucide-react';
-import { ArchitecturalCard, FloatingTechPanel, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { lazy, useState } from 'react';
+import { ArrowRight, Layers, Sparkles, ShieldCheck } from 'lucide-react';
+import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
 
 const ProductsScene3D = lazy(() => import('../../three/ProductsScene3D.jsx'));
 
@@ -68,82 +69,37 @@ export function ProductsPage({ onRequestEarlyAccess, onNavigate }) {
   const active = PROPRIETARY_PRODUCTS.find((p) => p.id === selectedId) || PROPRIETARY_PRODUCTS[0];
 
   return (
-    <div style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
-      {/* Full-Bleed Multicolor 3D Product Interface Gallery Hero */}
-      <section
-        className="aw-section-full aw-grid-bg"
-        style={{
-          position: 'relative',
-          minHeight: 'clamp(560px, 76vh, 760px)',
-          display: 'flex',
-          alignItems: 'center',
-          paddingTop: 120,
-          paddingBottom: 64,
-          borderBottom: '1px solid rgba(255,255,255,0.08)',
-          overflow: 'hidden',
-        }}
+    <div className="aw-grid-bg" style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
+      <ScrollShowcaseShell
+        id="products-hero"
+        isPageHero={true}
+        textSide="left"
+        eyebrow="PROPRIETARY PRODUCTS"
+        introTitle="ASSETS WEBER SOFTWARE SUITE."
+        introAccentWord="SOFTWARE SUITE."
+        pinEnd="+=115%"
+        gradient="radial-gradient(ellipse 62% 60% at 52% 48%, rgba(69,212,131,0.09) 0%, rgba(145,100,255,0.05) 36%, transparent 74%)"
+        SceneComponent={ProductsScene3D}
+        sceneProps={{ alignRight: true }}
       >
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'radial-gradient(circle at 72% 45%, rgba(69,212,131,0.1) 0%, rgba(145,100,255,0.08) 36%, #050505 74%)',
-            pointerEvents: 'none',
-            zIndex: 1,
-          }}
-        />
-
-        <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
-          <Suspense fallback={null}>
-            <ProductsScene3D alignRight={true} />
-          </Suspense>
-        </div>
-
-        <div className="aw-exhibition-callouts" aria-hidden="true">
-          <FloatingTechPanel
-            tone="red"
-            icon={Layers}
-            label="AW CRM // IN DEVELOPMENT"
-            code="pipeline.build({ clientPortal: true })"
-            style={{ top: '20%', right: '5%' }}
-          />
-          <FloatingTechPanel
-            tone="red"
-            icon={BarChart3}
-            label="BUSINESS OS // CONCEPT"
-            code="modules.status('architecture-review')"
-            style={{ bottom: '18%', right: '5%' }}
-          />
-        </div>
-
-        <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
-          <div style={{ maxWidth: 640 }}>
-            <TechnicalTag tone="red">PAGE // PROPRIETARY SOFTWARE PRODUCTS</TechnicalTag>
-            <h1
-              style={{
-                fontFamily: 'var(--aw-font-display)',
-                fontSize: 'clamp(3rem, 6.2vw, 5.6rem)',
-                lineHeight: 0.92,
-                color: '#FFFFFF',
-                margin: '16px 0 14px',
-              }}
-            >
-              ASSETS WEBER <span style={{ color: '#FF174F' }}>PRODUCT SUITE</span>
-            </h1>
-            <p className="aw-lead" style={{ marginBottom: 28, backgroundColor: 'rgba(5,5,5,0.52)', padding: '6px 10px 6px 0', borderRadius: 4 }}>
-              Proprietary software platforms designed and engineered in-house by Assets Weber—separate from custom client services and presented with transparent development status.
-            </p>
-            <MagneticButton variant="secondary" onClick={() => onNavigate('solutions', '/solutions')}>
-              <span>NEED CUSTOM SOFTWARE? SEE SOLUTIONS</span>
-            </MagneticButton>
-          </div>
-        </div>
-      </section>
+        <TechnicalTag tone="red">PROPRIETARY PRODUCTS</TechnicalTag>
+        <h1
+          className="aw-section-title"
+          style={{ fontSize: 'clamp(2.8rem, 4.9vw, 4.6rem)' }}
+        >
+          ASSETS WEBER <span style={{ color: '#FF174F' }}>SOFTWARE SUITE.</span>
+        </h1>
+        <p className="aw-section-body">
+          In-house software tools built by Assets Weber—helping teams handle customer
+          pipelines, AI assistants, and daily business workflows cleanly.
+        </p>
+        <MagneticButton variant="secondary" onClick={() => onNavigate('solutions', '/solutions')}>
+          <span>NEED CUSTOM SOFTWARE? SEE SOLUTIONS</span>
+        </MagneticButton>
+      </ScrollShowcaseShell>
 
       {/* Product Interface Explorer (Brand UI) */}
-      <section className="aw-section" style={{ backgroundColor: '#0A0A0D' }}>
+      <section className="aw-section" style={{ background: 'radial-gradient(ellipse 75% 60% at 50% 50%, rgba(17,17,24,0.38) 0%, transparent 72%)' }}>
         <div className="aw-container">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14, marginBottom: 28 }}>
             {PROPRIETARY_PRODUCTS.map((prod) => {

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
@@ -7,7 +7,6 @@ import {
   Gamepad2,
   Film,
   Users,
-  Terminal,
   Search,
   X,
   BookOpen,
@@ -24,11 +23,11 @@ import {
   Layers,
   Clock,
   Eye,
-  Sparkles,
 } from 'lucide-react';
 import { api, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
-import { FloatingTechPanel, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -996,19 +995,6 @@ export function AcademyPage({ user, showToast, initialCourseId, initialLessonId,
 
     const ctx = gsap.context(() => {
       gsap.fromTo(
-        '.aw-acad-hero-reveal',
-        { y: 28, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.72,
-          stagger: 0.08,
-          ease: 'power3.out',
-          clearProps: 'transform,opacity',
-        }
-      );
-
-      gsap.fromTo(
         '.aw-acad-lib-bar',
         { y: 34, opacity: 0 },
         {
@@ -1084,150 +1070,83 @@ export function AcademyPage({ user, showToast, initialCourseId, initialLessonId,
 
   return (
     <div ref={pageRef} style={{ backgroundColor: '#050505', minHeight: '100dvh' }} className="aw-grid-bg">
-      {/* 1. Full-Bleed Multicolor 3D Developer Workstation Hero with Brand UI */}
-      <section
-        className="aw-section-full"
-        style={{
-          position: 'relative',
-          minHeight: 'clamp(560px, 78vh, 760px)',
-          display: 'flex',
-          alignItems: 'center',
-          paddingTop: 120,
-          paddingBottom: 64,
-          overflow: 'hidden',
-        }}
+      {/* 1. Big Centered 3D Developer Workstation Hero -> Scroll-Exploded Learning Lab */}
+      <ScrollShowcaseShell
+        id="academy-hero"
+        isPageHero={true}
+        textSide="left"
+        eyebrow="ASSETS WEBER ACADEMY"
+        introTitle="LEARN BY BUILDING REAL TECHNOLOGY."
+        introAccentWord="REAL TECHNOLOGY."
+        pinEnd="+=115%"
+        gradient="radial-gradient(ellipse 62% 60% at 52% 48%, rgba(0, 213, 255, 0.1) 0%, rgba(69, 212, 131, 0.05) 36%, transparent 76%)"
+        SceneComponent={AcademyScene3D}
+        sceneProps={{ alignRight: true }}
       >
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'radial-gradient(circle at 72% 44%, rgba(0, 213, 255, 0.12) 0%, rgba(69, 212, 131, 0.06) 36%, rgba(5, 5, 5, 0.4) 76%)',
-            pointerEvents: 'none',
-            zIndex: 1,
-          }}
-        />
-
-        <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
-          <Suspense fallback={null}>
-            <AcademyScene3D alignRight={true} />
-          </Suspense>
-        </div>
-
-        <div className="aw-exhibition-callouts" aria-hidden="true">
-          <FloatingTechPanel
-            tone="red"
-            icon={Terminal}
-            label="WORKSTATION // IDE + KEYBOARD"
-            code="course.run({ mode: 'hands-on' })"
-            style={{ top: '20%', right: '5%' }}
-          />
-          <FloatingTechPanel
-            tone="red"
-            icon={Sparkles}
-            label="SYNTAX // AI & ENGINEERING"
-            code="curriculum.tracks(['code','ai','vfx'])"
-            style={{ bottom: '20%', right: '34%' }}
-          />
-          <FloatingTechPanel
-            tone="red"
-            icon={Code2}
-            label="LIBRARY // REAL COURSES"
-            code={`catalog.loaded({ count: ${courses.length} })`}
-            style={{ bottom: '18%', right: '5%' }}
-          />
-        </div>
-
-        <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
-          <div style={{ maxWidth: 640 }}>
-            <div className="aw-acad-hero-reveal" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-              <TechnicalTag tone="red">PAGE // ASSETS WEBER ACADEMY</TechnicalTag>
-              {user && (
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 4,
-                    backgroundColor: 'rgba(255, 23, 79, 0.12)',
-                    border: '1px solid rgba(255, 23, 79, 0.35)',
-                    fontFamily: 'var(--aw-font-mono)',
-                    fontSize: '0.68rem',
-                    color: '#FFFFFF',
-                  }}
-                >
-                  ● LEARNER: {user.name}
-                </span>
-              )}
-            </div>
-
-            <h1
-              className="aw-acad-hero-reveal"
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+          <TechnicalTag tone="red">ASSETS WEBER ACADEMY</TechnicalTag>
+          {user && (
+            <span
               style={{
-                fontFamily: 'var(--aw-font-display)',
-                fontSize: 'clamp(3.1rem, 6.2vw, 5.6rem)',
-                lineHeight: 0.92,
-                color: '#FFFFFF',
-                margin: '0 0 16px',
-              }}
-            >
-              LEARN BY BUILDING <span style={{ color: '#FF174F' }}>REAL</span> TECHNOLOGY.
-            </h1>
-
-            <p
-              className="aw-acad-hero-reveal aw-lead"
-              style={{
-                marginBottom: 24,
-                backgroundColor: 'rgba(5, 5, 5, 0.56)',
-                padding: '6px 10px 6px 0',
+                padding: '4px 10px',
                 borderRadius: 4,
+                backgroundColor: 'rgba(255, 23, 79, 0.12)',
+                border: '1px solid rgba(255, 23, 79, 0.35)',
+                fontFamily: 'var(--aw-font-mono)',
+                fontSize: '0.68rem',
+                color: '#FFFFFF',
               }}
             >
-              Free structured resources and hands-on mentorship spanning coding, web architecture, AI automation, game development, video editing, and VFX.
-            </p>
-
-            <div className="aw-acad-hero-reveal" style={{ display: 'flex', flexWrap: 'wrap', gap: 9 }}>
-              {TRACK_PILLARS.map((tr) => {
-                const Icon = tr.icon;
-                return (
-                  <button
-                    key={tr.label}
-                    type="button"
-                    onClick={() => {
-                      const matchedCat = categories.find((c) => c.toLowerCase().includes(tr.keyword));
-                      if (matchedCat) setCategory(matchedCat);
-                      libraryRef.current?.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '8px 13px',
-                      borderRadius: 6,
-                      backgroundColor: 'rgba(17, 17, 22, 0.88)',
-                      border: '1px solid rgba(255, 255, 255, 0.12)',
-                      fontFamily: 'var(--aw-font-mono)',
-                      fontSize: '0.72rem',
-                      color: '#FFFFFF',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <Icon size={14} color="#FF174F" />
-                    <span>{tr.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+              ● LEARNER: {user.name}
+            </span>
+          )}
         </div>
-      </section>
 
-      <div
-        aria-hidden="true"
-        style={{
-          height: 1,
-          background: 'linear-gradient(90deg, transparent, rgba(255, 23, 79, 0.45), transparent)',
-        }}
-      />
+        <h1
+          className="aw-section-title"
+          style={{ fontSize: 'clamp(2.8rem, 4.9vw, 4.6rem)' }}
+        >
+          LEARN BY BUILDING <span style={{ color: '#FF174F' }}>REAL TECHNOLOGY.</span>
+        </h1>
+
+        <p className="aw-section-body">
+          Practical courses and free learning guides across web coding, AI automation, game
+          development, video editing, and VFX.
+        </p>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 9 }}>
+          {TRACK_PILLARS.map((tr) => {
+            const Icon = tr.icon;
+            return (
+              <button
+                key={tr.label}
+                type="button"
+                onClick={() => {
+                  const matchedCat = categories.find((c) => c.toLowerCase().includes(tr.keyword));
+                  if (matchedCat) setCategory(matchedCat);
+                  libraryRef.current?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 13px',
+                  borderRadius: 6,
+                  backgroundColor: 'rgba(17, 17, 22, 0.68)',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  fontFamily: 'var(--aw-font-mono)',
+                  fontSize: '0.72rem',
+                  color: '#FFFFFF',
+                  cursor: 'pointer',
+                }}
+              >
+                <Icon size={14} color="#FF174F" />
+                <span>{tr.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </ScrollShowcaseShell>
 
       {/* 2. Integrated Course Library (Brand UI System) */}
       <section ref={libraryRef} id="academy-library" className="aw-section" style={{ paddingTop: 'clamp(48px, 6vw, 72px)' }}>

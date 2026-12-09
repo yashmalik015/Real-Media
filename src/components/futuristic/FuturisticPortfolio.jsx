@@ -239,17 +239,18 @@ export function FuturisticPortfolio({ portfolio = [], isStandalone = false, onNa
         padding: 'clamp(72px, 8vw, 112px) 0',
         position: 'relative',
         overflow: 'hidden',
-        background: isStandalone ? 'transparent' : '#050505',
-        borderTop: isStandalone ? 'none' : '1px solid rgba(255,255,255,0.06)',
+        background: isStandalone
+          ? 'transparent'
+          : 'radial-gradient(ellipse 75% 60% at 72% 45%, rgba(52, 120, 246, 0.045) 0%, transparent 70%)',
       }}
     >
       {!isStandalone && <div id="portfolio" style={{ position: 'absolute', top: 0 }} aria-hidden="true" />}
-      <div style={{ maxWidth: 1440, margin: '0 auto', padding: '0 clamp(16px, 4vw, 32px) 32px' }}>
+      <div className="aw-container" style={{ paddingBottom: 32 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 20 }}>
           <div>
             <AnimatedSectionTitle
-              label={isStandalone ? "COMPLETE WORK ARCHIVE" : "SECTION 09 // SELECTED WORK"}
-              title={isStandalone ? "OUR FULL PORTFOLIO & RECENT PROJECTS" : "REAL BUILDS. DELIVERED WITH PRECISION."}
+              label={isStandalone ? "OUR WORK" : "08 // SELECTED WORK"}
+              title={isStandalone ? "OUR FULL PORTFOLIO & RECENT PROJECTS" : "REAL BUILDS DELIVERED ON TIME."}
               sub={isStandalone ? `Explore all ${portfolio.length} video edits, web apps, VFX reels, and brand campaigns delivered by Assets Weber.` : "Real client web platforms, cinematic edits, VFX reels, and digital campaigns from the Assets Weber database."}
               animationStyle="portfolio"
             />
@@ -374,7 +375,7 @@ export function FuturisticPortfolio({ portfolio = [], isStandalone = false, onNa
         </div>
       ) : isStandalone ? (
         /* Standalone Page Responsive Grid */
-        <div style={{ maxWidth: 1440, margin: '0 auto', padding: '0 clamp(16px, 4vw, 32px) 40px', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: 24 }}>
+        <div className="aw-container" style={{ paddingBottom: 40, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: 24 }}>
           {items.map((item, idx) => (
             <div
               key={item.id || idx}

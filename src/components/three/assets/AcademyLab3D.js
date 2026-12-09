@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createCodeScreenTexture, createBookCoverTexture } from './textures.js';
 import { createDataConduit } from './MicrochipAssembly3D.js';
+import { computeCenterToExplode, tagInteractivePart } from '../threeUtils.js';
 
 /**
  * Academy Developer Workstation 3D Scene (Section 06 + /academy):
@@ -29,7 +30,7 @@ export function buildAcademyLabScene({ scene, isMobile, alignRight = true }) {
   scene.add(purpleLight);
 
   const root = new THREE.Group();
-  root.position.set(isMobile ? 0 : alignRight ? 1.45 : 0, isMobile ? 0.1 : -0.1, 0);
+  root.position.set(0, -0.05, 0);
   scene.add(root);
 
   const metalMat = new THREE.MeshPhysicalMaterial({
@@ -166,24 +167,107 @@ export function buildAcademyLabScene({ scene, isMobile, alignRight = true }) {
     return { ...c, speed: 0.36 + idx * 0.05, offset: idx * 0.25 };
   });
 
-  return { root, mainMonitor, subMonitor, booksGroup, snippets, keyboard, conduits, isMobile, alignRight };
+  tagInteractivePart(mainMonitor, {
+    partId: 'acad-main',
+    label: 'IDE CODE WORKSPACE',
+    spec: 'Live Compiler & AI Mentor',
+    accent: '#00D5FF',
+    separateOffset: [0, 0.32, 0.65],
+  });
+  tagInteractivePart(keyboard, {
+    partId: 'acad-kbd',
+    label: 'CNC KEYBOARD',
+    spec: 'Mechanical Lab Controller',
+    accent: '#45D483',
+    separateOffset: [0, 0.28, 0.75],
+  });
+  tagInteractivePart(booksGroup, {
+    partId: 'acad-books',
+    label: 'SYSTEMS CURRICULUM',
+    spec: 'Structured Cohort Syllabus',
+    accent: '#9164FF',
+    separateOffset: [-0.35, 0.35, 0.65],
+  });
+
+  const annotations = [
+    {
+      id: 'acad-ann-mon',
+      partId: 'acad-main',
+      label: 'FULL-STACK IDE',
+      sublabel: 'LIVE TS + AI LABS',
+      target: mainMonitor,
+      align: 'right',
+      elbowX: 34,
+      elbowY: -76,
+      armLength: 32,
+      accent: '#00D5FF',
+    },
+    {
+      id: 'acad-ann-kbd',
+      partId: 'acad-kbd',
+      label: 'DEVELOPER RIG',
+      sublabel: 'HANDS-ON ENGINEERING',
+      target: keyboard,
+      align: 'right',
+      elbowX: 44,
+      elbowY: 30,
+      armLength: 56,
+      accent: '#45D483',
+    },
+    {
+      id: 'acad-ann-books',
+      partId: 'acad-books',
+      label: 'CURRICULUM ARCHIVE',
+      sublabel: 'FUNDAMENTALS TO PRODUCTION',
+      target: booksGroup,
+      align: 'left',
+      elbowX: -40,
+      elbowY: 38,
+      armLength: 58,
+      accent: '#9164FF',
+      hideOnMobile: true,
+    },
+  ];
+
+  return { root, mainMonitor, subMonitor, booksGroup, snippets, keyboard, conduits, annotations, isMobile, alignRight };
 }
 
 export function tickAcademyLabScene({ elapsed, pointer, scrollProgress = 0, camera, built, reducedMotion }) {
   if (!built?.root) return;
 
-  const spread = Math.max(0, Math.min(1, (scrollProgress - 0.3) * 1.2));
-  camera.position.set(pointer.x * 0.42, 0.24 + pointer.y * 0.28, (built.isMobile ? 9.2 : 8.1) - spread * 0.65);
-  camera.lookAt(built.isMobile ? 0 : built.alignRight ? 0.68 : 0, 0, 0);
+  const choreo = computeCenterToExplode(scrollProgress, {
+    isMobile: built.isMobile,
+    shiftDir: built.alignRight ? 1 : -1,
+    shiftAmount: 1.72,
+    restScale: 1.12,
+    explodedScale: 0.92,
+    mobileScale: 0.86,
+    baseZ: 8.5,
+    explodedZ: 10.4,
+    mobileZ: 11.0,
+  });
+
+  const ex = choreo.explode;
+  built.root.position.set(choreo.rootX, -0.05, 0);
+  built.root.scale.setScalar(choreo.scale);
+  built.root.rotation.set(0, -0.18 + choreo.shiftT * 0.32, 0);
+
+  camera.position.set(pointer.x * 0.4, 0.24 + pointer.y * 0.26, choreo.camZ);
+  camera.lookAt(0, 0, 0);
 
   if (reducedMotion) return;
 
-  built.mainMonitor.position.y = 0.72 + Math.sin(elapsed * 0.7) * 0.06;
-  built.subMonitor.position.y = 0.52 + Math.cos(elapsed * 0.85) * 0.07;
-  built.booksGroup.position.y = -0.58 + Math.sin(elapsed * 0.65 + 1.0) * 0.05;
-  built.keyboard.position.y = -0.98 + Math.sin(elapsed * 0.85) * 0.06;
-  built.snippets.forEach((s) => {
-    s.mesh.position.y = s.basePos.y + Math.sin(elapsed * 0.9 + s.phase) * 0.09;
+  built.mainMonitor.userData.awPart.basePos.set(-0.35, 0.72 + ex * 0.42 + Math.sin(elapsed * 0.7) * 0.06, -0.35 + ex * 0.35);
+  built.subMonitor.position.set(1.62 + ex * 0.48, 0.52 + ex * 0.24 + Math.cos(elapsed * 0.85) * 0.07, 0.18 + ex * 0.25);
+  built.booksGroup.userData.awPart.basePos.set(-1.95 - ex * 0.45, -0.58 + ex * 0.15 + Math.sin(elapsed * 0.65 + 1.0) * 0.05, 0.25 + ex * 0.25);
+  built.keyboard.userData.awPart.basePos.set(0.15, -0.98 - ex * 0.25 + Math.sin(elapsed * 0.85) * 0.06, 0.72 + ex * 0.65);
+  built.snippets.forEach((s, idx) => {
+    const dirX = idx === 0 ? -1 : 1;
+    s.mesh.position.set(
+      s.basePos.x + dirX * ex * 0.45,
+      s.basePos.y + ex * 0.38 + Math.sin(elapsed * 0.9 + s.phase) * 0.09,
+      s.basePos.z + ex * 0.3
+    );
   });
   built.conduits.forEach((c) => {
     const u = (elapsed * c.speed + c.offset) % 1;

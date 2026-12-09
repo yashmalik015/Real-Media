@@ -25,7 +25,7 @@ function AINeuralFallback() {
   );
 }
 
-export default function AICoreScene3D({ activeStage = 0, alignLeft = true }) {
+export default function AICoreScene3D({ activeStage = 0, alignLeft = true, scrubProgressRef = null }) {
   const activeStageRef = useRef(activeStage);
 
   useEffect(() => {
@@ -45,7 +45,10 @@ export default function AICoreScene3D({ activeStage = 0, alignLeft = true }) {
     <ThreeCanvasShell
       onBuildScene={handleBuild}
       onTick={handleTick}
+      scrubProgressRef={scrubProgressRef}
+      textSide={alignLeft ? 'right' : 'left'}
       pointerParallax={true}
+      interactive={true}
       fallback={<AINeuralFallback />}
       ariaLabel="Interactive 3D AI tensor processing blades and automation network"
     />

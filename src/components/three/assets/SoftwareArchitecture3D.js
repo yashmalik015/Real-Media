@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createGlassLaptop, createDataConduit } from './MicrochipAssembly3D.js';
 import { createCodeScreenTexture, createMobileScreenTexture } from './textures.js';
+import { computeCenterToExplode, tagInteractivePart } from '../threeUtils.js';
 
 /**
  * Builds a sleek 3D Mobile Phone mockup (aluminum frame + curved screen interface).
@@ -54,7 +55,7 @@ export function buildSoftwareArchitectureScene({ scene, isMobile, alignRight = t
   scene.add(cyanLight);
 
   const root = new THREE.Group();
-  root.position.set(isMobile ? 0 : alignRight ? 1.55 : 0, isMobile ? 0.1 : -0.05, 0);
+  root.position.set(0, -0.05, 0);
   scene.add(root);
 
   const metalMat = new THREE.MeshPhysicalMaterial({
@@ -125,6 +126,43 @@ export function buildSoftwareArchitectureScene({ scene, isMobile, alignRight = t
   apiHub.add(apiCore, apiRing);
   root.add(apiHub);
 
+  // Interactive part tags ('window-focus' pop forward on click)
+  tagInteractivePart(laptop.group, {
+    partId: 'sol-laptop',
+    label: 'SYSTEM WORKBENCH',
+    spec: 'Full-Stack React + Node Core',
+    accent: '#3478F6',
+    separateOffset: [0, 0.25, 0.65],
+  });
+  tagInteractivePart(appWin, {
+    partId: 'sol-web',
+    label: 'CLOUD FRONTEND',
+    spec: 'WebGL & Enterprise Dashboards',
+    accent: '#00D5FF',
+    separateOffset: [0.3, 0.35, 0.72],
+  });
+  tagInteractivePart(phone, {
+    partId: 'sol-mobile',
+    label: 'ANDROID & iOS APP',
+    spec: 'Cross-Platform Native Client',
+    accent: '#00D5FF',
+    separateOffset: [0.45, 0.22, 0.72],
+  });
+  tagInteractivePart(dbGroup, {
+    partId: 'sol-db',
+    label: 'MONGODB + REDIS',
+    spec: 'Replicated Data Persistence',
+    accent: '#45D483',
+    separateOffset: [-0.35, 0.38, 0.65],
+  });
+  tagInteractivePart(apiHub, {
+    partId: 'sol-api',
+    label: 'API GATEWAY',
+    spec: 'REST + WebSocket + Auth',
+    accent: '#3478F6',
+    separateOffset: [-0.3, 0.42, 0.6],
+  });
+
   // 6. Optical Conduits Linking API -> Laptop -> Browser / Mobile / DB
   const conduits = [
     createDataConduit([[-1.42, 1.25, -0.25], [-0.8, 0.55, 0.1], [-0.25, -0.32, 0.25]], { color: 0x3478f6 }),
@@ -136,25 +174,88 @@ export function buildSoftwareArchitectureScene({ scene, isMobile, alignRight = t
     return { ...c, speed: 0.36 + idx * 0.05, offset: idx * 0.24 };
   });
 
-  return { root, laptop, appWin, phone, dbGroup, apiHub, conduits, isMobile, alignRight };
+  const annotations = [
+    {
+      id: 'sol-ann-api',
+      partId: 'sol-api',
+      label: 'API GATEWAY',
+      sublabel: 'REST // WEBSOCKETS // JWT',
+      target: apiHub,
+      align: 'right',
+      elbowX: 44,
+      elbowY: -44,
+      armLength: 48,
+      accent: '#3478F6',
+    },
+    {
+      id: 'sol-ann-db',
+      partId: 'sol-db',
+      label: 'CLUSTER DATABASE',
+      sublabel: 'PRIMARY + REPLICA NODES',
+      target: dbGroup,
+      align: 'right',
+      elbowX: 42,
+      elbowY: 44,
+      armLength: 50,
+      accent: '#45D483',
+      hideOnMobile: true,
+    },
+    {
+      id: 'sol-ann-mob',
+      partId: 'sol-mobile',
+      label: 'MOBILE RUNTIME',
+      sublabel: 'NATIVE iOS + ANDROID',
+      target: phone,
+      align: 'right',
+      elbowX: 44,
+      elbowY: 28,
+      armLength: 56,
+      accent: '#00D5FF',
+      hideOnMobile: true,
+    },
+  ];
+
+  return { root, laptop, appWin, phone, dbGroup, apiHub, conduits, annotations, isMobile, alignRight };
 }
 
 export function tickSoftwareArchitectureScene({ elapsed, pointer, scrollProgress = 0, camera, built, reducedMotion }) {
   if (!built?.root) return;
 
-  const spread = Math.max(0, Math.min(1, (scrollProgress - 0.3) * 1.3));
-  camera.position.set(pointer.x * 0.48, 0.25 + pointer.y * 0.34, (built.isMobile ? 9.2 : 8.0) - spread * 0.85);
-  camera.lookAt(built.isMobile ? 0 : built.alignRight ? 0.75 : 0, 0, 0);
+  const choreo = computeCenterToExplode(scrollProgress, {
+    isMobile: built.isMobile,
+    shiftDir: built.alignRight ? 1 : 0,
+    shiftAmount: 1.72,
+    restScale: 1.12,
+    explodedScale: 0.92,
+    mobileScale: 0.86,
+    baseZ: 8.4,
+    explodedZ: 10.3,
+    mobileZ: 10.8,
+  });
+
+  const ex = choreo.explode;
+  built.root.position.set(choreo.rootX, -0.05, 0);
+  built.root.scale.setScalar(choreo.scale);
+  built.root.rotation.set(0, -0.22 + choreo.shiftT * 0.34, 0);
+
+  camera.position.set(pointer.x * 0.42, 0.24 + pointer.y * 0.28, choreo.camZ);
+  camera.lookAt(0, 0, 0);
 
   if (reducedMotion) return;
 
-  built.laptop.group.position.y = -0.32 + Math.sin(elapsed * 0.75) * 0.06;
-  built.appWin.position.y = 0.88 + Math.cos(elapsed * 0.8) * 0.08 + spread * 0.28;
-  built.appWin.rotation.y = -0.38 + Math.sin(elapsed * 0.45) * 0.07;
+  const floatA = Math.sin(elapsed * 0.75) * 0.06;
+  const floatB = Math.cos(elapsed * 0.8) * 0.08;
 
-  built.phone.position.y = -0.45 + Math.sin(elapsed * 0.95 + 1.1) * 0.09;
-  built.dbGroup.rotation.y = elapsed * 0.28;
-  built.apiHub.rotation.z = elapsed * 0.32;
+  // Center laptop opens/floats forward; browser, phone, API, DB burst outward like an exploded diagram
+  built.laptop.group.userData.awPart.basePos.set(-0.25, -0.32 + floatA, 0.25 + ex * 0.55);
+  built.appWin.userData.awPart.basePos.set(1.25 + ex * 0.65, 0.88 + floatB + ex * 0.55, -0.35 - ex * 0.35);
+  built.appWin.rotation.y = -0.38 + Math.sin(elapsed * 0.45) * 0.07 - ex * 0.14;
+
+  built.phone.userData.awPart.basePos.set(1.85 + ex * 0.6, -0.45 + Math.sin(elapsed * 0.95 + 1.1) * 0.09 - ex * 0.25, 0.85 + ex * 0.55);
+  built.dbGroup.userData.awPart.basePos.set(-1.75 - ex * 0.62, -0.95 - ex * 0.35, 0.35 + ex * 0.2);
+  built.dbGroup.rotation.y = elapsed * 0.28 + ex * 0.8;
+  built.apiHub.userData.awPart.basePos.set(-1.42 - ex * 0.58, 1.25 + ex * 0.52, -0.25 + ex * 0.3);
+  built.apiHub.rotation.z = elapsed * 0.32 + ex * 0.9;
 
   built.conduits.forEach((c) => {
     const u = (elapsed * c.speed + c.offset) % 1;

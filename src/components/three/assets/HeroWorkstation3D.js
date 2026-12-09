@@ -8,6 +8,7 @@ import {
   createDataConduit,
 } from './MicrochipAssembly3D.js';
 import { createCodeScreenTexture } from './textures.js';
+import { computeCenterToExplode, tagInteractivePart } from '../threeUtils.js';
 
 /**
  * Hero 3D Workstation — Exploded Hardware & Software Architecture Composition:
@@ -41,7 +42,7 @@ export function buildHeroWorkstationScene({ scene, isMobile }) {
   scene.add(redAccent);
 
   const rootGroup = new THREE.Group();
-  rootGroup.position.set(isMobile ? 0 : 1.75, isMobile ? 0.15 : -0.1, 0);
+  rootGroup.position.set(0, isMobile ? 0.12 : 0.24, 0);
   scene.add(rootGroup);
 
   const layers = [];
@@ -51,6 +52,13 @@ export function buildHeroWorkstationScene({ scene, isMobile }) {
   motherboard.position.set(0.15, -0.35, -0.75);
   motherboard.rotation.set(0.46, -0.36, 0.14);
   rootGroup.add(motherboard);
+  tagInteractivePart(motherboard, {
+    partId: 'hero-mobo',
+    label: 'MOTHERBOARD // X670',
+    spec: 'VRM + Multi-Layer PCIe Substrate',
+    accent: '#FF174F',
+    separateOffset: [-0.25, -0.25, -0.55],
+  });
   layers.push({
     mesh: motherboard,
     basePos: motherboard.position.clone(),
@@ -65,6 +73,13 @@ export function buildHeroWorkstationScene({ scene, isMobile }) {
   gpuBuilt.group.position.set(-0.55, -0.68, 1.15);
   gpuBuilt.group.rotation.set(0.24, -0.45, -0.1);
   rootGroup.add(gpuBuilt.group);
+  tagInteractivePart(gpuBuilt.group, {
+    partId: 'hero-gpu',
+    label: 'GPU COMPUTE RIG',
+    spec: 'Triple-Axial Thermal Accelerator',
+    accent: '#00D5FF',
+    separateOffset: [-0.45, 0.42, 0.72],
+  });
   layers.push({
     mesh: gpuBuilt.group,
     basePos: gpuBuilt.group.position.clone(),
@@ -85,6 +100,13 @@ export function buildHeroWorkstationScene({ scene, isMobile }) {
   cpu.position.set(-0.35, 0.55, 0.58);
   cpu.rotation.set(0.48, -0.25, 0.18);
   rootGroup.add(cpu);
+  tagInteractivePart(cpu, {
+    partId: 'hero-cpu',
+    label: 'CPU // AW-CORE X9',
+    spec: 'Multi-Core Silicon Die',
+    accent: '#3478F6',
+    separateOffset: [0.05, 0.62, 0.48],
+  });
   layers.push({
     mesh: cpu,
     basePos: cpu.position.clone(),
@@ -99,6 +121,13 @@ export function buildHeroWorkstationScene({ scene, isMobile }) {
   ramA.position.set(1.22, 0.68, 0.25);
   ramA.rotation.set(0.28, -0.42, 0.12);
   rootGroup.add(ramA);
+  tagInteractivePart(ramA, {
+    partId: 'hero-ram',
+    label: 'DDR5 ECC MEMORY',
+    spec: 'Dual-Channel High-Speed Bus',
+    accent: '#9164FF',
+    separateOffset: [0.55, 0.52, 0.35],
+  });
   layers.push({
     mesh: ramA,
     basePos: ramA.position.clone(),
@@ -112,6 +141,13 @@ export function buildHeroWorkstationScene({ scene, isMobile }) {
   ramB.position.set(1.48, 0.42, -0.1);
   ramB.rotation.set(0.28, -0.42, 0.12);
   rootGroup.add(ramB);
+  tagInteractivePart(ramB, {
+    partId: 'hero-ram',
+    label: 'DDR5 ECC MEMORY',
+    spec: 'Dual-Channel High-Speed Bus',
+    accent: '#9164FF',
+    separateOffset: [0.68, 0.35, 0.25],
+  });
   layers.push({
     mesh: ramB,
     basePos: ramB.position.clone(),
@@ -126,6 +162,13 @@ export function buildHeroWorkstationScene({ scene, isMobile }) {
   laptop.group.position.set(1.38, -0.58, -1.15);
   laptop.group.rotation.set(0.2, -0.62, -0.05);
   rootGroup.add(laptop.group);
+  tagInteractivePart(laptop.group, {
+    partId: 'hero-laptop',
+    label: 'DEV WORKSTATION',
+    spec: 'Runtime Compiler & Cloud CLI',
+    accent: '#45D483',
+    separateOffset: [0.62, -0.25, -0.45],
+  });
   layers.push({
     mesh: laptop.group,
     basePos: laptop.group.position.clone(),
@@ -169,6 +212,13 @@ export function buildHeroWorkstationScene({ scene, isMobile }) {
   aiChip.position.set(0.32, 1.55, 0.1);
   aiChip.rotation.set(0.38, 0.22, -0.15);
   rootGroup.add(aiChip);
+  tagInteractivePart(aiChip, {
+    partId: 'hero-npu',
+    label: 'AI TENSOR NPU',
+    spec: 'Autonomous Inference Node',
+    accent: '#9164FF',
+    separateOffset: [0.15, 0.65, 0.35],
+  });
   layers.push({
     mesh: aiChip,
     basePos: aiChip.position.clone(),
@@ -231,12 +281,80 @@ export function buildHeroWorkstationScene({ scene, isMobile }) {
   );
   rootGroup.add(particles);
 
+  const annotations = [
+    {
+      id: 'h-gpu',
+      partId: 'hero-gpu',
+      label: 'GPU',
+      sublabel: 'TRIPLE-AXIAL ACCELERATOR',
+      target: gpuBuilt.group,
+      align: 'left',
+      elbowX: -40,
+      elbowY: 36,
+      armLength: 60,
+      accent: '#00D5FF',
+    },
+    {
+      id: 'h-cpu',
+      partId: 'hero-cpu',
+      label: 'CPU',
+      sublabel: 'AW-CORE X9 PROCESSOR',
+      target: cpu,
+      align: 'right',
+      elbowX: 38,
+      elbowY: -62,
+      armLength: 44,
+      accent: '#3478F6',
+      hideOnMobile: true,
+    },
+    {
+      id: 'h-ram',
+      partId: 'hero-ram',
+      label: 'RAM',
+      sublabel: 'DUAL-CHANNEL DDR5 ECC',
+      target: ramA,
+      align: 'right',
+      elbowX: 38,
+      elbowY: -40,
+      armLength: 48,
+      accent: '#9164FF',
+    },
+    {
+      id: 'h-mobo',
+      partId: 'hero-mobo',
+      label: 'MOTHERBOARD',
+      sublabel: 'PCIe GEN5 ARCHITECTURE',
+      target: motherboard,
+      align: 'right',
+      elbowX: 48,
+      elbowY: 28,
+      armLength: 62,
+      accent: '#FF174F',
+      hideOnMobile: true,
+    },
+    {
+      id: 'h-laptop',
+      partId: 'hero-laptop',
+      label: 'WORKSTATION',
+      sublabel: 'CLOUD COMPILER IDE',
+      target: laptop.group,
+      align: 'right',
+      elbowX: 44,
+      elbowY: 42,
+      armLength: 60,
+      accent: '#45D483',
+      hideOnMobile: true,
+    },
+  ];
+
   return {
+    root: rootGroup,
     rootGroup,
     layers,
     gpuFans: gpuBuilt.fans,
     conduits,
     particles,
+    annotations,
     isMobile,
   };
 }
@@ -251,15 +369,31 @@ export function tickHeroWorkstationScene({
 }) {
   if (!built?.rootGroup) return;
 
-  // Scroll pushes camera closer while separating exploded hardware layers subtly
-  const scrollShift = Math.max(0, Math.min(1, (scrollProgress - 0.35) * 1.4));
+  const choreo = computeCenterToExplode(scrollProgress, {
+    isMobile: built.isMobile,
+    shiftDir: 1,
+    shiftAmount: 1.72,
+    restScale: 1.08,
+    explodedScale: 0.9,
+    mobileScale: 0.86,
+    baseZ: 8.8,
+    explodedZ: 10.6,
+    mobileZ: 10.8,
+  });
+
+  const explode = choreo.explodeOut;
+  built.rootGroup.position.set(choreo.rootX, built.isMobile ? 0.12 : 0.24 - choreo.shiftT * 0.22, 0);
+  built.rootGroup.scale.setScalar(choreo.scale);
+  built.rootGroup.rotation.set(0, -0.14 + choreo.shiftT * 0.24, 0);
 
   if (!reducedMotion && !built.isMobile) {
-    camera.position.x += (pointer.x * 0.65 - camera.position.x) * 0.05;
-    camera.position.y += (0.45 + pointer.y * 0.45 - camera.position.y) * 0.05;
-    camera.position.z += (8.2 - scrollShift * 1.45 - camera.position.z) * 0.06;
+    camera.position.x += (pointer.x * 0.45 - camera.position.x) * 0.05;
+    camera.position.y += (0.38 + pointer.y * 0.32 - camera.position.y) * 0.05;
+    camera.position.z += (choreo.camZ - camera.position.z) * 0.07;
+  } else {
+    camera.position.set(0, 0.3, choreo.camZ);
   }
-  camera.lookAt(built.isMobile ? 0 : 0.8, 0.08, 0);
+  camera.lookAt(0, 0.05, 0);
 
   if (reducedMotion) return;
 
@@ -268,21 +402,25 @@ export function tickHeroWorkstationScene({
     fan.rotation.y = elapsed * (7.5 + idx * 0.6);
   });
 
-  // Independent depth float + pointer parallax + scroll Z-explosion per hardware unit
+  // Independent depth float + pointer parallax + scroll Z-explosion via awPart.basePos when tagged
   built.layers.forEach((layer) => {
     const t = elapsed + layer.phase;
     const pxOffset = built.isMobile ? 0 : pointer.x * 0.22 * layer.parallax;
     const pyOffset = built.isMobile ? 0 : pointer.y * 0.16 * layer.parallax;
 
-    layer.mesh.position.x =
-      layer.basePos.x + pxOffset + layer.explodeVec.x * scrollShift;
-    layer.mesh.position.y =
-      layer.basePos.y + Math.sin(t * 0.85) * 0.09 + pyOffset + layer.explodeVec.y * scrollShift;
-    layer.mesh.position.z =
-      layer.basePos.z + layer.explodeVec.z * scrollShift;
+    const nx = layer.basePos.x + pxOffset + layer.explodeVec.x * explode;
+    const ny =
+      layer.basePos.y + Math.sin(t * 0.85) * 0.09 + pyOffset + layer.explodeVec.y * explode;
+    const nz = layer.basePos.z + layer.explodeVec.z * explode;
+
+    if (layer.mesh.userData?.awPart) {
+      layer.mesh.userData.awPart.basePos.set(nx, ny, nz);
+    } else {
+      layer.mesh.position.set(nx, ny, nz);
+    }
 
     layer.mesh.rotation.x = layer.baseRot.x + Math.sin(t * 0.5) * 0.04;
-    layer.mesh.rotation.y = layer.baseRot.y + Math.cos(t * 0.42) * 0.06 + scrollShift * 0.22;
+    layer.mesh.rotation.y = layer.baseRot.y + Math.cos(t * 0.42) * 0.06 + explode * 0.24;
   });
 
   built.conduits.forEach((c) => {

@@ -348,6 +348,7 @@ function StageVisual({ stageIndex }) {
 }
 
 export function CodeToAppShowcase() {
+  const outerRef = useRef(null);
   const sectionRef = useRef(null);
   const triggerRef = useRef(null);
   const [activeStage, setActiveStage] = useState(0);
@@ -374,7 +375,7 @@ export function CodeToAppShowcase() {
           setActiveStage(idx);
         },
       });
-    }, sectionRef);
+    }, outerRef);
 
     return () => ctx.revert();
   }, []);
@@ -383,21 +384,22 @@ export function CodeToAppShowcase() {
   const CurrentIcon = current.icon;
 
   return (
-    <section
-      id="engineering"
-      ref={sectionRef}
+    <div ref={outerRef}>
+      <section
+        id="engineering"
+        ref={sectionRef}
       className="aw-section"
       style={{
-        backgroundColor: '#0A0A0D',
-        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        background:
+          'radial-gradient(ellipse 75% 65% at 50% 45%, rgba(255, 23, 79, 0.05) 0%, rgba(10, 10, 14, 0.45) 55%, transparent 100%)',
       }}
     >
       <div ref={triggerRef} className="aw-container">
         <SectionHeader
-          eyebrow="SECTION 07 // THE ENGINEERING PROCESS"
-          title="IDEAS ARE NOTHING WITHOUT EXECUTION."
-          accentWord="EXECUTION."
-          subtitle="Scroll or select a stage to follow our multi-layer progression from initial concept to deployed software."
+          eyebrow="06 // HOW WE BUILD"
+          title="FROM IDEA TO LIVE PRODUCT."
+          accentWord="LIVE PRODUCT."
+          subtitle="Scroll or select a step below to see how an early idea turns into clean code, tested APIs, and finished software."
         />
 
         <div
@@ -551,6 +553,7 @@ export function CodeToAppShowcase() {
           }
         }
       `}</style>
-    </section>
+      </section>
+    </div>
   );
 }

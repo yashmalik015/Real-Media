@@ -13,7 +13,7 @@ function AcademyFallback() {
   );
 }
 
-export default function AcademyScene3D({ alignRight = true }) {
+export default function AcademyScene3D({ alignRight = true, scrubProgressRef = null }) {
   const handleBuild = useCallback(
     (ctx) => buildAcademyLabScene({ ...ctx, alignRight }),
     [alignRight]
@@ -24,7 +24,10 @@ export default function AcademyScene3D({ alignRight = true }) {
     <ThreeCanvasShell
       onBuildScene={handleBuild}
       onTick={handleTick}
+      scrubProgressRef={scrubProgressRef}
+      textSide={alignRight ? 'left' : 'right'}
       pointerParallax={true}
+      interactive={true}
       fallback={<AcademyFallback />}
       ariaLabel="Interactive 3D developer desk with dual coding monitors, mechanical keyboard, and programming books"
     />

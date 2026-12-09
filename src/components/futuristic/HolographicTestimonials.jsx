@@ -34,8 +34,8 @@ export function HolographicTestimonials({ testimonials = [] }) {
   }, [reviews]);
 
   return (
-    <section id="testimonials" style={{ padding: 'clamp(60px, 8vw, 100px) clamp(16px, 4vw, 32px)', position: 'relative' }}>
-      <div style={{ maxWidth: 1440, margin: '0 auto' }}>
+    <section id="testimonials" style={{ padding: 'clamp(60px, 8vw, 100px) clamp(18px, 3vw, 44px)', position: 'relative' }}>
+      <div style={{ maxWidth: 'var(--aw-container, 1580px)', margin: '0 auto' }}>
         <div style={{ textAlign: 'center', marginBottom: 'clamp(36px, 5vw, 64px)' }}>
           <AnimatedSectionTitle
             label="VERIFIED HOLOGRAPHIC REVIEWS"

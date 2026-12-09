@@ -1,18 +1,17 @@
-import { Suspense, lazy, useState } from 'react';
+import { lazy, useState } from 'react';
 import {
   Globe,
   Smartphone,
   Server,
   Bot,
   Workflow,
-  Cloud,
   Layers,
   ArrowUpRight,
   ArrowRight,
   CheckCircle2,
-  Database,
 } from 'lucide-react';
-import { ArchitecturalCard, FloatingTechPanel, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
 
 const SoftwareStackScene3D = lazy(() => import('../../three/SoftwareStackScene3D.jsx'));
 
@@ -115,95 +114,43 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
   const ActiveIcon = active.icon;
 
   return (
-    <div style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
-      {/* Full-Bleed Multicolor 3D Software Architecture Hero with Brand UI */}
-      <section
-        className="aw-section-full aw-grid-bg"
-        style={{
-          position: 'relative',
-          minHeight: 'clamp(580px, 78vh, 780px)',
-          display: 'flex',
-          alignItems: 'center',
-          paddingTop: 120,
-          paddingBottom: 72,
-          borderBottom: '1px solid rgba(255,255,255,0.08)',
-          overflow: 'hidden',
-        }}
+    <div className="aw-grid-bg" style={{ backgroundColor: '#050505', minHeight: '100dvh' }}>
+      <ScrollShowcaseShell
+        id="solutions-hero"
+        isPageHero={true}
+        textSide="left"
+        eyebrow="SOLUTIONS & SERVICES"
+        introTitle="SOFTWARE & AI THAT HELP YOUR BUSINESS GROW."
+        introAccentWord="YOUR BUSINESS GROW."
+        pinEnd="+=115%"
+        gradient="radial-gradient(ellipse 62% 60% at 52% 48%, rgba(52,120,246,0.11) 0%, rgba(0,213,255,0.05) 36%, transparent 74%)"
+        SceneComponent={SoftwareStackScene3D}
+        sceneProps={{ alignRight: true }}
       >
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'radial-gradient(circle at 72% 45%, rgba(52,120,246,0.14) 0%, rgba(0,213,255,0.06) 32%, #050505 72%)',
-            pointerEvents: 'none',
-            zIndex: 1,
-          }}
-        />
-
-        <div style={{ position: 'absolute', inset: 0, zIndex: 2, pointerEvents: 'none' }}>
-          <Suspense fallback={null}>
-            <SoftwareStackScene3D alignRight={true} />
-          </Suspense>
+        <TechnicalTag tone="red">SOLUTIONS &amp; SERVICES</TechnicalTag>
+        <h1
+          className="aw-section-title"
+          style={{ fontSize: 'clamp(2.8rem, 4.9vw, 4.6rem)' }}
+        >
+          SOFTWARE &amp; AI THAT HELP <span style={{ color: '#FF174F' }}>YOUR BUSINESS GROW.</span>
+        </h1>
+        <p className="aw-section-body">
+          From fast business websites and native mobile apps to custom backends and AI tools—we
+          design and build systems that solve practical problems.
+        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
+          <MagneticButton variant="primary" onClick={onStartProject}>
+            <span>START A PROJECT</span>
+            <ArrowRight size={15} />
+          </MagneticButton>
+          <MagneticButton variant="secondary" onClick={() => onNavigate('portfolio', '/work')}>
+            <span>SEE OUR WORK</span>
+          </MagneticButton>
         </div>
-
-        <div className="aw-exhibition-callouts" aria-hidden="true">
-          <FloatingTechPanel
-            tone="red"
-            icon={Cloud}
-            label="CLOUD // AUTO-SCALE"
-            code="services.deploy({ region: 'edge' })"
-            style={{ top: '20%', right: '5%' }}
-          />
-          <FloatingTechPanel
-            tone="red"
-            icon={Database}
-            label="DATABASE // CONNECTED"
-            code="schema.migrate({ zeroDowntime: true })"
-            style={{ bottom: '18%', right: '34%' }}
-          />
-          <FloatingTechPanel
-            tone="red"
-            icon={Smartphone}
-            label="MOBILE // IOS + ANDROID"
-            code="build.compile({ platform: 'native' })"
-            style={{ bottom: '18%', right: '5%' }}
-          />
-        </div>
-
-        <div className="aw-container" style={{ position: 'relative', zIndex: 4 }}>
-          <div style={{ maxWidth: 640 }}>
-            <TechnicalTag tone="red">PAGE // SOLUTIONS &amp; ENGINEERING</TechnicalTag>
-            <h1
-              style={{
-                fontFamily: 'var(--aw-font-display)',
-                fontSize: 'clamp(3.1rem, 6.4vw, 5.8rem)',
-                lineHeight: 0.92,
-                color: '#FFFFFF',
-                margin: '16px 0 18px',
-              }}
-            >
-              SOFTWARE &amp; AI <span style={{ color: '#FF174F' }}>ENGINEERED</span> FOR REAL OPERATIONS.
-            </h1>
-            <p className="aw-lead" style={{ marginBottom: 28, backgroundColor: 'rgba(5,5,5,0.52)', padding: '6px 10px 6px 0', borderRadius: 4 }}>
-              From customer-facing websites and native mobile apps to backend APIs, AI agents, and automated business workflows—Assets Weber architects cohesive systems end to end.
-            </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-              <MagneticButton variant="primary" onClick={onStartProject}>
-                <span>START A SOLUTION BUILD</span>
-                <ArrowRight size={15} />
-              </MagneticButton>
-              <MagneticButton variant="secondary" onClick={() => onNavigate('portfolio', '/work')}>
-                <span>INSPECT DELIVERED WORK</span>
-              </MagneticButton>
-            </div>
-          </div>
-        </div>
-      </section>
+      </ScrollShowcaseShell>
 
       {/* Interactive Solution Architecture Explorer */}
-      <section className="aw-section" style={{ backgroundColor: '#0A0A0D' }}>
+      <section className="aw-section" style={{ background: 'radial-gradient(ellipse 75% 60% at 50% 50%, rgba(17,17,24,0.4) 0%, transparent 72%)' }}>
         <div className="aw-container">
           <div style={{ marginBottom: 32 }}>
             <TechnicalTag tone="red">ARCHITECTURE CATALOGUE</TechnicalTag>

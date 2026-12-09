@@ -114,16 +114,16 @@ export function IndustriesSection({ onStartProjectForIndustry, onOpenIndustriesP
       ref={sectionRef}
       className="aw-section"
       style={{
-        backgroundColor: '#050505',
-        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        background:
+          'radial-gradient(ellipse 70% 60% at 30% 50%, rgba(0, 213, 255, 0.045) 0%, transparent 70%)',
       }}
     >
       <div className="aw-container">
         <SectionHeader
-          eyebrow="SECTION 08 // DOMAIN ENGINEERING"
+          eyebrow="07 // INDUSTRIES WE SERVE"
           title="TECHNOLOGY FOR EVERY INDUSTRY."
           accentWord="EVERY INDUSTRY."
-          subtitle="Select a sector to inspect how Assets Weber resolves domain workflows with software, automation, and media systems."
+          subtitle="Choose a sector below to see how we tailor websites, mobile apps, AI tools, and creative media for real businesses."
           rightSlot={
             onOpenIndustriesPage && (
               <MagneticButton variant="secondary" onClick={onOpenIndustriesPage}>
