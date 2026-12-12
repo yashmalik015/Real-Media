@@ -29,3 +29,6 @@ uploads/*
 *.sln
 *.sw?
 assetsweber-hostinger.zip
+
+# Local Claude Code config (machine-specific paths)
+.claude/

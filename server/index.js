@@ -17,6 +17,7 @@ import { deleteFromCloudinary } from './cloudinary.js'
 import { buildGoogleDriveUrls, deleteFromGoogleDrive, extractGoogleDriveId, isGoogleDriveConfigured, isGoogleDriveUrl } from './googleDrive.js'
 import { isCloudinaryConfigured, uploadFile, uploadsDirectory } from './fileStorage.js'
 import { registerV2Routes } from './v2Routes.js';
+import { registerAiRoutes } from './aiChat.js';
 import { verifyJwt, requireRoles, firebaseLoginHandler } from './middleware/auth.js';
 import { signAccessToken, signRefreshToken, hashRefreshToken, verifyToken } from './utils/jwt.js';
 import { sendPurchaseNotifications } from './utils/notifications.js';
@@ -175,6 +176,9 @@ app.use('/uploads', (req, res, next) => {
 app.use('/uploads', express.static(uploadsDirectory()))
 
 app.use('/assets', express.static(path.join(rootDir, 'public', 'assets')))
+
+// AI task assistant: registered before the database guard because it does not use the database.
+registerAiRoutes(app, { frontendOnly: FRONTEND_ONLY })
 
 // If the database is not available, return 503 for API routes except health.
 app.use('/api', (req, res, next) => {
