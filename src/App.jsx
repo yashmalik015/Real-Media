@@ -26,6 +26,9 @@ import { AcademyPage } from "./components/aw/pages/AcademyPage.jsx";
 import { WorkPage } from "./components/aw/pages/WorkPage.jsx";
 import { AboutPage } from "./components/aw/pages/AboutPage.jsx";
 import { ContactPage } from "./components/aw/pages/ContactPage.jsx";
+import { DivisionPage } from "./components/aw/pages/DivisionPage.jsx";
+import { divisionByPageKey } from "./data/divisions.js";
+import { LOGIN_PATH, normalizePageKey, pageKeyForPath, pageKeyForQuery, pathForPageKey } from "./routes.js";
 import { HolographicServices } from "./components/futuristic/HolographicServices.jsx";
 import { FuturisticPortfolio } from "./components/futuristic/FuturisticPortfolio.jsx";
 import { FuturisticPipeline } from "./components/futuristic/FuturisticPipeline.jsx";
@@ -3055,17 +3058,16 @@ export default function App() {
         setPage('learning');
         return;
       }
-      if (pageParam === 'pricing') { setPage('pricing'); return; }
-      if (pageParam === 'solutions') { setPage('solutions'); return; }
-      if (pageParam === 'industries') { setPage('industries'); return; }
-      if (pageParam === 'products') { setPage('products'); return; }
-      if (pageParam === 'academy') { setPage('learning'); return; }
-      if (pageParam === 'work' || pageParam === 'portfolio') { setPage('portfolio'); return; }
-      if (pageParam === 'about') { setPage('about'); return; }
-      if (pageParam === 'services') { setPage('services'); return; }
-      if (pageParam === 'contact') { setPage('contact'); return; }
-      if (pageParam === 'process' || pageParam === 'pipeline') { setPage('process'); return; }
-      if (pageParam === 'testimonials' || pageParam === 'reviews') { setPage('testimonials'); return; }
+      const queryPage = pageKeyForQuery(pageParam);
+      if (queryPage) { setPage(queryPage); return; }
+
+      // /login: show Home with the existing login modal open (skipped when already signed in)
+      if (rawPath === LOGIN_PATH) {
+        setPage('home');
+        if (getToken()) window.history.replaceState({}, '', '/');
+        else setShowAuth(true);
+        return;
+      }
 
       // 2. Root pathname shows Home
       if (rawPath === '/' || rawPath === '') {
@@ -3091,20 +3093,8 @@ export default function App() {
       }
 
       // 4. Dedicated multi-page routes & preserved legacy paths
-      if (rawPath === '/solutions') { setPage('solutions'); return; }
-      if (rawPath === '/industries') { setPage('industries'); return; }
-      if (rawPath === '/products') { setPage('products'); return; }
-      if (rawPath === '/academy' || rawPath === '/learning' || rawPath === '/courses') {
-        setPage('learning');
-        return;
-      }
-      if (rawPath === '/work' || rawPath === '/portfolio') { setPage('portfolio'); return; }
-      if (rawPath === '/about') { setPage('about'); return; }
-      if (rawPath === '/pricing') { setPage('pricing'); return; }
-      if (rawPath === '/contact') { setPage('contact'); return; }
-      if (rawPath === '/services') { setPage('services'); return; }
-      if (rawPath === '/process' || rawPath === '/pipeline') { setPage('process'); return; }
-      if (rawPath === '/testimonials' || rawPath === '/reviews') { setPage('testimonials'); return; }
+      const pathPage = pageKeyForPath(rawPath.replace(/\/+$/, ''));
+      if (pathPage) { setPage(pathPage); return; }
 
       // 5. Catch accidentally shared video text in pathname (e.g. /%20Watch%20"What%20REALLY%20Happens...)
       const lowerPath = rawPath.toLowerCase();
@@ -3121,6 +3111,18 @@ export default function App() {
     window.addEventListener("popstate", syncRoute);
     return () => window.removeEventListener("popstate", syncRoute);
   }, [skills]);
+
+  // /login: once the login modal has been shown and then closed (or the user is
+  // already signed in), drop /login from the address bar so a refresh doesn't reopen it.
+  const loginModalShownRef = useRef(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || window.location.pathname !== LOGIN_PATH) return;
+    if (showAuth) { loginModalShownRef.current = true; return; }
+    if (loginModalShownRef.current) {
+      loginModalShownRef.current = false;
+      window.history.replaceState({}, "", "/");
+    }
+  }, [showAuth]);
 
   // Load notifications when session is learner
   useEffect(() => {
@@ -3221,27 +3223,10 @@ export default function App() {
     }
   };
 
-  const ROUTE_PATHS = {
-    home: "/",
-    solutions: "/solutions",
-    industries: "/industries",
-    products: "/products",
-    learning: "/academy",
-    academy: "/academy",
-    portfolio: "/work",
-    work: "/work",
-    about: "/about",
-    contact: "/contact",
-    pricing: "/pricing",
-    services: "/services",
-    process: "/process",
-    testimonials: "/testimonials",
-  };
-
   const requestPage = (target, explicitPath) => {
-    const normalized = target === "academy" ? "learning" : target === "work" ? "portfolio" : target;
+    const normalized = normalizePageKey(target);
     setPage(normalized);
-    const nextUrl = explicitPath || ROUTE_PATHS[normalized] || "/";
+    const nextUrl = explicitPath || pathForPageKey(normalized) || "/";
     if (typeof window !== "undefined" && window.location.pathname !== nextUrl) {
       window.history.pushState({}, "", nextUrl);
     }
@@ -3276,7 +3261,7 @@ export default function App() {
       <FuturisticCursor />
       {["services", "service", "pricing", "process", "testimonials"].includes(page) && <FuturisticBackground />}
 
-      <div className={`site-shell ${showAuth || showVerification ? "site-shell--blurred" : ""}`}>
+      <div className={`site-shell ${showAuth || showVerification ? "site-shell--blurred" : ""}`} data-page={page}>
         <Toast msg={toast.msg} show={toast.show} />
 
         {/* Floating Engineering HUD Navbar (Real Separate Pages) */}
@@ -3384,6 +3369,15 @@ export default function App() {
               onPickService={openService}
               onStartProject={() => setShowInquiry(true)}
               onNavigate={requestPage}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : divisionByPageKey(page) ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <DivisionPage
+              division={divisionByPageKey(page)}
+              onNavigate={requestPage}
+              onStartProject={() => setShowInquiry(true)}
             />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
