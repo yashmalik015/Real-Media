@@ -8,14 +8,15 @@ import { API_BASE } from '../../api.js';
 // backend (POST /api/ai/chat), which calls Google Gemini server-side and streams
 // the answer back as Server-Sent Events. Conversation lives in component state only.
 
-const MAX_CHARS = 4000;
+const MAX_CHARS = 4000; // per typed message; must match the server's user limit
+const MAX_ASSISTANT_CHARS = 40000; // earlier answers sent back as history; must match the server
 const MAX_HISTORY = 20; // must match the server limit
 
 const EXAMPLES = [
-  'Plan an AI agent for my support inbox',
-  'What would a custom IoT sensor prototype involve?',
-  'Help me scope an MVP for a booking web app',
-  'How could I automate editing for my weekly video content?',
+  'Write a responsive landing page in HTML and CSS for a coffee shop',
+  'Write a Python script that renames photos in a folder by the date they were taken',
+  'Write the database schema and REST API endpoints for a gym membership app',
+  'Write a 60-second video script for a smartwatch product launch',
 ];
 
 const ERROR_TEXT = {
@@ -23,6 +24,9 @@ const ERROR_TEXT = {
   rate_limited: 'You have sent a lot of messages in a short time. Please wait a few minutes and try again.',
   ai_timeout: 'The assistant took too long to respond. Please try again.',
   ai_blocked: 'The assistant could not answer this request. Please rephrase it and try again.',
+  ai_busy: 'The AI service is busy right now. Please try again in a minute.',
+  ai_quota_daily: 'The assistant has reached its daily limit. Please try again tomorrow, or use the Start a Project form to reach our team.',
+  ai_quota: 'The assistant has reached its usage limit for now. Please try again later, or use the Start a Project form to reach our team.',
   network: 'Could not reach the assistant. Check your connection and try again.',
   default: 'Something went wrong while getting an answer. Please try again.',
 };
@@ -34,7 +38,7 @@ const makeId = () => `m${nextId++}`;
 function buildHistory(messages) {
   const turns = messages
     .filter((m) => !m.failed && m.content.trim())
-    .map(({ role, content }) => ({ role, content: content.slice(0, MAX_CHARS) }));
+    .map(({ role, content }) => ({ role, content: content.slice(0, role === 'user' ? MAX_CHARS : MAX_ASSISTANT_CHARS) }));
   let trimmed = turns.slice(-MAX_HISTORY);
   while (trimmed.length && trimmed[0].role !== 'user') trimmed = trimmed.slice(1);
   return trimmed;
@@ -215,11 +219,11 @@ export function AITaskAssistant({ onNavigate }) {
           <div>
             <TechnicalTag tone="red">AI TASK ASSISTANT</TechnicalTag>
             <h2 id="aw-ai-assistant-title" className="aw-display-title" style={{ marginTop: 12 }}>
-              DESCRIBE A TASK. <span style={{ color: '#FF174F' }}>THINK IT THROUGH.</span>
+              DESCRIBE A TASK. <span style={{ color: '#FF174F' }}>GET THE OUTPUT.</span>
             </h2>
             <p className="aw-section-body" style={{ maxWidth: 640, marginTop: 10 }}>
-              Describe a software, hardware or creative technology task and the assistant will help you scope it:
-              steps, options, risks and the questions worth answering first.
+              Give the assistant any task (code, documents, scripts, plans, specs or copy) and it does the work
+              and returns the finished output, ready to use.
             </p>
           </div>
         </div>
