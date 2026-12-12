@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
+import { AITaskAssistant } from '../AITaskAssistant.jsx';
 
 const SoftwareStackScene3D = lazy(() => import('../../three/SoftwareStackScene3D.jsx'));
 
@@ -303,6 +304,9 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
           </div>
         </div>
       </section>
+
+      {/* AI task assistant (Google Gemini via our backend) */}
+      <AITaskAssistant onNavigate={onNavigate} />
 
       <style>{`
         @media (max-width: 1024px) {

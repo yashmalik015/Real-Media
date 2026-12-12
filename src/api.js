@@ -2,7 +2,7 @@ import { PUBLIC_SERVICES } from './data/siteData.js';
 
 // In dev, Vite proxy forwards /api → http://localhost:4000, so use relative paths (empty base).
 // In production, use VITE_API_URL if set, otherwise same-origin.
-const API_BASE = import.meta.env.VITE_API_URL
+export const API_BASE = import.meta.env.VITE_API_URL
   || (import.meta.env.DEV ? '' : (typeof window !== 'undefined' ? window.location.origin : ''))
 
 const TOKEN_KEY = 'realmedia_token'
