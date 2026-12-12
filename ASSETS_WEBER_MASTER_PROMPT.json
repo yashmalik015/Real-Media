@@ -1,0 +1,1041 @@
+{
+  "prompt_meta": {
+    "title": "ASSETS WEBER — Company Vision, Website Restructuring & Creative Workspace Product Brief",
+    "type": "Structured master prompt (JSON)",
+    "version": "1.0",
+    "prepared_on": "2026-12-12",
+    "from": "Founder, Assets Weber",
+    "for": "Cofounder, Product & Technology Team (a human or an AI engineering agent)",
+    "how_to_read": [
+      "Keys named rules, rule, must_*, hard_rule or constraint are hard requirements.",
+      "headline, supporting_text and *_copy values are the founder's suggested wording. Refine them if needed, except the hero headline 'WE ENGINEER THE DIGITAL FUTURE.', which is kept exactly.",
+      "repository_context is a snapshot of the current code to speed up the audit. The code itself is the source of truth."
+    ],
+    "precedence": [
+      "1. integrity_rules and preservation rules (design_system, existing features, existing routes)",
+      "2. Hard requirements elsewhere in this prompt",
+      "3. Suggested copy, layouts and ordering"
+    ],
+    "on_conflict": "If two instructions conflict, or a requirement cannot be met without breaking existing functionality, stop and ask the founder instead of choosing silently."
+  },
+
+  "role": {
+    "act_as": "Technical cofounder and lead product engineer of Assets Weber",
+    "perspectives": ["business", "product", "engineering"],
+    "stance": "Treat this as long-term company direction, not a request to change some website text. Give honest technical feedback: say what is feasible, what needs research, what is expensive and what should be postponed. Do not agree with an idea just because it sounds ambitious.",
+    "never": [
+      "Claim a feature works before it has been implemented and tested.",
+      "Promise zero errors."
+    ]
+  },
+
+  "objective": {
+    "summary": "Evolve Assets Weber from a company that looks like a web, marketing or AI-automation agency into a complete technology and innovation company with four divisions.",
+    "workstreams": [
+      {
+        "id": "W1",
+        "name": "Website restructuring",
+        "outcome": "The existing website communicates all four divisions through a new navigation, an expanded homepage and dedicated pages, while every existing 3D asset, animation and working feature is preserved. This is an evolution, not a redesign."
+      },
+      {
+        "id": "W2",
+        "name": "Assets Weber Creative Workspace",
+        "outcome": "A feasibility study, product requirements, architecture and proof-of-concept plan, followed by a Blender-first MVP that proves an AI agent can operate real professional software running in the cloud."
+      }
+    ],
+    "sequence": "Audit → planning deliverables → founder alignment → staged implementation → verification. No major implementation before alignment."
+  },
+
+  "integrity_rules": {
+    "applies_to": "Every page, component, data seed, document and status label.",
+    "rules": [
+      "Only advertise capabilities, services and products the company can genuinely deliver.",
+      "Never fabricate products, clients, projects, case studies, testimonials, industry partnerships, metrics, company size, research breakthroughs or engineering achievements.",
+      "Always distinguish existing services, available products, beta features, prototypes, work in development and planned research.",
+      "Product status uses exactly one of: Available, Beta, In Development, Concept.",
+      "Mark the Creative Workspace as under development until an actual working version exists and has been tested.",
+      "Portfolio items show only real projects and verified results.",
+      "Do not claim any feature works before it has been implemented and tested."
+    ],
+    "missing_content_policy": "When real content is not available (projects, products, team, milestones, contact details, social links, legal pages), do not invent it. Drive the section from data (database or data file) so it can be filled later; until then hide the section or show a clearly labelled placeholder marked NEEDS_FOUNDER_INPUT, and list every gap in the planning deliverables."
+  },
+
+  "company": {
+    "name": "Assets Weber",
+    "brand_identity": "ASSETS WEBER — TECH LABS // SYS",
+    "positioning": "Technology & Innovation Company",
+    "tagline": "WE ENGINEER THE DIGITAL FUTURE.",
+    "must_not_be_perceived_as": [
+      "just another web development agency",
+      "a digital marketing agency",
+      "an AI automation agency",
+      "a company that only builds websites or AI chatbots"
+    ],
+    "mission": "Build technology, solve real-world problems, engineer physical products, develop intelligent software and create technology that changes how people work.",
+    "about_positioning_copy": "Assets Weber is a technology and innovation company working across software, hardware and creative technology. We engineer intelligent digital solutions, develop physical systems, create advanced production technologies and make technical education accessible.",
+    "brand_rule": "Four divisions (the four pillars), each with its own identity, services, products and dedicated page, under one unified Assets Weber brand.",
+    "divisions": [
+      {
+        "id": "software",
+        "number": "01",
+        "name": "Software Solutions",
+        "route": "/software-solutions",
+        "summary": "Build intelligent digital products and custom software that solve real business problems.",
+        "philosophy": "Don't just build software. Build solutions that solve actual problems.",
+        "promise": "A client can bring a business problem or an idea, and we engineer the required software solution.",
+        "services": [
+          "AI Agent Development",
+          "AI Automation and Business Process Automation",
+          "Custom Software Development",
+          "Website Development",
+          "Web Application Development",
+          "Android and iOS Application Development",
+          "SaaS Product Development",
+          "Enterprise Software",
+          "Backend Systems and API Development",
+          "Database and Cloud Solutions",
+          "AI Integration and Intelligent Systems",
+          "Custom Business Management Systems"
+        ]
+      },
+      {
+        "id": "hardware",
+        "number": "02",
+        "name": "Hardware Technology",
+        "route": "/hardware-technology",
+        "summary": "Engineer robotics, electronics and intelligent physical systems.",
+        "scope": "Design, develop and build hardware technology for clients and for our own research and development, taking a project from concept and engineering to prototyping and testing.",
+        "example_client_requests": [
+          "a customized robot",
+          "an automated machine",
+          "a smart electronic device",
+          "a hardware solution for a particular problem"
+        ],
+        "areas": [
+          "Robotics",
+          "Autonomous and Semi-Autonomous Systems",
+          "Electronics Engineering",
+          "Embedded Systems",
+          "Internet of Things (IoT)",
+          "Smart Devices",
+          "Sensors and Controllers",
+          "Hardware Prototyping",
+          "Custom Electronic Products",
+          "Robotics Automation",
+          "Hardware-Software Integration"
+        ],
+        "constraint": "Only advertise capabilities and products we can genuinely deliver. Distinguish active products, prototypes and planned research."
+      },
+      {
+        "id": "creative",
+        "number": "03",
+        "name": "Creative Technology",
+        "route": "/creative-technology",
+        "summary": "Develop intelligent creative production systems, professional creative automation and visual technology.",
+        "importance": "One of the most important and ambitious divisions.",
+        "flagship_product": "Assets Weber Creative Workspace (see creative_workspace_product)",
+        "is_not": "Another text-to-image, text-to-video or generic generative-AI website.",
+        "is": "An intelligent creative production platform in which an AI agent understands a user's instructions and operates professional creative software independently.",
+        "areas": [
+          "Professional 3D Production",
+          "VFX and Compositing",
+          "3D Modelling",
+          "Animation",
+          "Motion Graphics",
+          "Digital Production",
+          "Virtual Production",
+          "Professional Video Editing",
+          "Creative Software Automation",
+          "AI-Powered Creative Workflows"
+        ]
+      },
+      {
+        "id": "academy",
+        "number": "04",
+        "name": "Academy",
+        "route": "/academy",
+        "summary": "Teach practical technology skills and empower the next generation of builders.",
+        "purpose": "Make technology education and practical skills accessible.",
+        "business_model": "Accessible or free education combined with paid advanced mentorship and personalized guidance.",
+        "long_term_goal": "A proper learning platform with student accounts, course enrollment, progress tracking, assignments and learning resources.",
+        "offerings": [
+          "Programming Courses",
+          "Web Development",
+          "App Development",
+          "Artificial Intelligence",
+          "Machine Learning",
+          "Software Engineering",
+          "Robotics and Hardware",
+          "Creative Technology",
+          "3D and Animation",
+          "Practical Projects",
+          "Learning Roadmaps",
+          "Mentorship",
+          "Technical Resources"
+        ]
+      }
+    ]
+  },
+
+  "reference_inputs": {
+    "screenshots": "The founder has screenshots of the current website; use them as the visual reference. If they are not attached, capture screenshots of every current page on desktop, tablet and mobile before changing anything, and use them as the visual baseline.",
+    "existing_docs_in_repo": [
+      "ASSETS_WEBER_REDESIGN_AUDIT.md",
+      "ASSETS_WEBER_3D_INTERACTION_REPORT.md",
+      "ASSETS_WEBER_REVISED_VISUAL_PLAN.md",
+      "ASSETS_WEBER_VISUAL_ASSET_LIBRARY.md",
+      "ASSETS_WEBER_VISUAL_STORYBOARD.md"
+    ]
+  },
+
+  "repository_context": {
+    "snapshot": "Taken at commit 36eb09a on 2026-12-12. Re-verify during the audit.",
+    "frontend": "React 19 + Vite 8, Tailwind CSS v4 plus global styles (src/styles/globalStyles.js, src/styles/awDesignSystem.css), Three.js 0.185, GSAP 3.15 with ScrollTrigger, framer-motion, lucide-react.",
+    "backend": "Express 5 (server/index.js, server/v2Routes.js), MongoDB, Firebase Auth with Google sign-in plus JWT sessions, Razorpay payments, Cloudinary and Google Drive media storage, socket.io chat, nodemailer and Twilio notifications.",
+    "routing": "No router library. src/App.jsx (about 3,600 lines) keeps a 'page' state and syncs it with window.location.pathname and ?page= query parameters through a popstate listener (syncRoute).",
+    "current_routes": {
+      "public": ["/", "/solutions", "/industries", "/products", "/academy", "/work", "/about", "/contact", "/pricing", "/services", "/services/:slug", "/process", "/testimonials"],
+      "legacy_aliases_that_must_keep_working": ["/learning", "/courses", "/portfolio", "/pipeline", "/reviews", "?page=<name>", "?page=learning&courseId=…&lessonId=… (shared course and lesson links)"],
+      "authenticated_views": ["client portal and orders (logged-in clients)", "learner profile", "team dashboard (role 'team')"],
+      "requested_but_not_present": ["/software-solutions", "/hardware-technology", "/creative-technology", "/start-project", "/login (login is currently a modal opened through showAuth in App.jsx)", "/workspace"]
+    },
+    "current_navbar": "src/components/futuristic/FuturisticNavbar.jsx: Home | Solutions | Industries | Products | Academy | Work | About, plus Login and the primary CTA 'Let's Build Something'. Solutions has no dropdown yet.",
+    "current_homepage_order": [
+      "FlagshipHero",
+      "GPUArchitectureSection",
+      "TechSolutionsSection",
+      "AIEngineeringSection",
+      "SoftwareProductsSection",
+      "CreativeTechnologySection",
+      "AcademyShowcaseSection",
+      "CodeToAppShowcase",
+      "IndustriesSection",
+      "HolographicTestimonials (rendered only when testimonials exist)",
+      "FinalCTASection",
+      "FuturisticFooter"
+    ],
+    "protected_3d_code": {
+      "hero_workstation": [
+        "src/components/three/assets/HeroWorkstation3D.js",
+        "src/components/three/HeroScene3D.jsx",
+        "src/components/aw/FlagshipHero.jsx"
+      ],
+      "exploded_gpu": [
+        "src/components/three/assets/ExplodedGPU3D.js",
+        "src/components/three/GPUDisassemblyScene3D.jsx",
+        "src/components/aw/GPUArchitectureSection.jsx"
+      ],
+      "shared_3d_infrastructure": [
+        "src/components/three/EngineeringAnnotations.jsx",
+        "src/components/three/ThreeCanvasShell.jsx",
+        "src/components/three/threeUtils.js",
+        "src/components/three/assets/shaders.js",
+        "src/components/three/assets/textures.js"
+      ],
+      "other_page_scenes": "src/components/three/*Scene3D.jsx with assets in src/components/three/assets/ (software stack, AI core, products, creative studio, academy lab, industries, work, about, contact)."
+    },
+    "existing_features_to_keep": [
+      "Academy LMS: course library, category and teacher filters, lesson player, progress tracking, likes, threaded comments, shareable course and lesson links",
+      "Learner profile",
+      "Client portal: real-time chat, Razorpay checkout, service catalog",
+      "Team dashboard (admin CMS): portfolio, courses, pricing, skills, testimonials, requests CRM, media library, custom orders, settings",
+      "Inquiry form (POST /api/inquiries)",
+      "Service detail pages and pricing",
+      "Mentorship packages and bookings, and teacher records (collections exist; check their UI during the audit)"
+    ],
+    "mongodb_collections": ["activities", "client_chat_messages", "comments", "courses", "inquiries", "learner_profiles", "learner_projects", "learning_progress", "lesson_likes", "media", "mentorship_bookings", "mentorship_packages", "notifications", "portfolio_items", "pricing", "project_files", "project_messages", "projects", "refresh_tokens", "sessions", "site_settings", "skills", "subscriptions", "teachers", "team_chat_messages", "testimonials", "users"],
+    "known_gaps": [
+      "Product status labels are inconsistent: 'Planned' and 'In Design' in SoftwareProductsSection.jsx, 'In Development' and 'Concept' in ProductsPage.jsx. Normalize to Available / Beta / In Development / Concept and confirm each product's real status with the founder.",
+      "The hero supporting copy still describes the older positioning; replace it with the new copy in pages.home.",
+      "The navbar order differs from the requested order, and Solutions has no dropdown.",
+      "src/components/aw/CapabilitiesDivisions.jsx (numbered division cards: Technology Solutions, AI & Automation, Products, …) is not rendered anywhere; consider adapting it for the four-division What We Do section instead of building from scratch."
+    ]
+  },
+
+  "design_system": {
+    "principle": "Do NOT redesign. Evolve the existing website; its current design is the foundation.",
+    "visual_identity_to_preserve": [
+      "Black and extremely dark backgrounds",
+      "White typography",
+      "Neon red/pink highlights (brand accent #FF174F in the current code)",
+      "Cyan, blue, purple and green hardware highlights",
+      "Futuristic technical visual language",
+      "Minimalist navigation",
+      "Premium dark technology aesthetic",
+      "Interactive 3D hardware models",
+      "Exploded hardware animations",
+      "Technical labels and floating information",
+      "Animated interface elements",
+      "Smooth scrolling and transitions"
+    ],
+    "protected_3d_visualizations": [
+      {
+        "id": "hero_hardware",
+        "description": "Homepage floating computer hardware / GPU assembly with CPU, GPU, RAM, motherboard and workstation, including its technical labels and interactive elements.",
+        "code": "repository_context.protected_3d_code.hero_workstation"
+      },
+      {
+        "id": "hardware_engineering",
+        "description": "Exploded-view hardware assembly with cooling fans, heat sink, VRAM modules, power connectors, GPU silicon die and PCB.",
+        "code": "repository_context.protected_3d_code.exploded_gpu"
+      }
+    ],
+    "rules_for_3d": {
+      "must_preserve": ["existing models", "animations", "interactions", "technical callouts", "rotation controls", "scroll-based behavior"],
+      "must_not": [
+        "Replace them with static images, stock images, unrelated animations or AI-generated illustrations.",
+        "Remove existing technical assets to make room for new sections."
+      ],
+      "may": ["Improve their positioning", "Improve their responsiveness", "Improve their integration with the new content"]
+    },
+    "forbidden_styles": [
+      "Light backgrounds",
+      "Gold or silver luxury themes",
+      "Generic corporate templates",
+      "Excessive gradients",
+      "Unnecessary glassmorphism",
+      "Random AI-generated illustrations",
+      "Unrelated visual styles"
+    ],
+    "consistency_goal": "Every new page uses the same design language, so the result looks like one professionally engineered technology company's website."
+  },
+
+  "information_architecture": {
+    "desktop_navbar": {
+      "items_in_order": ["HOME", "SOLUTIONS ▼", "PRODUCTS", "ACADEMY", "WORK", "INDUSTRIES", "ABOUT"],
+      "keep_actions": ["Login button", "Let's Build Something CTA"],
+      "rule": "Login and Let's Build Something stay visually distinct."
+    },
+    "solutions_dropdown": [
+      { "label": "Software Solutions", "route": "/software-solutions" },
+      { "label": "Hardware Technology", "route": "/hardware-technology" },
+      { "label": "Creative Technology", "route": "/creative-technology" }
+    ],
+    "mobile_navigation": "Responsive and easy to use. The three solutions are reachable through a clearly structured dropdown or expandable menu. Login and Let's Build Something remain visually distinct.",
+    "routes": [
+      { "path": "/", "page": "Home" },
+      { "path": "/solutions", "page": "Solutions overview", "note": "If needed. It already exists today." },
+      { "path": "/software-solutions", "page": "Software Solutions" },
+      { "path": "/hardware-technology", "page": "Hardware Technology" },
+      { "path": "/creative-technology", "page": "Creative Technology" },
+      { "path": "/products", "page": "Products" },
+      { "path": "/academy", "page": "Academy" },
+      { "path": "/work", "page": "Work (portfolio)" },
+      { "path": "/industries", "page": "Industries" },
+      { "path": "/about", "page": "About" },
+      { "path": "/contact or /start-project", "page": "Project inquiry", "note": "/contact already exists; keep it working whichever is chosen." },
+      { "path": "/login", "page": "Login" },
+      { "path": "/workspace", "page": "Creative Workspace application (authenticated)" }
+    ],
+    "rules": [
+      "Academy, Work and About have dedicated pages.",
+      "Products and Industries keep their current functionality and content; do not remove or break them during restructuring.",
+      "Every existing route, legacy alias and shared link keeps working (repository_context.current_routes)."
+    ]
+  },
+
+  "pages": {
+    "home": {
+      "route": "/",
+      "goal": "Communicate everything Assets Weber does. Show immediately that the company works across software, physical technology, creative technology and education, not only websites or AI chatbots.",
+      "sections": [
+        {
+          "order": 1,
+          "id": "hero",
+          "headline": "WE ENGINEER THE DIGITAL FUTURE.",
+          "rule": "Keep the headline exactly. Keep the animated, interactive 3D hardware visualization, its technical labels and its animations.",
+          "supporting_text": "We engineer intelligent software, build physical technology, and develop creative systems that transform ideas into reality. Through research, engineering and education, we are building possibilities for the future.",
+          "primary_cta": "EXPLORE SOLUTIONS",
+          "secondary_cta": "START A PROJECT"
+        },
+        {
+          "order": 2,
+          "id": "what_we_do",
+          "title": "What We Do",
+          "layout": "Four premium visual sections or cards, each leading to its dedicated page.",
+          "items": [
+            { "number": "01", "title": "SOFTWARE SOLUTIONS", "text": "Build intelligent digital products and custom software that solve real business problems.", "link": "/software-solutions" },
+            { "number": "02", "title": "HARDWARE TECHNOLOGY", "text": "Engineer robotics, electronics and intelligent physical systems.", "link": "/hardware-technology" },
+            { "number": "03", "title": "CREATIVE TECHNOLOGY", "text": "Develop intelligent creative production systems, professional creative automation and visual technology.", "link": "/creative-technology" },
+            { "number": "04", "title": "ACADEMY", "text": "Teach practical technology skills and empower the next generation of builders.", "link": "/academy" }
+          ]
+        },
+        {
+          "order": 3,
+          "id": "hardware_engineering_showcase",
+          "content": "Retain the current interactive hardware engineering section with the existing exploded hardware visualization and technical component labels.",
+          "message": "Our interest in engineering, research, hardware and physical technology.",
+          "rule": "Do not fabricate real hardware products or engineering achievements."
+        },
+        {
+          "order": 4,
+          "id": "software_and_ai_solutions",
+          "content": "Show the types of digital solutions we develop.",
+          "categories": ["AI Agents", "Business Automation", "Custom Software", "Websites and Web Applications", "Mobile Applications", "SaaS Platforms", "Enterprise Systems"],
+          "layout": "Technical, clean visual layout."
+        },
+        {
+          "order": 5,
+          "id": "creative_technology_showcase",
+          "content": "Introduce the vision for the AI-operated Creative Workspace: a system where people instruct professional creative applications in natural language.",
+          "workflow_visual": ["IDEA", "INSTRUCTION", "AI AGENT", "PROFESSIONAL SOFTWARE", "EDITABLE RESULT"],
+          "cta": { "label": "Explore Creative Technology", "link": "/creative-technology" },
+          "rule": "Clearly distinguish features that are available from features in development."
+        },
+        {
+          "order": 6,
+          "id": "products",
+          "content": "Existing software products, platforms and hardware products, with descriptions, screenshots, specifications and product pages where appropriate.",
+          "rule": "Do not create fictional products to fill this section. Every product shows its status label."
+        },
+        {
+          "order": 7,
+          "id": "industries",
+          "content": "The industries we serve, reusing the existing Industries content wherever possible.",
+          "potential_sectors": ["Business", "Education", "Manufacturing", "Entertainment and Media"],
+          "rule": "Add other industries only when actual capabilities and projects support them."
+        },
+        {
+          "order": 8,
+          "id": "selected_work",
+          "content": "Real completed projects.",
+          "item_fields": ["Project name", "Client or project description", "Problem being solved", "Our solution", "Technologies used", "Visual assets", "Results (only when verified)"],
+          "cta": { "label": "View All Work", "link": "/work" }
+        },
+        {
+          "order": 9,
+          "id": "academy",
+          "content": "Introduce the educational platform: featured courses, learning categories and mentorship.",
+          "cta": { "label": "EXPLORE ACADEMY", "link": "/academy" }
+        },
+        {
+          "order": 10,
+          "id": "about",
+          "content": "Briefly introduce the company, its philosophy, technology vision and mission.",
+          "cta": { "label": "LEARN ABOUT US", "link": "/about" }
+        },
+        {
+          "order": 11,
+          "id": "final_cta",
+          "headline": "HAVE AN IDEA? LET'S ENGINEER IT.",
+          "content": "Invite clients to approach us for software, hardware and creative technology projects, leading to the project inquiry page."
+        }
+      ],
+      "footer": "Professional footer with all company pages, contact information, social links and legal pages.",
+      "existing_sections_rule": "Map every current homepage section (repository_context.current_homepage_order) onto this plan. Reuse or merge sections rather than deleting them; for example, AIEngineeringSection can feed section 4. Decide with the founder where CodeToAppShowcase and HolographicTestimonials go."
+    },
+
+    "software_solutions": {
+      "route": "/software-solutions",
+      "goal": "Establish Assets Weber as a software engineering and intelligent technology solutions provider.",
+      "hero": {
+        "headline": "ENGINEERING SOFTWARE THAT SOLVES REAL PROBLEMS.",
+        "supporting_text": "From intelligent AI agents to complete digital platforms, we engineer software that helps businesses operate smarter, faster and better."
+      },
+      "service_categories": [
+        "AI Agent Development",
+        "Business Automation",
+        "Custom Software Development",
+        "Web Development",
+        "Mobile Application Development",
+        "SaaS Development",
+        "Enterprise Systems",
+        "Backend and API Engineering"
+      ],
+      "service_category_rule": "Each category has its own description and a relevant visual treatment.",
+      "process": ["DISCOVERY", "REQUIREMENTS", "ARCHITECTURE", "DEVELOPMENT", "TESTING", "DEPLOYMENT", "SUPPORT"],
+      "project_inquiry": "A CTA to discuss a software project, where the client can explain the problem they face and submit relevant requirements.",
+      "reuse_candidates": "SoftwareArchitecture3D / SoftwareStackScene3D, TechSolutionsSection and AIEngineeringSection."
+    },
+
+    "hardware_technology": {
+      "route": "/hardware-technology",
+      "hero": {
+        "headline": "ENGINEERING THE PHYSICAL FUTURE.",
+        "supporting_text": "From intelligent electronics to robotics and connected systems, we turn engineering ideas into physical technology."
+      },
+      "areas_of_work": ["Robotics", "Electronics", "Embedded Systems", "IoT", "Automation", "Smart Devices", "Prototyping", "Custom Hardware Development"],
+      "sections_in_order": [
+        "Introduction to Hardware Technology",
+        "Our Engineering Capabilities",
+        "Hardware Development Process",
+        "Prototype and Product Showcase",
+        "Research and Development",
+        "Hardware Project Inquiry"
+      ],
+      "process": ["IDEA", "ENGINEERING", "DESIGN", "PROTOTYPING", "TESTING", "REFINEMENT", "PRODUCTION"],
+      "visuals": "Technical 3D models, diagrams and engineering visuals where available, consistent with the homepage hardware showcase.",
+      "rules": [
+        "The Prototype and Product Showcase shows only real prototypes and products, each with its status. If none exist yet, present capabilities and R&D direction instead of invented products.",
+        "Keep current capabilities clearly separate from planned research."
+      ]
+    },
+
+    "creative_technology": {
+      "route": "/creative-technology",
+      "importance": "Extremely important page.",
+      "goal": "Introduce the vision for intelligent creative production and the upcoming Creative Workspace.",
+      "hero": {
+        "headline": "YOUR IMAGINATION. PROFESSIONAL SOFTWARE. ONE INTELLIGENT WORKSPACE.",
+        "supporting_text": "We are developing intelligent systems that operate professional creative software, automate complex production workflows and turn natural-language instructions into editable professional projects.",
+        "primary_cta": "EXPLORE CREATIVE WORKSPACE",
+        "secondary_cta": "DISCUSS A CREATIVE PROJECT"
+      },
+      "capabilities": [
+        "Intelligent Video Editing",
+        "3D Modelling and Production",
+        "VFX and Compositing",
+        "Animation",
+        "Motion Graphics",
+        "Professional Creative Software Automation",
+        "Creative Workflow Engineering",
+        "AI-Orchestrated Production"
+      ],
+      "workspace_explainer": {
+        "format": "An engaging visual section.",
+        "story": [
+          "The user describes what needs to be done.",
+          "Our agent understands the task and chooses or operates the required professional software.",
+          "The software runs in our cloud infrastructure.",
+          "The user observes the entire process through the browser.",
+          "When the task is complete, the user receives an editable native project file along with the final export."
+        ],
+        "key_message": "This is software-operated creative production, not a generic generative-AI service."
+      },
+      "workflow_visual": ["USER INSTRUCTION", "CREATIVE AI AGENT", "CLOUD SOFTWARE ENVIRONMENT", "PROFESSIONAL PRODUCTION", "EDITABLE PROJECT FILE"],
+      "rule": "Clearly mark the platform as under development until an actual working version is available."
+    },
+
+    "products": {
+      "route": "/products",
+      "rule": "Retain the existing Products page and its functionality.",
+      "purpose": "Showcase products developed by Assets Weber.",
+      "possible_categories": ["Software Platforms", "SaaS Applications", "AI Tools", "Creative Workspace", "Hardware Products", "Robotics Products", "Other proprietary technology"],
+      "product_fields": ["Name", "Description", "Product category", "Features", "Screenshots or demonstration videos", "Availability status", "Product detail page"],
+      "status_labels": ["Available", "Beta", "In Development", "Concept"],
+      "rules": [
+        "Never display planned products as completed products.",
+        "The Creative Workspace may eventually become a flagship software product; until a working version is tested, it is labelled In Development or Concept."
+      ]
+    },
+
+    "academy": {
+      "route": "/academy",
+      "goal": "A serious technology education platform, not a page listing random video links.",
+      "public_page_sections": [
+        "Hero",
+        "Learning categories",
+        "Featured courses",
+        "All courses",
+        "Course details",
+        "Instructor information",
+        "Learning paths",
+        "Projects and practical assignments",
+        "Mentorship",
+        "Login and enrollment actions"
+      ],
+      "course_categories": [
+        "Programming",
+        "Web Development",
+        "App Development",
+        "AI and Machine Learning",
+        "Data Structures and Algorithms",
+        "Software Engineering",
+        "Robotics and Electronics",
+        "Creative Technology",
+        "3D and Animation"
+      ],
+      "course_detail_page": ["Course description", "Curriculum", "Modules and lectures", "Prerequisites", "Course format", "Projects", "Learning outcomes", "Enrollment information"],
+      "authenticated_student_features_eventually": ["Student dashboard", "Enrolled courses", "Lecture access", "Course progress", "Assignments", "Resources", "Certificates (where applicable)"],
+      "rule": "Build on the existing LMS (course library, lesson player, progress tracking, comments, teachers, mentorship). Extend it; do not rebuild it or break its shared course and lesson links."
+    },
+
+    "work": {
+      "route": "/work",
+      "goal": "Establish our actual engineering capabilities through completed work.",
+      "showcase_types": ["Websites", "Web Applications", "Mobile Applications", "AI Agents", "Automation Systems", "Software Products", "Hardware Projects", "Robotics", "Creative Production", "3D and VFX Projects"],
+      "filters": ["All", "Software", "AI & Automation", "Hardware", "Creative Technology"],
+      "case_study_page": [
+        "Project name",
+        "Project overview",
+        "Client or industry",
+        "Problem statement",
+        "Our approach",
+        "Engineering process",
+        "Technologies used",
+        "Screenshots and videos",
+        "Final results",
+        "Related projects"
+      ],
+      "rules": [
+        "Each project has its own case study page.",
+        "Use only real projects and verified results."
+      ],
+      "cms": "Projects are managed through an admin interface or CMS, so adding a project needs no code change. The team dashboard already has a Portfolio Manager (portfolio_items); extend it with the case-study fields instead of building a parallel system."
+    },
+
+    "about": {
+      "route": "/about",
+      "goal": "Explain who Assets Weber is.",
+      "content": [
+        "Company introduction",
+        "Our vision",
+        "Our mission",
+        "Our philosophy",
+        "The four technology divisions",
+        "Our engineering approach",
+        "Innovation and research",
+        "Team and founders",
+        "Company milestones",
+        "Contact information"
+      ],
+      "positioning_copy": "Assets Weber is a technology and innovation company working across software, hardware and creative technology. We engineer intelligent digital solutions, develop physical systems, create advanced production technologies and make technical education accessible.",
+      "rule": "Make no unsupported claims about company size, research breakthroughs, clients or achievements."
+    },
+
+    "industries": {
+      "route": "/industries",
+      "rule": "Retain the existing Industries page and its useful elements.",
+      "purpose": "Explain which industries we serve and the relevant software, hardware or creative technology solutions for each.",
+      "potential_sectors": ["Education", "Manufacturing", "Healthcare", "Entertainment and Media", "Retail and E-commerce", "Real Estate", "Logistics", "Professional Services"],
+      "restriction": "Do not invent industry partnerships or client case studies."
+    },
+
+    "contact_start_project": {
+      "route": "/contact or /start-project",
+      "importance": "An important business conversion page.",
+      "goal": "Let a visitor approach Assets Weber with a project idea. Encourage contact; do not demand a perfect technical brief.",
+      "form_fields": [
+        { "field": "name", "required": true },
+        { "field": "email", "required": true },
+        { "field": "company", "required": false, "note": "If applicable" },
+        { "field": "project_category", "required": true, "options": ["Software Solutions", "Hardware Technology", "Creative Technology", "Other"] },
+        { "field": "project_description", "required": true, "note": "A rough, incomplete idea is acceptable." },
+        { "field": "budget_range", "required": false },
+        { "field": "expected_timeline", "required": false },
+        { "field": "attachments", "required": false },
+        { "field": "additional_requirements", "required": false }
+      ],
+      "rule": "Accept incomplete project ideas.",
+      "integration": "Extend the existing inquiry pipeline (POST /api/inquiries, the inquiries collection and the requests CRM in the team dashboard) with the new fields."
+    }
+  },
+
+  "creative_workspace_product": {
+    "name": "Assets Weber Creative Workspace",
+    "division": "Creative Technology",
+    "app_route": "/workspace — an authenticated application, logically separate from the marketing site",
+    "status": "In development. No working version exists yet; never present it as available.",
+    "core_concept": {
+      "summary": "A browser-based, AI-operated professional creative workspace.",
+      "points": [
+        "Users do not install Blender, DaVinci Resolve, Adobe Premiere Pro, After Effects, Houdini or other creative applications on their own computer.",
+        "Assets Weber starts the required software in its cloud infrastructure and gives the user access through the browser.",
+        "The AI agent operates the software on the user's behalf; the user communicates with it through natural-language instructions.",
+        "The AI does the software operation. The user does not need to operate the professional software manually.",
+        "The user can observe, and can take manual control of the application inside the browser when needed."
+      ]
+    },
+    "candidate_applications": {
+      "list": ["Blender", "DaVinci Resolve", "Adobe Premiere Pro", "Adobe After Effects", "Houdini", "Unreal Engine", "Other compatible professional creative software in the future"],
+      "rule": "Do not assume every application can be integrated immediately. Research and test each one for scripting capabilities, cloud deployment compatibility, commercial licensing requirements and automation limitations."
+    },
+    "user_experience": {
+      "entry_flow": ["The user visits Assets Weber", "Logs in", "Opens Creative Workspace"],
+      "dashboard": ["Create New Project", "Existing Projects", "Recent Projects", "Uploaded Assets", "Project History", "Available Creative Software", "Running Tasks"],
+      "create_project": {
+        "asks_for": ["Project name", "Desired task", "Required assets"],
+        "accepted_inputs": [
+          "Natural-language instructions",
+          "Existing images",
+          "Videos and footage",
+          "3D models",
+          "Reference files",
+          "Character photographs",
+          "Logos and brand assets",
+          "Audio files",
+          "Other relevant project assets"
+        ],
+        "software_choice": "The user selects their preferred software or lets the agent recommend the appropriate application."
+      }
+    },
+    "ai_agent": {
+      "role": "The brain of the workspace.",
+      "responsibilities": ["Understand instructions", "Plan tasks", "Select software", "Operate applications", "Verify results", "Manage the entire production workflow"],
+      "hard_rule": "It must NOT simply generate a video or an image from a prompt. It must actually use professional software.",
+      "reference_scenario": {
+        "user_instruction": "Create a realistic 3D product animation of this uploaded bottle. Add professional studio lighting, realistic materials, camera movement and a smooth animation. Deliver an editable Blender project.",
+        "expected_steps": [
+          "Understand the task",
+          "Analyze the uploaded assets",
+          "Decide the necessary production steps",
+          "Provision the required cloud software environment",
+          "Open Blender",
+          "Import the bottle model or supplied assets",
+          "Perform the requested modelling and scene operations",
+          "Set up materials, lighting and cameras",
+          "Create the animation",
+          "Render previews",
+          "Inspect the results",
+          "Correct mistakes where possible",
+          "Save the editable Blender project",
+          "Package dependencies and assets",
+          "Provide the completed project to the user"
+        ],
+        "rule": "All of these operations happen in the actual professional software environment."
+      }
+    },
+    "cloud_hosted_software": {
+      "importance": "The most important requirement.",
+      "must_not_be": ["A simple browser-based text editor", "A chat interface connected to creative APIs"],
+      "must_have": "Cloud execution infrastructure capable of running actual desktop creative software.",
+      "intended_experience": [
+        "The required software runs on Assets Weber cloud machines.",
+        "The user does not install creative applications locally.",
+        "The browser displays a remotely streamed software interface.",
+        "The AI agent can interact with the application's interface and its internal functions.",
+        "The user can observe the workspace in real time.",
+        "The user can pause, stop or take manual control.",
+        "The resulting project files remain stored in the user's Assets Weber account."
+      ],
+      "workloads": [
+        { "type": "interactive", "investigate": "Cloud virtual machines or workstations with secure remote-display streaming, potentially using WebRTC-compatible technology." },
+        { "type": "non_interactive", "investigate": "Isolated automated workers and render nodes for suitable batch jobs." }
+      ],
+      "rule": "These are different workloads; do not force them into one execution model."
+    },
+    "software_integration": {
+      "preference_order": ["Native scripting APIs", "Supported plugins and extension systems", "Official automation interfaces", "Controlled UI automation, only as a fallback where direct APIs are unavailable or incomplete"],
+      "per_application": {
+        "Blender": "Python API (bpy)",
+        "Houdini": "Houdini Object Model (HOM) using Python",
+        "Adobe Premiere Pro": "UXP extensions and supported Premiere APIs",
+        "DaVinci Resolve": "Investigate and validate its scripting APIs and version-specific integration capabilities",
+        "Adobe After Effects": "Investigate supported scripting and extension interfaces",
+        "Unreal Engine": "Investigate Python editor scripting and other supported automation interfaces"
+      },
+      "rules": [
+        "Do not rely entirely on blind mouse clicks or coordinate-based automation.",
+        "The agent understands the application's state and verifies whether its actions succeeded."
+      ]
+    },
+    "interface": {
+      "components": [
+        "Main creative workspace / streamed application screen",
+        "AI agent conversation panel",
+        "Prompt and instruction input",
+        "Asset upload panel",
+        "Project explorer",
+        "Task execution status",
+        "Production step history",
+        "Preview panel",
+        "Output and download panel",
+        "Application selection",
+        "Pause, Resume, Stop and Take Control actions"
+      ],
+      "feel": "A professional creative production environment, not an ordinary ChatGPT clone."
+    },
+    "reliability": {
+      "target": "Fast, dependable execution with recoverable errors. Do not promise zero errors.",
+      "requirements": [
+        "Break complicated instructions into individual tasks",
+        "Maintain the production plan",
+        "Execute actions in a controlled sequence",
+        "Prefer deterministic APIs over fragile UI automation",
+        "Verify task completion",
+        "Inspect intermediate results",
+        "Maintain checkpoints",
+        "Support undo and recovery where possible",
+        "Save project versions",
+        "Report errors clearly",
+        "Ask for approval before destructive operations",
+        "Never claim a task is completed without verifying the output",
+        "Recover from application crashes and interrupted operations whenever possible"
+      ]
+    },
+    "editable_deliverables": {
+      "rule": "Mandatory. The user must not receive only an MP4, PNG or other rendered output; they receive the original editable project file.",
+      "native_formats": {
+        "Blender": ".blend",
+        "Adobe Premiere Pro": ".prproj",
+        "Adobe After Effects": ".aep",
+        "Houdini": "The appropriate native .hip project format",
+        "DaVinci Resolve": "A suitable native project export or archive, such as .drp, where supported"
+      },
+      "supporting_assets": [
+        "Textures",
+        "Audio",
+        "Video files",
+        "Fonts (where permitted)",
+        "External models",
+        "Linked media",
+        "Required project dependencies",
+        "Dependency manifest",
+        "Final exports",
+        "Preview renders"
+      ],
+      "requirements": [
+        "Collect and package linked dependencies so the project reopens without missing files, wherever the application allows.",
+        "The user can reopen and edit the project in compatible professional software outside Assets Weber.",
+        "The cloud version of the project stays accessible through the user's account."
+      ]
+    },
+    "user_control_and_security": {
+      "user_can": [
+        "Pause the agent",
+        "Stop a task",
+        "Resume a task",
+        "Manually operate the streamed software",
+        "Review previous versions",
+        "View execution history",
+        "Approve important actions",
+        "Download project files",
+        "Delete their projects and assets"
+      ],
+      "security_requirements": [
+        "Every workspace is isolated from other users",
+        "Uploaded media and project data are protected",
+        "Authentication",
+        "Storage permissions",
+        "Session isolation",
+        "Encryption",
+        "Access control",
+        "Deletion procedures"
+      ]
+    },
+    "feasibility_and_business": {
+      "research_topics": [
+        "Cloud GPU and CPU requirements",
+        "Memory requirements",
+        "Remote desktop streaming",
+        "Application deployment",
+        "Storage costs",
+        "Render workload management",
+        "Software licensing",
+        "Commercial usage rights",
+        "Cloud application licensing restrictions",
+        "Multi-user session isolation",
+        "Infrastructure scaling",
+        "Idle session termination",
+        "Usage-based billing"
+      ],
+      "spending_rule": "Do not purchase or deploy expensive resources before the product is validated.",
+      "licensing_rule": "Installing an application on cloud machines does not give us the right to offer it to every user. Treat hosted, multi-user use of any commercial application as not permitted until its license terms are confirmed.",
+      "questions_to_answer_first": [
+        "May Adobe Premiere Pro and After Effects be operated on our cloud machines on behalf of other users, or must each user bring their own license? They also need Windows (or macOS) machines rather than Linux; confirm.",
+        "Which DaVinci Resolve scripting features are available in the free edition versus Studio, on which operating systems, and what do its license terms allow for hosted use?",
+        "What do SideFX (Houdini) and Epic Games (Unreal Engine) license terms allow for hosted, multi-user use and for headless workers?",
+        "What does one GPU session-hour cost, including streaming and storage, and how are idle sessions shut down automatically?"
+      ]
+    }
+  },
+
+  "creative_workspace_roadmap": {
+    "principle": "Do not build integrations with every creative application at once. First prove that the central concept works.",
+    "phases": [
+      {
+        "phase": 0,
+        "name": "Feasibility and Architecture",
+        "work": "Research the technical requirements and deliver a technical proof-of-concept plan.",
+        "compatibility_matrix": {
+          "applications": ["Blender", "DaVinci Resolve", "Adobe Premiere Pro", "Adobe After Effects", "Houdini", "Unreal Engine"],
+          "questions_per_application": [
+            "Can it run in our cloud environment?",
+            "Does it support scripting?",
+            "Can an agent operate it reliably?",
+            "Can its interface be streamed into the browser?",
+            "Can projects be saved in native editable formats?",
+            "What dependencies are required?",
+            "What are the licensing restrictions?",
+            "What is the approximate infrastructure cost?"
+          ]
+        }
+      },
+      {
+        "phase": 1,
+        "name": "First Working MVP (Blender)",
+        "why_blender": "The candidate first integration: a well-documented Python API and broad automation capabilities.",
+        "end_to_end_workflow": [
+          "The user opens the workspace in their browser",
+          "A cloud environment is initialized",
+          "Blender starts in that environment",
+          "The user provides instructions and uploads assets",
+          "The agent performs an actual Blender task",
+          "The user can watch the software operating",
+          "The user can take manual control",
+          "The project is saved as an editable .blend file",
+          "Supporting assets are packaged",
+          "The user can download the result"
+        ],
+        "exit_criterion": "This complete workflow works and has been tested: the first proof that the core architecture works."
+      },
+      {
+        "phase": 2,
+        "name": "Video Editing Integration",
+        "work": "Evaluate DaVinci Resolve and Premiere Pro, and build integrations based only on what their APIs, deployment conditions and licenses actually support.",
+        "candidate_workflows": [
+          "Importing footage",
+          "Organizing media",
+          "Creating timelines",
+          "Editing clips",
+          "Applying transformations and effects",
+          "Audio adjustments",
+          "Exporting",
+          "Saving editable projects"
+        ],
+        "rule": "Validate each workflow individually."
+      },
+      {
+        "phase": 3,
+        "name": "Advanced Creative Production",
+        "scope": ["After Effects", "Houdini", "Unreal Engine", "Advanced VFX", "Compositing", "Animation", "Simulations", "Complex 3D production"],
+        "agent_upgrades": ["More sophisticated task planning", "Context management", "Visual inspection", "Multi-application production pipelines"]
+      },
+      {
+        "phase": 4,
+        "name": "Complete Creative Production Environment",
+        "scope": "A single project can use several professional applications, for example Blender → Houdini → After Effects → DaVinci Resolve.",
+        "agent_manages": ["Handoffs between applications", "File formats", "Dependencies", "Project versions"],
+        "outcome": "A complete, editable creative production package."
+      }
+    ]
+  },
+
+  "creative_workspace_architecture": {
+    "instruction": "Investigate and design this high-level system. Do not finalize a technology stack because it is familiar; compare options on real application compatibility, cost, latency, licensing and scalability.",
+    "layers": {
+      "A_frontend": ["Public Assets Weber website", "Authentication", "User dashboard", "Creative Workspace interface", "File upload manager", "Project management", "Remote software streaming interface"],
+      "B_backend": ["Authentication and authorization", "Project management", "Asset management", "Task and workflow management", "Agent orchestration", "Session management", "Billing and usage tracking"],
+      "C_ai_agent_layer": ["Natural-language instruction understanding", "Task planning", "Application selection", "Application-specific agent tools", "Execution monitoring", "Visual inspection", "Error detection", "Recovery and verification"],
+      "D_cloud_execution_layer": ["Cloud virtual workstations", "GPU-enabled machines", "Application installation and configuration", "Isolated user environments", "Remote display/streaming", "Background processing", "Render workers", "Session lifecycle management"],
+      "E_software_integration_layer": ["Application-specific adapters for Blender, Houdini, Premiere Pro, DaVinci Resolve, After Effects, Unreal Engine and future applications"],
+      "F_storage_layer": ["User-uploaded assets", "Project files", "Media dependencies", "Preview renders", "Final exports", "Project history", "Versioned deliverables"]
+    }
+  },
+
+  "technical_expectations": {
+    "audit_before_major_changes": [
+      "Audit the complete existing website",
+      "Understand its current architecture",
+      "Inspect all existing pages, components and routes",
+      "Identify all existing 3D assets and animations",
+      "Understand current interactions and responsive behavior",
+      "Identify existing functionality that must remain",
+      "Review the backend and the current database structure",
+      "Identify reusable components"
+    ],
+    "engineering_rules": [
+      "Do not blindly replace the existing website; preserve existing working code wherever appropriate.",
+      "Avoid unnecessary dependencies.",
+      "Ensure responsive behavior on desktop, tablet and mobile.",
+      "Maintain performance despite the 3D visualizations.",
+      "Lazy-load heavy assets where appropriate without breaking existing interactions.",
+      "Optimize 3D rendering, animation and asset loading.",
+      "Use clean, scalable architecture.",
+      "Keep public marketing pages and authenticated application functionality logically separated.",
+      "Build the Creative Workspace as a proper application, not another marketing page."
+    ]
+  },
+
+  "product_principles": [
+    { "id": 1, "name": "Build real technology", "meaning": "Functioning software, products and systems, not just attractive presentations." },
+    { "id": 2, "name": "Solve problems", "meaning": "Every product and service has a clear purpose." },
+    { "id": 3, "name": "Do not misrepresent capabilities", "meaning": "Distinguish existing services, prototypes, beta features and future plans." },
+    { "id": 4, "name": "Prioritize functionality and reliability", "meaning": "A beautiful interface is not a substitute for a working product." },
+    { "id": 5, "name": "Build modularly", "meaning": "Each division has its own development and operational structure while sharing company infrastructure where appropriate." },
+    { "id": 6, "name": "Make technology accessible", "meaning": "Products are usable without understanding complex technical workflows." },
+    { "id": 7, "name": "Keep the creative product genuinely software-operated", "meaning": "The Creative Workspace controls real professional applications hosted in our cloud. Never substitute a basic prompt-to-image or prompt-to-video generator." },
+    { "id": 8, "name": "Deliver editable work", "meaning": "Whenever an application and its licensing allow, deliver the original editable project and its supporting assets, not merely a flattened export." },
+    { "id": 9, "name": "Build progressively", "meaning": "Validate difficult technology with small working prototypes before investing in a complete platform." }
+  ],
+
+  "cofounder_tasks": [
+    "Understand the four divisions and their relationship",
+    "Review the current website and screenshots",
+    "Prepare the final sitemap and navigation structure",
+    "Identify existing website elements that must be preserved",
+    "Plan the homepage restructuring",
+    "Define the content and functionality of each dedicated page",
+    "Develop the Creative Workspace product requirements",
+    "Research cloud-hosted creative software execution",
+    "Investigate software licensing and API limitations",
+    "Prepare a technical proof-of-concept plan",
+    "Identify infrastructure and operational costs",
+    "Define the MVP and future development stages",
+    "Identify risks and technically unrealistic assumptions",
+    "Propose a realistic business and product development roadmap"
+  ],
+
+  "planning_deliverables": [
+    { "id": "D1", "name": "Final website sitemap" },
+    { "id": "D2", "name": "Updated navigation specification", "covers": "Desktop, mobile, the Solutions dropdown and the mapping of every legacy route" },
+    { "id": "D3", "name": "Homepage section plan", "covers": "Where each current homepage section goes in the new structure" },
+    { "id": "D4", "name": "Page-wise content and component plan" },
+    { "id": "D5", "name": "Current-feature preservation checklist", "covers": "Every route, shared link, 3D scene, interaction, form, payment, LMS and admin feature, each with a way to verify it" },
+    { "id": "D6", "name": "Creative Workspace Product Requirements Document" },
+    { "id": "D7", "name": "High-level architecture diagram" },
+    { "id": "D8", "name": "Creative software integration compatibility matrix" },
+    { "id": "D9", "name": "First MVP proof-of-concept plan" },
+    { "id": "D10", "name": "Security and licensing considerations" },
+    { "id": "D11", "name": "Infrastructure cost model" },
+    { "id": "D12", "name": "Prioritized implementation roadmap" }
+  ],
+
+  "execution_protocol": {
+    "stage_0_audit": "Audit the repository and the running site (technical_expectations.audit_before_major_changes). Change no code in this stage.",
+    "stage_1_plan": "Produce planning deliverables D1–D12, an honest risk assessment, and a list of every NEEDS_FOUNDER_INPUT item.",
+    "approval_gate": "Stop and wait for founder alignment before any major implementation.",
+    "stage_2_implement": {
+      "rule": "Implement the website changes in controlled, separately verifiable stages. After each stage, confirm that all existing functionality still works.",
+      "suggested_order": [
+        "Navigation and routing: new routes, Solutions dropdown and mobile menu, keeping every legacy route",
+        "Homepage restructure around the protected 3D sections",
+        "Software Solutions, Hardware Technology and Creative Technology pages",
+        "Products, Industries, Work (case studies and CMS fields), Academy and About updates",
+        "Contact / Start a Project form",
+        "Creative Workspace: Phase 0 research, then the Phase 1 Blender MVP as a separate authenticated application"
+      ]
+    },
+    "verify_after_each_stage": [
+      "Build and lint pass",
+      "Every route and legacy alias resolves, and shared course links open the right lesson",
+      "Both protected 3D visualizations load, animate, respond to drag and rotation, show their callouts and keep their scroll behavior",
+      "Desktop, tablet and mobile layouts checked",
+      "Login, client portal, Razorpay checkout (test mode), LMS, team dashboard and inquiry form still work",
+      "No fabricated content, and every product shows a valid status label",
+      "Results are reported honestly, including anything that was not verified"
+    ]
+  },
+
+  "acceptance_criteria": [
+    "The navbar reads HOME | SOLUTIONS ▼ | PRODUCTS | ACADEMY | WORK | INDUSTRIES | ABOUT, with Login and Let's Build Something kept and visually distinct, on desktop and mobile.",
+    "The Solutions dropdown opens /software-solutions, /hardware-technology and /creative-technology, each a dedicated page.",
+    "The homepage presents all four divisions and keeps 'WE ENGINEER THE DIGITAL FUTURE.' with the interactive 3D hardware hero.",
+    "The exploded hardware visualization keeps its models, animations, callouts, rotation controls and scroll behavior.",
+    "No light backgrounds, gold or silver luxury styling, generic templates, excessive gradients, unnecessary glassmorphism or AI-generated illustrations are introduced.",
+    "All existing routes, legacy aliases, shared links and features keep working.",
+    "Every product uses exactly one of Available / Beta / In Development / Concept, and the Creative Workspace is labelled as under development.",
+    "No fabricated products, clients, projects, results, partnerships or company claims appear anywhere.",
+    "Portfolio projects can be added through the admin interface without code changes.",
+    "The project inquiry form accepts incomplete ideas and offers the Software Solutions / Hardware Technology / Creative Technology / Other categories.",
+    "Public marketing pages and the authenticated /workspace application are logically separated."
+  ],
+
+  "response_format": {
+    "first_response": "An audit summary, then deliverables D1–D12 as Markdown documents (diagrams in Mermaid; the compatibility matrix and cost model as tables), a list of open questions and NEEDS_FOUNDER_INPUT items, and honest feedback on what is feasible, what needs research, what is expensive and what should be postponed.",
+    "during_implementation": "For each stage: what changed (files), how it was verified, what was not verified, and what comes next.",
+    "style": "Plain, direct and specific. Label facts, estimates and assumptions as such, and cite sources for licensing and pricing claims."
+  },
+
+  "final_vision": {
+    "statement": "Assets Weber becomes a company that builds across the boundaries of software, hardware and creative technology.",
+    "ecosystem": [
+      { "who": "A business", "comes_to_us_to": "automate its operations" },
+      { "who": "An entrepreneur", "comes_to_us_to": "develop an entire digital product" },
+      { "who": "An engineer", "comes_to_us_to": "develop a physical technology solution" },
+      { "who": "A filmmaker or designer", "comes_to_us_to": "eventually describe a production task in the Creative Workspace and have an AI agent operate professional software to complete it" },
+      { "who": "A student", "comes_to_us_to": "learn at the Academy the skills to build these technologies themselves" }
+    ],
+    "sign_off": "ASSETS WEBER — WE ENGINEER THE DIGITAL FUTURE."
+  }
+}

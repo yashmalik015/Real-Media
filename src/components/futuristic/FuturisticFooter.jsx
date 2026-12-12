@@ -1,4 +1,5 @@
 import { LOGO_URL, COMPANY_NAME } from '../../data/siteData.js';
+import { ALL_DIVISIONS } from '../../data/divisions.js';
 import { playClickSound, playHoverSound } from '../../utils/audio.js';
 import { Mail, Phone } from 'lucide-react';
 
@@ -109,7 +110,7 @@ export function FuturisticFooter({ onNavigate }) {
               </span>
             </div>
             <p style={{ color: '#92929B', fontSize: '0.92rem', lineHeight: 1.7, maxWidth: 380 }}>
-              Technology & innovation company building digital solutions, intelligent AI automation, proprietary software products, creative technology, and practical tech education.
+              Technology &amp; innovation company working across software, hardware and creative technology, and making technical education accessible.
             </p>
 
             {/* Social Icons */}
@@ -147,11 +148,12 @@ export function FuturisticFooter({ onNavigate }) {
               DIVISIONS
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: '#92929B' }}>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('solutions', '/solutions')}>Technology Solutions</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('solutions', '/solutions')}>AI &amp; Automation</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('products', '/products')}>Software Products</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('portfolio', '/work')}>Creative Technology</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('learning', '/academy')}>Assets Weber Academy</button>
+              {ALL_DIVISIONS.map((d) => (
+                <button key={d.id} type="button" className="aw-footer-link" onClick={() => handleLink(d.pageKey, d.path)}>
+                  {d.name}
+                </button>
+              ))}
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('products', '/products')}>Products</button>
             </div>
           </div>
 
@@ -161,11 +163,11 @@ export function FuturisticFooter({ onNavigate }) {
               PAGES
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: '#92929B' }}>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('portfolio', '/work')}>Work</button>
               <button type="button" className="aw-footer-link" onClick={() => handleLink('industries', '/industries')}>Industries</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('portfolio', '/work')}>Work &amp; Archive</button>
               <button type="button" className="aw-footer-link" onClick={() => handleLink('about', '/about')}>About Assets Weber</button>
               <button type="button" className="aw-footer-link" onClick={() => handleLink('pricing', '/pricing')}>Pricing</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('contact', '/contact')}>Contact</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('contact', '/start-project')}>Start a Project</button>
             </div>
           </div>
 
