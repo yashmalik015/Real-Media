@@ -363,6 +363,14 @@ app.get('/api/health', (_req, res) => {
     database: 'connected',
     uploadLimitGb: MAX_UPLOAD_GB,
     teamAccessIdLength: TEAM_ACCESS_ID.length,
+    // Whether the AI assistant's settings are present (yes/no only; never the values).
+    ai: {
+      geminiKeySet: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+      geminiModelSet: Boolean((process.env.GEMINI_MODEL || '').trim()),
+      geminiModelValid: /^(models\/)?[A-Za-z0-9._-]+$/.test((process.env.GEMINI_MODEL || '').trim()),
+      vercelTokenSet: Boolean((process.env.VERCEL_TOKEN || '').trim()),
+      jwtSecretSet: Boolean(process.env.JWT_SECRET),
+    },
   })
 })
 
