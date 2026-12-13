@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Square, RotateCcw, ArrowUpRight, Cpu, Bot, User } from 'lucide-react';
+import { ArrowUp, Square, RotateCcw, ArrowUpRight, Cpu, Bot, User, Globe, ExternalLink } from 'lucide-react';
 import { TechnicalTag } from './AWPrimitives.jsx';
 import { SafeMarkdown } from './SafeMarkdown.jsx';
-import { API_BASE } from '../../api.js';
+import { API_BASE, getToken } from '../../api.js';
 
 // Chat-style AI task assistant for the Solutions page. Talks only to our own
 // backend (POST /api/ai/chat), which calls Google Gemini server-side and streams
@@ -42,6 +42,41 @@ function buildHistory(messages) {
   let trimmed = turns.slice(-MAX_HISTORY);
   while (trimmed.length && trimmed[0].role !== 'user') trimmed = trimmed.slice(1);
   return trimmed;
+}
+
+// Status of the automatic Vercel deploy for a website in an answer (sent by the server as `deploy` events).
+function DeployStatus({ deploy }) {
+  if (deploy.status === 'deploying') {
+    return (
+      <div className="aw-ai-deploy" role="status">
+        <span className="aw-ai-spinner" aria-hidden="true" />
+        Publishing this website to Vercel…
+      </div>
+    );
+  }
+  if (deploy.status === 'ready') {
+    return (
+      <div className="aw-ai-deploy aw-ai-deploy--ready" role="status">
+        <Globe size={14} aria-hidden="true" />
+        <span>
+          Live website:{' '}
+          <a href={deploy.url} target="_blank" rel="noopener noreferrer">
+            {deploy.url.replace(/^https:\/\//, '')} <ExternalLink size={12} aria-hidden="true" />
+          </a>
+          <span className="aw-ai-deploy-sub">Removed automatically after {deploy.lifetimeDays || 7} days.</span>
+        </span>
+      </div>
+    );
+  }
+  const text = deploy.status === 'login_required'
+    ? 'Log in (top right) to have websites published live automatically.'
+    : deploy.message || 'The website could not be deployed.';
+  return (
+    <div className="aw-ai-deploy aw-ai-deploy--muted" role="status">
+      <Globe size={14} aria-hidden="true" />
+      <span>{text}</span>
+    </div>
+  );
 }
 
 async function readErrorCode(res) {
@@ -116,9 +151,11 @@ export function AITaskAssistant({ onNavigate }) {
     };
 
     try {
+      const token = getToken();
       const res = await fetch(`${API_BASE}/api/ai/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // The login token (if any) lets the server publish websites from the answer.
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ messages: history }),
         signal: controller.signal,
       });
@@ -150,6 +187,7 @@ export function AITaskAssistant({ onNavigate }) {
           return;
         }
         if (event === 'error') streamError = data;
+        else if (event === 'deploy') updateAssistant(assistantMsg.id, { deploy: data });
         else if (event === 'message' && data.text) {
           updateAssistant(assistantMsg.id, (m) => ({ content: m.content + data.text }));
         }
@@ -223,7 +261,8 @@ export function AITaskAssistant({ onNavigate }) {
             </h2>
             <p className="aw-section-body" style={{ maxWidth: 640, marginTop: 10 }}>
               Give the assistant any task (code, documents, scripts, plans, specs or copy) and it does the work
-              and returns the finished output, ready to use.
+              and returns the finished output, ready to use. Ask for a website while logged in and it is
+              published live on Vercel automatically.
             </p>
           </div>
         </div>
@@ -280,7 +319,8 @@ export function AITaskAssistant({ onNavigate }) {
                         <span /><span /><span />
                       </span>
                     )}
-                    {m.pending && m.content && <span className="aw-ai-caret" aria-hidden="true" />}
+                    {m.pending && m.content && !m.deploy && <span className="aw-ai-caret" aria-hidden="true" />}
+                    {m.deploy && <DeployStatus deploy={m.deploy} />}
                     {m.stopped && <span className="aw-ai-note">Stopped.</span>}
                     {m.stoppedBeforeAnswer && <span className="aw-ai-note">Stopped before an answer arrived.</span>}
                   </div>
@@ -472,10 +512,20 @@ export function AITaskAssistant({ onNavigate }) {
         .aw-md-pre code { font-family: var(--aw-font-mono); font-size: 0.82rem; line-height: 1.55; color: #E6E6EA; white-space: pre; }
         .aw-md-pre[data-lang]::before { content: attr(data-lang); position: absolute; top: 6px; right: 10px; font-family: var(--aw-font-mono); font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: #6B6B75; }
 
+        .aw-ai-deploy { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid rgba(255,23,79,0.45); border-radius: 8px; background: rgba(255,23,79,0.06); font-size: 0.85rem; color: #E8E8EE; }
+        .aw-ai-deploy svg { flex-shrink: 0; margin-top: 2px; }
+        .aw-ai-deploy a { color: #FF4D76; font-family: var(--aw-font-mono); word-break: break-all; text-decoration: none; }
+        .aw-ai-deploy a:hover { text-decoration: underline; }
+        .aw-ai-deploy--ready { border-color: rgba(57,255,159,0.45); background: rgba(57,255,159,0.06); }
+        .aw-ai-deploy--ready > svg { color: #39FF9F; }
+        .aw-ai-deploy--muted { border-color: rgba(255,255,255,0.14); background: rgba(255,255,255,0.03); color: #B4B4BE; }
+        .aw-ai-deploy-sub { display: block; margin-top: 2px; font-family: var(--aw-font-mono); font-size: 0.7rem; letter-spacing: 0.06em; color: #92929B; }
+        .aw-ai-spinner { width: 14px; height: 14px; flex-shrink: 0; margin-top: 2px; border: 2px solid rgba(255,23,79,0.3); border-top-color: #FF174F; border-radius: 50%; animation: awAiSpin 0.8s linear infinite; }
         @keyframes awAiPulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
         @keyframes awAiBlink { 50% { opacity: 0; } }
+        @keyframes awAiSpin { to { transform: rotate(360deg); } }
         @media (prefers-reduced-motion: reduce) {
-          .aw-ai-dot--live, .aw-ai-typing span, .aw-ai-caret { animation: none; }
+          .aw-ai-dot--live, .aw-ai-typing span, .aw-ai-caret, .aw-ai-spinner { animation: none; }
         }
         @media (max-width: 640px) {
           .aw-ai-panel { height: min(78vh, 680px); }

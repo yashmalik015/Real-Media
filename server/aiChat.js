@@ -4,6 +4,10 @@
 // sent to Google in the x-goog-api-key header (never in a URL), and never logged or
 // returned to the browser. Upstream error bodies are not forwarded.
 import rateLimit from 'express-rate-limit'
+import { verifyToken } from './utils/jwt.js'
+import {
+  DeployError, SITE_LIFETIME_DAYS, deployConfig, deploySite, deploysInLastDay, extractSiteFiles, startDeployCleanup,
+} from './aiDeploy.js'
 
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 const MAX_MESSAGES = 20
@@ -38,6 +42,8 @@ const TASK_INSTRUCTION = [
   '- Keep explanations short; the deliverable comes first.',
   '- If the full output does not fit in one reply, deliver the first complete part and tell the user to type "continue" for the rest.',
   '- If the message is only a greeting or a question, answer it normally.',
+  '- For a website or web page: unless the user asks for a specific framework, build it as static files only (HTML, CSS and plain JavaScript; no build step, no npm packages, no server code). The entry file must be index.html and link the other files by relative path. Write each file name as a heading directly above its code block, for example "### index.html", "### styles.css", "### script.js". Websites are published live automatically, so make every file complete.',
+  '- Never build pages that imitate a real company\'s, bank\'s or government\'s login, payment or account pages.',
 ].join('\n')
 
 const MODEL_NAME_PATTERN = /^[A-Za-z0-9._-]+$/
@@ -140,9 +146,55 @@ function extractText(chunk) {
 
 const BLOCKED_MESSAGE = 'The assistant could not answer this request. Please rephrase it and try again.'
 
-export function registerAiRoutes(app, { frontendOnly = false } = {}) {
+// The chat itself is public; a valid login token (if sent) identifies the user for deploys.
+function optionalUser(req) {
+  const header = req.headers.authorization
+  if (!header) return null
+  const payload = verifyToken(header.replace(/^Bearer\s+/i, ''))
+  const userId = payload?.sub || payload?.id
+  return userId ? { id: String(userId), email: payload.email || null, role: payload.role || null } : null
+}
+
+const DEPLOY_SKIP_MESSAGES = {
+  not_static: 'Only plain HTML, CSS and JavaScript websites are deployed automatically. Ask for a static version to get a live link.',
+  too_large: 'This website is too large to deploy automatically.',
+}
+
+// Publishes a website found in the answer and reports progress to the browser as `deploy` events.
+async function deployFromAnswer({ answerText, user, prompt, getDb, send }) {
+  const site = extractSiteFiles(answerText)
+  if (!site) return
+  const cfg = deployConfig()
+  if (!cfg.enabled) return
+  if (site.skip) return send('deploy', { status: 'skipped', message: DEPLOY_SKIP_MESSAGES[site.skip] })
+  if (!user) return send('deploy', { status: 'login_required' })
+
+  const db = getDb()
+  if (!db) return send('deploy', { status: 'failed', message: 'Deployments are unavailable right now.' })
+  if (await deploysInLastDay(db, user.id) >= cfg.dailyLimit) {
+    return send('deploy', { status: 'limit', message: `You have reached today's limit of ${cfg.dailyLimit} website deployments. Please try again tomorrow.` })
+  }
+
+  send('deploy', { status: 'deploying', files: site.files.map((f) => f.file) })
+  try {
+    const { url, expiresAt } = await deploySite({ files: site.files, user, prompt, db })
+    console.log(`[AI deploy] Published ${url} for user ${user.id}.`)
+    return send('deploy', { status: 'ready', url, expiresAt, lifetimeDays: SITE_LIFETIME_DAYS })
+  } catch (err) {
+    console.warn(`[AI deploy] Deploy failed: ${err.message}`)
+    const message = err instanceof DeployError && err.code === 'deploy_timeout'
+      ? 'Vercel is taking too long to publish the site. Please try again.'
+      : 'The website could not be deployed. Please try again later.'
+    return send('deploy', { status: 'failed', message })
+  }
+}
+
+export function registerAiRoutes(app, { frontendOnly = false, getDb = () => null } = {}) {
+  if (!frontendOnly) startDeployCleanup(getDb)
+
   app.post('/api/ai/chat', aiChatLimiter, async (req, res) => {
     if (frontendOnly) return jsonError(res, 404, 'api_disabled', 'API disabled (frontend-only deployment).')
+    const user = optionalUser(req)
 
     const messages = req.body?.messages
     const validationError = validateMessages(messages)
@@ -260,12 +312,13 @@ export function registerAiRoutes(app, { frontendOnly = false } = {}) {
     res.flushHeaders()
 
     const send = (event, data) => {
-      if (res.writableEnded) return
+      if (res.writableEnded || res.destroyed) return
       res.write(`${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`)
     }
 
     let finishReason = null
     let blocked = false
+    let answerText = ''
     const handleEvent = (rawEvent) => {
       const data = rawEvent
         .split(/\r?\n/)
@@ -281,7 +334,10 @@ export function registerAiRoutes(app, { frontendOnly = false } = {}) {
       }
       if (chunk?.promptFeedback?.blockReason) blocked = true
       const text = extractText(chunk)
-      if (text) send(null, { text })
+      if (text) {
+        answerText += text
+        send(null, { text })
+      }
       const reason = chunk?.candidates?.[0]?.finishReason
       if (reason) finishReason = reason
     }
@@ -305,6 +361,17 @@ export function registerAiRoutes(app, { frontendOnly = false } = {}) {
         send('error', { code: 'ai_blocked', message: BLOCKED_MESSAGE })
       } else if (finishReason === 'MAX_TOKENS') {
         send(null, { text: '\n\n*The output reached the length limit for one reply. Type "continue" to get the rest.*' })
+      } else if (abortReason !== 'client') {
+        // Only complete answers are published. The deploy keeps going if the visitor leaves,
+        // so the deployment is still recorded and removed after the site lifetime.
+        clearTimeout(totalTimer)
+        try {
+          const prompt = messages[messages.length - 1].content
+          await deployFromAnswer({ answerText, user, prompt, getDb, send })
+        } catch (err) {
+          console.warn(`[AI deploy] Unexpected error: ${err.message}`)
+          send('deploy', { status: 'failed', message: 'The website could not be deployed. Please try again later.' })
+        }
       }
       send('done', { finishReason: finishReason || 'STOP' })
     } catch {

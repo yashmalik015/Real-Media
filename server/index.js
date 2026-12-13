@@ -177,8 +177,9 @@ app.use('/uploads', express.static(uploadsDirectory()))
 
 app.use('/assets', express.static(path.join(rootDir, 'public', 'assets')))
 
-// AI task assistant: registered before the database guard because it does not use the database.
-registerAiRoutes(app, { frontendOnly: FRONTEND_ONLY })
+// AI task assistant: registered before the database guard so the chat works without a database.
+// Only website auto-deploys use it (through getDb), and they report when it is unavailable.
+registerAiRoutes(app, { frontendOnly: FRONTEND_ONLY, getDb: () => repository?.db || null })
 
 // If the database is not available, return 503 for API routes except health.
 app.use('/api', (req, res, next) => {
