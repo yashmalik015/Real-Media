@@ -12,8 +12,6 @@ export const ROUTES = [
   { pageKey: 'creative-technology', path: '/creative-technology', queryAliases: ['creative-technology'] },
   { pageKey: 'products', path: '/products', queryAliases: ['products'] },
   { pageKey: 'learning', path: '/academy', aliases: ['/learning', '/courses'], queryAliases: ['academy'] },
-  { pageKey: 'portfolio', path: '/work', aliases: ['/portfolio'], queryAliases: ['work', 'portfolio'] },
-  { pageKey: 'industries', path: '/industries', queryAliases: ['industries'] },
   { pageKey: 'about', path: '/about', queryAliases: ['about'] },
   // /start-project and /contact render the same inquiry page (Q2). The URL the visitor used is kept.
   { pageKey: 'contact', path: '/contact', aliases: ['/start-project'], queryAliases: ['contact', 'start-project'] },
@@ -26,7 +24,7 @@ export const ROUTES = [
 // /login renders Home and opens the existing login modal (Q7).
 export const LOGIN_PATH = '/login';
 
-const PAGE_ALIASES = { academy: 'learning', work: 'portfolio' };
+const PAGE_ALIASES = { academy: 'learning' };
 
 export const normalizePageKey = (key) => PAGE_ALIASES[key] || key;
 

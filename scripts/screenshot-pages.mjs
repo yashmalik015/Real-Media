@@ -11,8 +11,8 @@ import { join, resolve } from 'node:path';
 const [outDir = 'screenshots', baseArg = 'http://localhost:4173', ...extra] = process.argv.slice(2);
 const BASE = baseArg.replace(/\/$/, '');
 const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const PAGES = ['/', '/solutions', '/industries', '/products', '/academy', '/work', '/about', '/contact',
-  '/pricing', '/services', '/process', '/testimonials', ...extra];
+const PAGES = ['/', '/software-solutions', '/hardware-technology', '/creative-technology',
+  '/products', '/academy', '/about', '/solutions', '/contact', '/pricing', '/services', '/process', '/testimonials', ...extra];
 const SIZES = [['desktop', 1440, 900], ['laptop', 1024, 768], ['tablet', 768, 1024], ['mobile', 390, 844]];
 
 mkdirSync(outDir, { recursive: true });

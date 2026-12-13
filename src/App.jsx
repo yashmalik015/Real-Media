@@ -20,10 +20,8 @@ import { CodeToAppShowcase } from "./components/aw/CodeToAppShowcase.jsx";
 import { IndustriesSection } from "./components/aw/IndustriesSection.jsx";
 import { FinalCTASection } from "./components/aw/FinalCTASection.jsx";
 import { SolutionsPage } from "./components/aw/pages/SolutionsPage.jsx";
-import { IndustriesPage } from "./components/aw/pages/IndustriesPage.jsx";
 import { ProductsPage } from "./components/aw/pages/ProductsPage.jsx";
 import { AcademyPage } from "./components/aw/pages/AcademyPage.jsx";
-import { WorkPage } from "./components/aw/pages/WorkPage.jsx";
 import { AboutPage } from "./components/aw/pages/AboutPage.jsx";
 import { ContactPage } from "./components/aw/pages/ContactPage.jsx";
 import { DivisionPage } from "./components/aw/pages/DivisionPage.jsx";
@@ -3060,6 +3058,10 @@ export default function App() {
       }
       const queryPage = pageKeyForQuery(pageParam);
       if (queryPage) { setPage(queryPage); return; }
+      if (pageParam) {
+        setPage(pageParam === 'home' ? 'home' : '404');
+        return;
+      }
 
       // /login: show Home with the existing login modal open (skipped when already signed in)
       if (rawPath === LOGIN_PATH) {
@@ -3356,13 +3358,6 @@ export default function App() {
             </ErrorBoundary>
             <FuturisticFooter onNavigate={requestPage} />
           </div>
-        ) : page === "portfolio" ? (
-          <div className="page" style={{ paddingTop: 0 }}>
-            <WorkPage onStartProject={() => setShowInquiry(true)}>
-              <FuturisticPortfolio portfolio={portfolio} isStandalone={true} onNavigate={requestPage} />
-            </WorkPage>
-            <FuturisticFooter onNavigate={requestPage} />
-          </div>
         ) : page === "solutions" ? (
           <div className="page" style={{ paddingTop: 0 }}>
             <SolutionsPage
@@ -3378,20 +3373,6 @@ export default function App() {
               division={divisionByPageKey(page)}
               onNavigate={requestPage}
               onStartProject={() => setShowInquiry(true)}
-            />
-            <FuturisticFooter onNavigate={requestPage} />
-          </div>
-        ) : page === "industries" ? (
-          <div className="page" style={{ paddingTop: 0 }}>
-            <IndustriesPage
-              onStartProjectForIndustry={(industry) => {
-                setSelectedPlan({
-                  plan: `${industry?.name || 'Custom'} Engineering Solution`,
-                  service: 'Custom Digital Solutions',
-                });
-                setShowInquiry(true);
-              }}
-              onNavigate={requestPage}
             />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
@@ -3470,7 +3451,7 @@ export default function App() {
             {/* 05. CREATIVE TECHNOLOGY: 3D Cinema Camera, Timeline & Game Controller */}
             <CreativeTechnologySection
               portfolio={portfolio}
-              onOpenWork={() => requestPage("portfolio", "/work")}
+              onOpenWork={() => requestPage("creative-technology", "/creative-technology")}
             />
 
             {/* 06. ACADEMY: 3D Coding Workstation & Live Courses */}
@@ -3491,7 +3472,6 @@ export default function App() {
                 });
                 setShowInquiry(true);
               }}
-              onOpenIndustriesPage={() => requestPage("industries", "/industries")}
             />
 
             {/* 09. SELECTED WORK: Real Client Portfolio Projects */}

@@ -153,7 +153,7 @@ function PortfolioMediaPreview({ item }) {
   );
 }
 
-export function FuturisticPortfolio({ portfolio = [], isStandalone = false, onNavigate }) {
+export function FuturisticPortfolio({ portfolio = [], isStandalone = false }) {
   const scrollContainerRef = useRef(null);
   const [selectedItem, setSelectedItem] = useState(null);
   const selectedVideoRef = useRef(null);
@@ -256,29 +256,8 @@ export function FuturisticPortfolio({ portfolio = [], isStandalone = false, onNa
             />
           </div>
 
-          {/* Action buttons or slider controls */}
+          {/* Slider controls */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            {!isStandalone && onNavigate && (
-              <button
-                onClick={() => { playClickSound(); onNavigate('portfolio'); }}
-                onMouseEnter={playHoverSound}
-                style={{
-                  padding: '12px 24px',
-                  borderRadius: 14,
-                  backgroundColor: 'rgba(255, 45, 85, 0.15)',
-                  border: '1px solid #ff2d55',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  fontSize: '0.9rem',
-                  cursor: 'pointer',
-                  boxShadow: '0 0 20px rgba(255, 45, 85, 0.3)',
-                  transition: 'all 0.2s ease'
-                }}
-              >
-                View Full Portfolio ({portfolio.length}) →
-              </button>
-            )}
-
             {!isStandalone && items.length > 0 && (
               <div style={{ display: 'flex', gap: 12 }}>
                 <button

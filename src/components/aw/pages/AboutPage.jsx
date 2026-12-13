@@ -33,8 +33,8 @@ const DIVISIONS_OVERVIEW = [
   {
     num: '04',
     name: 'Creative Technology',
-    route: 'portfolio',
-    path: '/work',
+    route: 'creative-technology',
+    path: '/creative-technology',
     icon: Clapperboard,
     detail: 'Cinematic video editing, VFX compositing, 3D graphics, motion systems, and game development experiences.',
   },

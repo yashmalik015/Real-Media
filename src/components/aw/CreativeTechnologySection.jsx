@@ -174,7 +174,7 @@ export function CreativeTechnologySection({ portfolio = [], onOpenWork }) {
 
         <div>
           <MagneticButton variant="primary" onClick={onOpenWork}>
-            <span>EXPLORE CREATIVE WORK</span>
+            <span>EXPLORE CREATIVE TECH</span>
             <ArrowUpRight size={15} />
           </MagneticButton>
         </div>

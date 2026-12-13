@@ -163,8 +163,7 @@ export function FuturisticFooter({ onNavigate }) {
               PAGES
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: '0.9rem', color: '#92929B' }}>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('portfolio', '/work')}>Work</button>
-              <button type="button" className="aw-footer-link" onClick={() => handleLink('industries', '/industries')}>Industries</button>
+              <button type="button" className="aw-footer-link" onClick={() => handleLink('solutions', '/solutions')}>All Solutions</button>
               <button type="button" className="aw-footer-link" onClick={() => handleLink('about', '/about')}>About Assets Weber</button>
               <button type="button" className="aw-footer-link" onClick={() => handleLink('pricing', '/pricing')}>Pricing</button>
               <button type="button" className="aw-footer-link" onClick={() => handleLink('contact', '/start-project')}>Start a Project</button>

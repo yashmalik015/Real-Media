@@ -144,8 +144,8 @@ export function SolutionsPage({ onPickService, onStartProject, onNavigate }) {
             <span>START A PROJECT</span>
             <ArrowRight size={15} />
           </MagneticButton>
-          <MagneticButton variant="secondary" onClick={() => onNavigate('portfolio', '/work')}>
-            <span>SEE OUR WORK</span>
+          <MagneticButton variant="secondary" onClick={() => onNavigate('creative-technology', '/creative-technology')}>
+            <span>CREATIVE TECHNOLOGY</span>
           </MagneticButton>
         </div>
       </ScrollShowcaseShell>
