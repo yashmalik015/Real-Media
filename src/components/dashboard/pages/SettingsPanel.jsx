@@ -1,144 +1,174 @@
-import React, { useState } from 'react';
-import { Save, ShieldAlert, Database, Key, Bell, Palette, Globe, Server, Check } from 'lucide-react';
-import { playClickSound, playHoverSound } from '../../../utils/audio.js';
+import { useEffect, useState } from 'react';
+import { Save, ShieldCheck, Users, Activity } from 'lucide-react';
 import { api } from '../../../api.js';
 
 export function SettingsPanel({ settings = {}, onLoad, showToast }) {
+  const [subTab, setSubTab] = useState('company'); // 'company' | 'team' | 'audit'
   const [loading, setLoading] = useState(false);
+  const [team, setTeam] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+
   const [form, setForm] = useState({
-    companyName: settings.companyName || 'Assets Weber Digital Agency',
-    email: settings.email || 'support@assetsweber.com',
-    phone: settings.phone || '+1 (555) 019-2834',
-    whatsappNumber: settings.whatsappNumber || settings.whatsapp_number || '+91 9876543210',
-    address: settings.address || 'Cyberpunk City, Metaverse Hub',
+    companyName: settings.companyName || 'Assets Weber',
+    email: settings.email || 'assetsweber@assetsweber.com',
+    phone: settings.phone || '+91 94160 85060',
+    whatsappNumber: settings.whatsappNumber || settings.whatsapp_number || '+91 94160 85060',
+    address: settings.address || 'Assets Weber Technology Labs',
     website: settings.website || 'https://assetsweber.com',
-    bookingUrl: settings.bookingUrl || settings.booking_url || '',
-    instagram: settings.instagram || 'https://instagram.com/assetsweber',
-    linkedIn: settings.linkedIn || 'https://linkedin.com/company/assetsweber',
-    youtube: settings.youtube || 'https://youtube.com/@assetsweber',
-    github: settings.github || 'https://github.com/assetsweber',
-    accentColor: settings.accentColor || '#ff2d55',
-    googleOAuth: settings.googleOAuth || 'Configured (Client ID Verified)',
-    smtpHost: settings.smtpHost || 'smtp.sendgrid.net',
-    apiKeys: settings.apiKeys || 'live_sec_993821xxxxxx'
+    instagram: settings.instagram || '',
+    linkedIn: settings.linkedIn || '',
+    youtube: settings.youtube || '',
+    github: settings.github || '',
   });
+
+  useEffect(() => {
+    if (subTab === 'team') {
+      api.getAdminTeam().then((r) => setTeam(r?.team || [])).catch(() => {});
+    } else if (subTab === 'audit') {
+      api.getAdminAuditLogs().then((r) => setAuditLogs(r?.logs || [])).catch(() => {});
+    }
+  }, [subTab]);
 
   const handleSave = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
       await api.updateSettings(form);
-      showToast('Settings saved successfully!');
-      await onLoad();
+      if (showToast) showToast('Settings saved successfully.');
+      if (onLoad) await onLoad();
     } catch (err) {
-      showToast(err.message || 'Save settings failed.');
+      if (showToast) showToast(err.message || 'Save settings failed.');
     } finally {
       setLoading(false);
     }
   };
 
+  const handleUpdateRole = async (member, adminRole) => {
+    try {
+      await api.updateAdminTeam(member.id, { adminRole });
+      if (showToast) showToast(`${member.name} role updated to ${adminRole}.`);
+      const r = await api.getAdminTeam();
+      setTeam(r?.team || []);
+    } catch (err) {
+      if (showToast) showToast(err.message || 'Role update failed.');
+    }
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 14 }}>
         <div>
-          <span style={{ fontSize: '0.75rem', fontFamily: 'monospace', color: '#ff2d55', letterSpacing: '0.15em' }}>
-            SYSTEM CONFIGURATION // SETTINGS
+          <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', color: '#FF174F', letterSpacing: '0.15em' }}>
+            SYSTEM // CONFIGURATION &amp; RBAC
           </span>
-          <h2 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '2.5rem', color: '#ffffff', margin: '4px 0 0' }}>
-            PLATFORM SETTINGS & INTEGRATIONS
+          <h2 style={{ margin: '4px 0 0', fontSize: '1.9rem', fontFamily: "'Bebas Neue', sans-serif", color: '#fff' }}>
+            SETTINGS &amp; GOVERNANCE
           </h2>
         </div>
 
-        <button
-          onClick={handleSave}
-          disabled={loading}
-          onMouseEnter={playHoverSound}
-          style={{
-            padding: '12px 24px',
-            borderRadius: 14,
-            background: 'linear-gradient(135deg, #ff2d55, #bd1c3c)',
-            color: '#ffffff',
-            fontWeight: 700,
-            fontSize: '0.9rem',
-            border: 'none',
-            cursor: 'pointer',
-            boxShadow: '0 0 25px rgba(255, 45, 85, 0.4)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8
-          }}
-        >
-          <Save size={18} /> {loading ? 'Saving...' : 'Save Settings'}
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {[
+            { id: 'company', label: 'Company & Integrations' },
+            { id: 'team', label: 'Team & Roles (RBAC)' },
+            { id: 'audit', label: 'Audit Logs' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSubTab(t.id)}
+              style={{
+                padding: '8px 14px',
+                borderRadius: 6,
+                border: subTab === t.id ? '1px solid #FF174F' : '1px solid rgba(255,255,255,0.1)',
+                background: subTab === t.id ? 'rgba(255,23,79,0.15)' : '#0B0B10',
+                color: '#fff',
+                fontSize: '0.8rem',
+                cursor: 'pointer',
+              }}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-        {/* Company Info */}
-        <div style={{ padding: 24, borderRadius: 20, backgroundColor: 'rgba(12, 12, 16, 0.75)', border: '1px solid rgba(255, 45, 85, 0.25)' }}>
-          <h4 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.4rem', color: '#fff', margin: '0 0 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Globe size={18} color="#ff2d55" /> COMPANY INFORMATION
-          </h4>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
-            <div>
-              <label style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.6)', fontFamily: 'monospace' }}>COMPANY NAME</label>
-              <input type="text" value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} style={{ width: '100%', padding: '10px', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', marginTop: 4 }} />
-            </div>
-            <div>
-              <label style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.6)', fontFamily: 'monospace' }}>SUPPORT EMAIL</label>
-              <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} style={{ width: '100%', padding: '10px', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', marginTop: 4 }} />
-            </div>
-            <div>
-              <label style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.6)', fontFamily: 'monospace' }}>WHATSAPP NUMBER</label>
-              <input type="text" value={form.whatsappNumber} onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })} style={{ width: '100%', padding: '10px', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', marginTop: 4 }} />
-            </div>
-            <div>
-              <label style={{ fontSize: '0.78rem', color: 'rgba(255,255,255,0.6)', fontFamily: 'monospace' }}>BOOKING CALENDAR URL</label>
-              <input type="text" value={form.bookingUrl} onChange={(e) => setForm({ ...form, bookingUrl: e.target.value })} style={{ width: '100%', padding: '10px', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', marginTop: 4 }} />
-            </div>
-          </div>
-        </div>
-
-        {/* Database & Infrastructure Status */}
-        <div style={{ padding: 24, borderRadius: 20, backgroundColor: 'rgba(12, 12, 16, 0.75)', border: '1px solid rgba(255, 45, 85, 0.25)' }}>
-          <h4 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.4rem', color: '#fff', margin: '0 0 20px', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Database size={18} color="#34c759" /> INFRASTRUCTURE & MONGODB STATUS
-          </h4>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>
-            <div style={{ padding: 16, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)' }}>
-              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)', fontFamily: 'monospace' }}>MONGODB CONNECTION</div>
-              <div style={{ color: '#34c759', fontWeight: 700, marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Check size={16} /> CONNECTED (ONLINE)
+      {subTab === 'company' && (
+        <form onSubmit={handleSave} style={{ padding: 24, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            {[
+              { k: 'companyName', label: 'Company Name' },
+              { k: 'email', label: 'Primary Support Email' },
+              { k: 'phone', label: 'Contact Phone' },
+              { k: 'whatsappNumber', label: 'WhatsApp Number' },
+              { k: 'website', label: 'Website URL' },
+              { k: 'address', label: 'Location / Studio' },
+            ].map((f) => (
+              <div key={f.k}>
+                <label style={{ display: 'block', marginBottom: 4, fontSize: '0.68rem', fontFamily: 'monospace', color: '#92929B' }}>{f.label.toUpperCase()}</label>
+                <input
+                  value={form[f.k]}
+                  onChange={(e) => setForm((prev) => ({ ...prev, [f.k]: e.target.value }))}
+                  style={{ width: '100%', padding: 10, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff', boxSizing: 'border-box' }}
+                />
               </div>
-            </div>
-            <div style={{ padding: 16, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)' }}>
-              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)', fontFamily: 'monospace' }}>STORAGE USAGE</div>
-              <div style={{ color: '#fff', fontWeight: 700, marginTop: 4 }}>1.42 GB / 50 GB</div>
-            </div>
-            <div style={{ padding: 16, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.4)', border: '1px solid rgba(255,255,255,0.08)' }}>
-              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)', fontFamily: 'monospace' }}>GOOGLE OAUTH</div>
-              <div style={{ color: '#007aff', fontWeight: 700, marginTop: 4 }}>VERIFIED</div>
-            </div>
+            ))}
           </div>
-        </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#34D399', fontSize: '0.84rem' }}>
+              <ShieldCheck size={16} /> Razorpay Server-Side Signature Enforcement Active
+            </div>
+            <button type="submit" disabled={loading} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 18px', borderRadius: 6, border: 'none', background: '#FF174F', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+              <Save size={14} /> {loading ? 'Saving...' : 'Save Settings'}
+            </button>
+          </div>
+        </form>
+      )}
 
-        {/* Danger Zone */}
-        <div style={{ padding: 24, borderRadius: 20, backgroundColor: 'rgba(255, 59, 48, 0.08)', border: '1px solid rgba(255, 59, 48, 0.3)' }}>
-          <h4 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.4rem', color: '#ff3b30', margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ShieldAlert size={18} /> DANGER ZONE
-          </h4>
-          <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.85rem', marginBottom: 16 }}>
-            Actions here are irreversible. Flush database cache or reset site configurations with caution.
-          </p>
-          <button
-            type="button"
-            onClick={() => showToast('Database cache cleared.')}
-            style={{ padding: '8px 16px', borderRadius: 8, backgroundColor: 'rgba(255,59,48,0.2)', border: '1px solid #ff3b30', color: '#ff3b30', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer' }}
-          >
-            Clear Database Cache
-          </button>
+      {subTab === 'team' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {team.map((m) => (
+            <div key={m.id} style={{ padding: 16, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Users size={16} color="#FF174F" />
+                <div>
+                  <div style={{ color: '#fff', fontWeight: 600 }}>{m.name}</div>
+                  <div style={{ color: '#92929B', fontSize: '0.8rem' }}>{m.email}</div>
+                </div>
+              </div>
+              <select
+                value={m.adminRole || 'Admin'}
+                onChange={(e) => handleUpdateRole(m, e.target.value)}
+                style={{ padding: '7px 12px', borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.14)', color: '#fff', fontSize: '0.82rem' }}
+              >
+                {['Super Admin', 'Admin', 'Project Manager', 'Instructor', 'Sales / Operations'].map((r) => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+            </div>
+          ))}
+          {team.length === 0 && <div style={{ color: '#92929B', padding: 24 }}>No team accounts loaded.</div>}
         </div>
-      </form>
+      )}
+
+      {subTab === 'audit' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {auditLogs.map((log) => (
+            <div key={log.id} style={{ padding: 14, borderRadius: 8, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Activity size={14} color="#FF174F" />
+                <div>
+                  <div style={{ color: '#fff', fontSize: '0.86rem', fontWeight: 600 }}>{log.action}</div>
+                  <div style={{ color: '#92929B', fontSize: '0.76rem' }}>{log.actorEmail || log.actorName || 'System'} • {log.targetType} {log.targetId || ''}</div>
+                </div>
+              </div>
+              <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', color: '#92929B' }}>
+                {new Date(log.createdAt).toLocaleString('en-IN')}
+              </span>
+            </div>
+          ))}
+          {auditLogs.length === 0 && <div style={{ color: '#92929B', padding: 24 }}>Audit events appear here automatically as admins modify records.</div>}
+        </div>
+      )}
     </div>
   );
 }

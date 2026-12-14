@@ -409,6 +409,9 @@ function AcademyLessonPlayer({ course, lesson, user, onBack, onSelectLesson, sho
   const [liked, setLiked] = useState(false);
   const [disliked, setDisliked] = useState(false);
   const [progress, setProgress] = useState(null);
+  const [assignments, setAssignments] = useState([]);
+  const [submissionUrls, setSubmissionUrls] = useState({});
+  const [submittingAssignmentId, setSubmittingAssignmentId] = useState(null);
 
   const lessons = course.modules?.flatMap((m) => (m.lessons || []).map((l) => ({ ...l, moduleTitle: m.title }))) || [];
   const currentIndex = lessons.findIndex((l) => l.id === lesson.id);
@@ -432,8 +435,10 @@ function AcademyLessonPlayer({ course, lesson, user, onBack, onSelectLesson, sho
       }
 
       if (user) {
+        api.enrolCourse(course.id).catch(() => {});
         api.trackProgress(course.id, lesson.id).then((res) => mounted && setProgress(res.progress)).catch(() => {});
         api.getLessonLiked(lesson.id).then((res) => mounted && setLiked(res.liked)).catch(() => {});
+        api.getAssignments(course.id).then((res) => mounted && setAssignments(res.assignments || [])).catch(() => {});
       }
     };
     loadMeta();
@@ -722,6 +727,62 @@ function AcademyLessonPlayer({ course, lesson, user, onBack, onSelectLesson, sho
                   LESSON OVERVIEW
                 </div>
                 <FormattedLessonBody text={lesson.description} />
+              </div>
+            )}
+
+            {assignments.length > 0 && (
+              <div style={{ marginTop: 18, padding: 20, borderRadius: 10, backgroundColor: '#0E0E14', border: '1px solid rgba(255,255,255,0.1)' }}>
+                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.7rem', color: '#FF174F', letterSpacing: '0.14em', marginBottom: 12 }}>
+                  COURSE ASSIGNMENTS &amp; PRACTICAL PROJECTS
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {assignments.map((asg) => {
+                    const mySub = Array.isArray(asg.submissions)
+                      ? asg.submissions.find((s) => s.studentId === user?.id)
+                      : null;
+                    return (
+                      <div key={asg.id} style={{ padding: 14, borderRadius: 8, background: '#07070A', border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 6 }}>
+                          <strong style={{ color: '#fff', fontSize: '0.96rem' }}>{asg.title}</strong>
+                          <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: mySub ? '#34D399' : '#92929B' }}>
+                            {mySub ? `SUBMITTED (${mySub.status || 'pending'})` : 'OPEN'}
+                          </span>
+                        </div>
+                        {asg.instructions && <p style={{ margin: '0 0 10px', color: '#92929B', fontSize: '0.84rem' }}>{asg.instructions}</p>}
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <input
+                            value={submissionUrls[asg.id] ?? (mySub?.submissionUrl || '')}
+                            onChange={(e) => setSubmissionUrls((prevMap) => ({ ...prevMap, [asg.id]: e.target.value }))}
+                            placeholder="Paste GitHub repo, Drive link, or live project URL"
+                            style={{ flex: 1, minWidth: 220, padding: '8px 10px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.12)', background: '#111116', color: '#fff', fontSize: '0.82rem' }}
+                          />
+                          <button
+                            type="button"
+                            disabled={submittingAssignmentId === asg.id}
+                            onClick={async () => {
+                              const urlVal = (submissionUrls[asg.id] || '').trim();
+                              if (!urlVal) return;
+                              setSubmittingAssignmentId(asg.id);
+                              try {
+                                await api.submitAssignment(asg.id, { submissionUrl: urlVal });
+                                const refreshed = await api.getAssignments(course.id);
+                                setAssignments(refreshed.assignments || []);
+                                showToast('Assignment submitted for review!');
+                              } catch (err) {
+                                showToast(err.message || 'Submission failed.');
+                              } finally {
+                                setSubmittingAssignmentId(null);
+                              }
+                            }}
+                            style={{ padding: '8px 14px', borderRadius: 6, border: 'none', background: '#FF174F', color: '#fff', fontWeight: 600, fontSize: '0.78rem', cursor: 'pointer' }}
+                          >
+                            {submittingAssignmentId === asg.id ? 'Sending...' : mySub ? 'Update Submission' : 'Submit Work'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

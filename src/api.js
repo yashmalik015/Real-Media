@@ -105,7 +105,17 @@ export const api = {
   addPortfolio: (formData) => request('/api/portfolio', { method: 'POST', body: formData }),
   addPortfolioFull: (formData) => request('/api/portfolio/full', { method: 'POST', body: formData }),
   deletePortfolio: (id) => request(`/api/portfolio/${id}`, { method: 'DELETE' }),
+  getWork: (category = '') => request(`/api/work${category ? '?category=' + encodeURIComponent(category) : ''}`),
+  getWorkDetail: (idOrSlug) => request(`/api/work/${encodeURIComponent(idOrSlug)}`),
   getProducts: () => request('/api/products/public'),
+  getProductsByDivision: (division = '', all = false) => {
+    const qs = new URLSearchParams();
+    if (division) qs.set('division', division);
+    if (all) qs.set('all', 'true');
+    const q = qs.toString();
+    return request(`/api/products${q ? `?${q}` : ''}`);
+  },
+  getProductDetail: (idOrSlug) => request(`/api/products/${encodeURIComponent(idOrSlug)}`),
   createProduct: (formData) => request('/api/products', { method: 'POST', body: formData }),
   updateProduct: (id, formData) => request(`/api/products/${id}`, { method: 'PUT', body: formData }),
   deleteProduct: (id) => request(`/api/products/${id}`, { method: 'DELETE' }),
@@ -115,6 +125,7 @@ export const api = {
   sendMessage: (projectId, text) => request(`/api/projects/${projectId}/messages`, { method: 'POST', body: { text } }),
   updateStatus: (projectId, status) => request(`/api/projects/${projectId}/status`, { method: 'PATCH', body: { status } }),
   updateProjectPrice: (projectId, totalAmount, note = '') => request(`/api/projects/${projectId}/price`, { method: 'PATCH', body: { totalAmount, note } }),
+  updateProjectMeta: (id, payload) => request(`/api/projects/${id}/meta`, { method: 'PATCH', body: payload }),
   updateDeliveryLink: (projectId, deliveryLink) => request(`/api/projects/${projectId}/delivery-link`, { method: 'PATCH', body: { deliveryLink } }),
   uploadFiles: (projectId, formData) => request(`/api/projects/${projectId}/files`, { method: 'POST', body: formData }),
   getNotifications: () => request('/api/notifications'),
@@ -136,6 +147,36 @@ export const api = {
   getTeamChatMessages: () => request('/api/team-chat'),
   sendTeamChatMessage: (text) => request('/api/team-chat', { method: 'POST', body: { text } }),
   uploadTeamChatFiles: (formData) => request('/api/team-chat/files', { method: 'POST', body: formData }),
+
+  // ── Unified Enquiry, Quotations, Invoices, Academy Enrolments/Certificates & Admin CRM ──
+  submitEnquiry: (payload) => request('/api/enquiries', { method: 'POST', body: payload }),
+  getEnquiries: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/api/enquiries${qs ? `?${qs}` : ''}`);
+  },
+  updateEnquiry: (id, payload) => request(`/api/enquiries/${id}`, { method: 'PATCH', body: payload }),
+  deleteEnquiry: (id) => request(`/api/enquiries/${id}`, { method: 'DELETE' }),
+  getQuotations: () => request('/api/quotations'),
+  createQuotation: (payload) => request('/api/quotations', { method: 'POST', body: payload }),
+  respondToQuotation: (id, decision) => request(`/api/quotations/${id}/respond`, { method: 'PATCH', body: { decision } }),
+  getInvoices: () => request('/api/invoices'),
+  getEnrolments: (all = false) => request(`/api/academy/enrolments${all ? '?all=true' : ''}`),
+  enrolCourse: (courseId) => request('/api/academy/enrol', { method: 'POST', body: { courseId } }),
+  updateEnrolmentStatus: (id, payload) => request(`/api/admin/enrolments/${id}`, { method: 'PATCH', body: payload }),
+  getAssignments: (courseId = '') => request(`/api/academy/assignments${courseId ? '?courseId=' + encodeURIComponent(courseId) : ''}`),
+  createAssignment: (payload) => request('/api/academy/assignments', { method: 'POST', body: payload }),
+  submitAssignment: (id, payload) => request(`/api/academy/assignments/${id}/submit`, { method: 'PATCH', body: payload }),
+  reviewAssignment: (id, studentId, payload) => request(`/api/academy/assignments/${id}/review`, { method: 'PATCH', body: { studentId, ...payload } }),
+  getCertificates: (all = false) => request(`/api/academy/certificates${all ? '?all=true' : ''}`),
+  issueCertificate: (payload) => request('/api/academy/certificates', { method: 'POST', body: payload }),
+  verifyCertificate: (code) => request(`/api/certificates/verify/${encodeURIComponent(code)}`),
+  getAdminOverview: () => request('/api/admin/overview'),
+  getAdminClients: () => request('/api/admin/clients'),
+  updateAdminClient: (id, payload) => request(`/api/admin/clients/${id}`, { method: 'PATCH', body: payload }),
+  getAdminStudents: () => request('/api/admin/students'),
+  getAdminTeam: () => request('/api/admin/team'),
+  updateAdminTeam: (id, payload) => request(`/api/admin/team/${id}`, { method: 'PATCH', body: payload }),
+  getAdminAuditLogs: () => request('/api/admin/audit-logs'),
 
   // ── Missing V2 and Admin Methods ──
   submitInquiry: (payload) => request('/api/inquiries', { method: 'POST', body: payload }),

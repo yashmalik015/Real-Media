@@ -1,507 +1,446 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { io } from 'socket.io-client';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard,
-  FolderGit2,
-  BookOpen,
-  Star,
-  Inbox,
-  Settings,
-  Image as ImageIcon,
-  Search,
-  Bell,
-  LogOut,
-  ArrowLeft,
-  DollarSign,
-  Wrench,
-  Layers,
-  Send,
-  Package
+  LayoutDashboard, Users, Inbox, FolderKanban, Receipt, Package,
+  Briefcase, GraduationCap, BookOpen, MessageSquare, Image as ImageIcon,
+  Settings, ArrowLeft, Menu, X, Send, Paperclip, ShieldCheck, Plus,
 } from 'lucide-react';
-
+import { io } from 'socket.io-client';
+import { api, mediaUrl } from '../../api.js';
+import { LOGO_URL } from '../../data/siteData.js';
 import { DashboardOverview } from './pages/DashboardOverview.jsx';
-import { PortfolioManager } from './pages/PortfolioManager.jsx';
+import { ClientsManager } from './pages/ClientsManager.jsx';
+import { EnquiriesQuotationsManager } from './pages/EnquiriesQuotationsManager.jsx';
+import { ProjectsManager } from './pages/ProjectsManager.jsx';
+import { OrdersPaymentsManager } from './pages/OrdersPaymentsManager.jsx';
 import { ProductsManager } from './pages/ProductsManager.jsx';
+import { WorkManager } from './pages/WorkManager.jsx';
+import { StudentsManager } from './pages/StudentsManager.jsx';
 import { CourseManager } from './pages/CourseManager.jsx';
-import { TestimonialManager } from './pages/TestimonialManager.jsx';
-import { RequestCRM } from './pages/RequestCRM.jsx';
-import { CustomOrdersManager } from './pages/CustomOrdersManager.jsx';
 import { MediaLibrary } from './pages/MediaLibrary.jsx';
+import { TestimonialManager } from './pages/TestimonialManager.jsx';
 import { SettingsPanel } from './pages/SettingsPanel.jsx';
-import { PricingManager } from './pages/PricingManager.jsx';
-import { SkillManager } from './pages/SkillManager.jsx';
 
-import { playClickSound, playHoverSound } from '../../utils/audio.js';
-import { api } from '../../api.js';
+const MENU_ITEMS = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'clients', label: 'Clients CRM', icon: Users },
+  { id: 'enquiries', label: 'Enquiries & Quotes', icon: Inbox },
+  { id: 'projects', label: 'Projects', icon: FolderKanban },
+  { id: 'orders', label: 'Orders & Payments', icon: Receipt },
+  { id: 'products', label: 'Products CMS', icon: Package },
+  { id: 'work', label: 'Work / Portfolio', icon: Briefcase },
+  { id: 'students', label: 'Students', icon: GraduationCap },
+  { id: 'academy', label: 'Academy Courses', icon: BookOpen },
+  { id: 'chat', label: 'Team Chat', icon: MessageSquare },
+  { id: 'media', label: 'Media & Reviews', icon: ImageIcon },
+  { id: 'settings', label: 'Settings & RBAC', icon: Settings },
+];
 
-class DashboardErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
-  static getDerivedStateFromError(error) {
-    return { hasError: true, error };
-  }
-  componentDidCatch(error, errorInfo) {
-    console.error('[Dashboard Tab Error]', error, errorInfo);
-  }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div style={{ padding: 40, textAlign: 'center', backgroundColor: 'rgba(255,45,85,0.05)', borderRadius: 20, border: '1px solid rgba(255,45,85,0.3)', margin: 20 }}>
-          <h3 style={{ color: '#ff2d55', fontFamily: "'Bebas Neue', sans-serif", fontSize: '2rem', margin: '0 0 8px' }}>
-            {this.props.title || 'SECTION ERROR'}
-          </h3>
-          <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.9rem', margin: '0 0 16px' }}>
-            {this.state.error?.message || 'Something went wrong loading this tab.'}
-          </p>
-          <button
-            onClick={() => this.setState({ hasError: false, error: null })}
-            style={{ padding: '10px 24px', borderRadius: 10, background: '#ff2d55', color: '#fff', border: 'none', fontWeight: 700, cursor: 'pointer' }}
-          >
-            Retry Loading
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
+export function TeamDashboard({
+  user,
+  onBack,
+  showToast,
+  onPortfolioChanged,
+  onProductsChanged,
+}) {
+  const [activeTab, setActiveTab] = useState('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
-export function TeamDashboard({ user, onBack, showToast, onPortfolioChanged, onProductsChanged }) {
-  const [activeNav, setActiveNav] = useState('dashboard');
-  const [analytics, setAnalytics] = useState({});
+  const [orders, setOrders] = useState([]);
   const [portfolio, setPortfolio] = useState([]);
   const [products, setProducts] = useState([]);
   const [courses, setCourses] = useState([]);
-  const [inquiries, setInquiries] = useState([]);
   const [testimonials, setTestimonials] = useState([]);
-  const [skills, setSkills] = useState([]);
   const [settings, setSettings] = useState({});
-  const [activities, setActivities] = useState([]);
-  const [projects, setProjects] = useState([]);
 
-  // Global Search state
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState([]);
-  const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+  // Team Chat state
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatInput, setChatInput] = useState('');
+  const chatFileRef = useRef(null);
 
-  const loadAllData = useCallback(async () => {
-    try {
-      const [analyticsRes, portfolioRes, productsRes, testimonialsRes, coursesRes, inquiriesRes, settingsRes, actRes, skillsRes, projectsRes] = await Promise.all([
-        api.getAnalytics().catch(() => ({ analytics: {} })),
-        api.getPublicPortfolio().catch(() => ({ portfolio: [] })),
-        api.getProducts().catch(() => ({ products: [] })),
-        api.getAllTestimonials().catch(() => ({ testimonials: [] })),
-        api.getAllCourses().catch(() => ({ courses: [] })),
-        api.getInquiries().catch(() => ({ inquiries: [] })),
-        api.getSettings().catch(() => ({ settings: {} })),
-        api.getActivities().catch(() => ({ activities: [] })),
-        api.getSkills().catch(() => ({ skills: [] })),
-        api.getProjects().catch(() => ({ projects: [] }))
-      ]);
+  // Assignment creation drawer inside Academy tab
+  const [assignments, setAssignments] = useState([]);
+  const [asgCourseId, setAsgCourseId] = useState('');
+  const [asgTitle, setAsgTitle] = useState('');
+  const [asgInstructions, setAsgInstructions] = useState('');
 
-      setAnalytics(analyticsRes.analytics || {});
-      setPortfolio(portfolioRes.portfolio || []);
-      setProducts(productsRes.products || []);
-      setTestimonials(testimonialsRes.testimonials || []);
-      setCourses(coursesRes.courses || []);
-      setInquiries(inquiriesRes.inquiries || []);
-      setSettings(settingsRes.settings || {});
-      setActivities(actRes.activities || []);
-      setSkills(skillsRes.skills || []);
-      setProjects(projectsRes.projects || []);
-    } catch (e) {
-      showToast(e.message || 'Failed to sync with MongoDB database.');
-    }
-  }, [showToast]);
+  const loadAll = useCallback(async () => {
+    const [projRes, workRes, prodRes, courseRes, testRes, setRes, chatRes, asgRes] = await Promise.all([
+      api.getProjects().catch(() => ({ projects: [] })),
+      api.getWork().catch(() => []),
+      api.getProductsByDivision('', true).catch(() => ({ products: [] })),
+      api.getAllCourses().catch(() => api.getCourses().catch(() => ({ courses: [] }))),
+      api.getTestimonials().catch(() => ({ testimonials: [] })),
+      api.getSettings().catch(() => ({ settings: {} })),
+      api.getTeamChatMessages().catch(() => ({ messages: [] })),
+      api.getAssignments().catch(() => ({ assignments: [] })),
+    ]);
+
+    setOrders(projRes?.projects || []);
+    setPortfolio(Array.isArray(workRes) ? workRes : workRes?.portfolio || []);
+    const prodList = Array.isArray(prodRes) ? prodRes : prodRes?.products || [];
+    setProducts(prodList);
+    const crs = Array.isArray(courseRes) ? courseRes : courseRes?.courses || [];
+    setCourses(crs);
+    if (!asgCourseId && crs.length > 0) setAsgCourseId(crs[0].id);
+    setTestimonials(testRes?.testimonials || []);
+    setSettings(setRes?.settings || {});
+    setChatMessages(chatRes?.messages || []);
+    setAssignments(asgRes?.assignments || []);
+  }, [asgCourseId]);
 
   useEffect(() => {
-    loadAllData();
-  }, [loadAllData]);
+    const t = setTimeout(() => {
+      loadAll();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [loadAll]);
 
-  // Listen for real-time inquiries via socket.io
   useEffect(() => {
     const socket = io(window.location.origin);
-    
-    socket.on('newInquiry', (inquiry) => {
-      showToast(`New inquiry received from ${inquiry.name}!`);
-      loadAllData(); // refresh data
+    socket.on('teamChatMessage', (msg) => {
+      setChatMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
     });
+    return () => socket.disconnect();
+  }, []);
 
-    return () => {
-      socket.disconnect();
-    };
-  }, [loadAllData, showToast]);
-
-  // Handle Global Search input
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults([]);
-      setShowSearchDropdown(false);
-      return;
+  const handleSendTeamChat = async () => {
+    if (!chatInput.trim()) return;
+    try {
+      await api.sendTeamChatMessage(chatInput.trim());
+      setChatInput('');
+    } catch (err) {
+      if (showToast) showToast(err.message || 'Send failed.');
     }
-    const timer = setTimeout(async () => {
-      try {
-        const res = await api.globalSearch(searchQuery);
-        setSearchResults(res.results || []);
-        setShowSearchDropdown(true);
-      } catch (_err) {
-        setSearchResults([]);
-      }
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
+  };
 
-  // Active / pending client orders (Delivered or Finished orders are excluded from notifications)
-  const activeOrdersCount = projects.filter(p => {
-    const st = (p.status || '').toLowerCase();
-    const ps = (p.projectState || '').toLowerCase();
-    return st !== 'delivered' && st !== 'completed' && ps !== 'finished';
-  }).length;
+  const handleUploadTeamFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const fd = new FormData();
+      fd.append('files', file);
+      await api.uploadTeamChatFiles(fd);
+      if (showToast) showToast('File shared to Team Chat.');
+    } catch {
+      if (showToast) showToast('Upload failed.');
+    }
+    e.target.value = '';
+  };
 
-  // Pending / new inquiries from contact transmissions & custom briefs
-  const pendingTransmissionsCount = inquiries.filter(i => (i.status || 'New') === 'New').length;
-
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'products', label: 'Products CMS', icon: Package, badge: products.length },
-    { id: 'portfolio', label: 'Portfolio CMS', icon: FolderGit2, badge: portfolio.length },
-    { id: 'courses', label: 'Courses LMS', icon: BookOpen, badge: courses.length },
-    { id: 'testimonials', label: 'Testimonials', icon: Star, badge: testimonials.length },
-    { id: 'skills', label: 'Services & Pricing', icon: Layers, badge: skills.length },
-    { id: 'requests', label: 'Client Requests', icon: Inbox, badge: activeOrdersCount > 0 ? activeOrdersCount : undefined, badgeColor: '#ff2d55' },
-    { id: 'transmissions', label: 'Custom & Transmissions', icon: Send, badge: pendingTransmissionsCount > 0 ? pendingTransmissionsCount : undefined, badgeColor: '#ff2d55' },
-    { id: 'media', label: 'Media Library', icon: ImageIcon, badge: (portfolio.length + courses.length) || undefined },
-    { id: 'settings', label: 'Settings', icon: Settings }
-  ];
-
-  // Scroll to top of main panel when nav changes
-  useEffect(() => {
-    const mainPanel = document.getElementById('team-dashboard-main');
-    if (mainPanel) mainPanel.scrollTo(0, 0);
-  }, [activeNav]);
+  const handleCreateAssignment = async (e) => {
+    e.preventDefault();
+    if (!asgCourseId || !asgTitle.trim()) return;
+    try {
+      await api.createAssignment({
+        courseId: asgCourseId,
+        title: asgTitle.trim(),
+        instructions: asgInstructions.trim(),
+      });
+      setAsgTitle('');
+      setAsgInstructions('');
+      if (showToast) showToast('Course assignment published.');
+      await loadAll();
+    } catch (err) {
+      if (showToast) showToast(err.message || 'Could not create assignment.');
+    }
+  };
 
   return (
-    <div className="team-dashboard-wrap" style={{ display: 'flex', height: 'calc(100vh - 100px)', backgroundColor: '#0c0c10', color: '#ffffff', fontFamily: "'Inter', sans-serif" }}>
-      {/* Sidebar Navigation */}
+    <div style={{ display: 'flex', minHeight: '100dvh', backgroundColor: '#050507', color: '#FFFFFF' }}>
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          style={{ position: 'fixed', inset: 0, zIndex: 99, background: 'rgba(0,0,0,0.65)' }}
+        />
+      )}
+
+      {/* Left Fixed/Drawer SaaS Sidebar */}
       <aside
-        className="team-dashboard-aside"
+        className={`aw-admin-sidebar ${sidebarOpen ? 'open' : ''}`}
         style={{
-          width: 280,
-          backgroundColor: 'rgba(10, 10, 14, 0.95)',
-          borderRight: '1px solid rgba(255, 45, 85, 0.25)',
-          backdropFilter: 'blur(30px)',
+          width: 256,
+          flexShrink: 0,
+          backgroundColor: '#09090D',
+          borderRight: '1px solid rgba(255,255,255,0.08)',
+          padding: '20px 14px',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          padding: '24px 16px',
-          position: 'sticky',
-          top: 0,
-          height: '100vh',
-          zIndex: 100
+          gap: 18,
         }}
       >
         <div>
-          {/* Brand Header */}
-          <div style={{ padding: '0 12px 24px', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', marginBottom: 20 }}>
-            <span style={{ fontSize: '0.65rem', fontFamily: 'monospace', color: '#ff2d55', letterSpacing: '0.2em' }}>
-              ADMIN CONTROL CENTER
-            </span>
-            <h1 style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '2rem', color: '#ffffff', margin: '4px 0 0', letterSpacing: '0.04em' }}>
-              ASSETS WEBER
-            </h1>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 8px 18px', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <img src={LOGO_URL} alt="Assets Weber" style={{ width: 28, height: 28, objectFit: 'contain' }} />
+              <div>
+                <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: '1.15rem', letterSpacing: '0.14em' }}>ASSETS WEBER</div>
+                <div style={{ fontFamily: 'monospace', fontSize: '0.6rem', color: '#FF174F' }}>UNIFIED ADMIN OS</div>
+              </div>
+            </div>
+            <button type="button" className="aw-admin-mobile-close" onClick={() => setSidebarOpen(false)} style={{ display: 'none', background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
+              <X size={18} />
+            </button>
           </div>
 
-          {/* Navigation Links */}
-          <nav className="team-dashboard-nav" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {navItems.map((item) => {
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 14 }}>
+            {MENU_ITEMS.map((item) => {
               const Icon = item.icon;
-              const isActive = activeNav === item.id;
+              const active = activeTab === item.id;
               return (
                 <button
                   key={item.id}
+                  type="button"
                   onClick={() => {
-                    playClickSound();
-                    setActiveNav(item.id);
+                    setActiveTab(item.id);
+                    setSidebarOpen(false);
                   }}
-                  onMouseEnter={playHoverSound}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '12px 16px',
-                    borderRadius: 12,
-                    backgroundColor: isActive ? 'rgba(255, 45, 85, 0.15)' : 'transparent',
-                    border: `1px solid ${isActive ? 'rgba(255, 45, 85, 0.4)' : 'transparent'}`,
-                    color: isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.65)',
-                    fontWeight: isActive ? 700 : 500,
-                    fontSize: '0.9rem',
+                    gap: 10,
+                    padding: '10px 12px',
+                    borderRadius: 7,
+                    border: active ? '1px solid rgba(255,23,79,0.4)' : '1px solid transparent',
+                    background: active ? 'rgba(255,23,79,0.14)' : 'transparent',
+                    color: active ? '#FFFFFF' : '#92929B',
+                    fontSize: '0.84rem',
+                    fontWeight: active ? 600 : 500,
                     cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    textAlign: 'left'
+                    textAlign: 'left',
+                    transition: 'all 0.15s ease',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <Icon size={18} color={isActive ? '#ff2d55' : 'rgba(255,255,255,0.65)'} />
-                    <span>{item.label}</span>
-                  </div>
-
-                  {item.badge !== undefined && item.badge !== 0 && (
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                        backgroundColor: item.badgeColor || 'rgba(255, 255, 255, 0.1)',
-                        color: '#ffffff',
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        fontFamily: 'monospace'
-                      }}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
+                  <Icon size={16} color={active ? '#FF174F' : '#92929B'} />
+                  <span>{item.label}</span>
                 </button>
               );
             })}
           </nav>
         </div>
 
-        {/* User Profile & Back to Platform */}
-        <div style={{ paddingTop: 16, borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 12px' }}>
-            <div style={{ width: 36, height: 36, borderRadius: '50%', backgroundColor: 'rgba(255, 45, 85, 0.2)', border: '1px solid #ff2d55', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, color: '#ff2d55' }}>
-              {(user?.name || 'Admin').slice(0, 2).toUpperCase()}
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: '0.88rem', color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {user?.name || 'Team Leader'}
-              </div>
-              <div style={{ fontSize: '0.72rem', color: '#ff2d55', fontFamily: 'monospace' }}>MongoDB Sync Active</div>
-            </div>
+        <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px 12px', fontSize: '0.78rem', color: '#92929B' }}>
+            <ShieldCheck size={14} color="#34D399" />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {user?.name || 'Admin'} ({user?.adminRole || 'Admin'})
+            </span>
           </div>
-
           <button
-            onClick={() => {
-              playClickSound();
-              onBack();
-            }}
-            onMouseEnter={playHoverSound}
+            type="button"
+            onClick={onBack}
             style={{
-              padding: '10px 14px',
-              borderRadius: 10,
-              backgroundColor: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              color: 'rgba(255, 255, 255, 0.8)',
-              fontSize: '0.82rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
+              width: '100%',
+              display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 8
+              gap: 8,
+              padding: '9px 12px',
+              borderRadius: 7,
+              border: '1px solid rgba(255,255,255,0.12)',
+              background: '#111116',
+              color: '#fff',
+              fontSize: '0.8rem',
+              cursor: 'pointer',
             }}
           >
-            <ArrowLeft size={16} /> Exit to Main Website
+            <ArrowLeft size={14} /> Exit to Website
           </button>
         </div>
       </aside>
 
-      {/* Main Panel Content */}
-      <main id="team-dashboard-main" className="team-dashboard-main" style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflowY: 'auto' }}>
-        {/* Top bar with Global Search & Quick Notifications */}
+      {/* Main Content Panel */}
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <header
           style={{
-            height: 72,
-            padding: '0 32px',
-            backgroundColor: 'rgba(10, 10, 14, 0.8)',
-            borderBottom: '1px solid rgba(255, 45, 85, 0.2)',
-            backdropFilter: 'blur(20px)',
+            padding: '14px 24px',
+            borderBottom: '1px solid rgba(255,255,255,0.07)',
+            background: '#08080C',
             display: 'flex',
-            alignItems: 'center',
             justifyContent: 'space-between',
-            position: 'sticky',
-            top: 0,
-            zIndex: 90
+            alignItems: 'center',
+            gap: 12,
           }}
         >
-          {/* Global Search Input */}
-          <div style={{ position: 'relative', width: 360 }}>
-            <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)' }} />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Global Search (Portfolio, Courses, CRM)..."
-              style={{
-                width: '100%',
-                padding: '9px 14px 9px 40px',
-                borderRadius: 12,
-                backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                color: '#ffffff',
-                fontSize: '0.85rem',
-                outline: 'none'
-              }}
-            />
-
-            {/* Instant Search Dropdown */}
-            {showSearchDropdown && searchResults.length > 0 && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: '120%',
-                  left: 0,
-                  right: 0,
-                  backgroundColor: 'rgba(14, 14, 20, 0.95)',
-                  border: '1px solid rgba(255, 45, 85, 0.4)',
-                  borderRadius: 16,
-                  padding: 12,
-                  backdropFilter: 'blur(24px)',
-                  boxShadow: '0 20px 50px rgba(0,0,0,0.9)',
-                  zIndex: 999
-                }}
-              >
-                <div style={{ fontSize: '0.7rem', color: '#ff2d55', fontFamily: 'monospace', paddingBottom: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', marginBottom: 8 }}>
-                  SEARCH RESULTS ({searchResults.length})
-                </div>
-                {searchResults.map((res, i) => (
-                  <div
-                    key={i}
-                    onClick={() => {
-                      setShowSearchDropdown(false);
-                      setSearchQuery('');
-                      if (res.type === 'Portfolio') setActiveNav('portfolio');
-                      if (res.type === 'Course') setActiveNav('courses');
-                      if (res.type === 'Testimonial') setActiveNav('testimonials');
-                      if (res.type === 'Request') setActiveNav('requests');
-                    }}
-                    style={{ padding: '8px 12px', borderRadius: 8, cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                    className="search-item-hover"
-                  >
-                    <div>
-                      <div style={{ color: '#fff', fontSize: '0.85rem', fontWeight: 600 }}>{res.title}</div>
-                      <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.75rem' }}>{res.subtitle}</div>
-                    </div>
-                    <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: 4, backgroundColor: 'rgba(255,45,85,0.2)', color: '#ff2d55', fontFamily: 'monospace' }}>
-                      {res.type}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button
+              type="button"
+              className="aw-admin-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+              style={{ display: 'none', background: '#111116', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 6, color: '#fff', padding: 7, cursor: 'pointer' }}
+              aria-label="Open menu"
+            >
+              <Menu size={18} />
+            </button>
+            <span style={{ fontFamily: 'monospace', fontSize: '0.74rem', color: '#92929B', letterSpacing: '0.1em' }}>
+              ADMIN // {MENU_ITEMS.find((m) => m.id === activeTab)?.label.toUpperCase()}
+            </span>
           </div>
-
-          {/* Quick Notification Bell */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <div style={{ position: 'relative', cursor: 'pointer' }} onClick={() => setActiveNav('requests')}>
-              <Bell size={20} color="rgba(255,255,255,0.8)" />
-              {inquiries.filter((i) => i.status === 'New').length > 0 && (
-                <span style={{ position: 'absolute', top: -4, right: -4, width: 8, height: 8, borderRadius: '50%', backgroundColor: '#ff2d55', boxShadow: '0 0 10px #ff2d55' }} />
-              )}
-            </div>
+          <div style={{ fontFamily: 'monospace', fontSize: '0.72rem', color: '#34D399' }}>
+            MONGODB CONNECTED
           </div>
         </header>
 
-        {/* Dynamic Page Rendering */}
-        <div style={{ padding: 32, flex: 1, position: 'relative', zIndex: 1 }}>
-          {activeNav === 'dashboard' && (
-            <DashboardOverview
-              analytics={analytics}
-              portfolio={portfolio}
-              courses={courses}
-              inquiries={inquiries}
-              testimonials={testimonials}
-              activities={activities}
-              onNavigateTab={(tab) => setActiveNav(tab)}
+        <main style={{ padding: 'clamp(18px, 3vw, 32px)', maxWidth: 1360, width: '100%' }}>
+          {activeTab === 'overview' && (
+            <DashboardOverview showToast={showToast} onSwitchTab={setActiveTab} />
+          )}
+
+          {activeTab === 'clients' && (
+            <ClientsManager showToast={showToast} />
+          )}
+
+          {activeTab === 'enquiries' && (
+            <EnquiriesQuotationsManager showToast={showToast} onRefreshAll={loadAll} />
+          )}
+
+          {activeTab === 'projects' && (
+            <ProjectsManager orders={orders} onLoad={loadAll} showToast={showToast} />
+          )}
+
+          {activeTab === 'orders' && (
+            <OrdersPaymentsManager orders={orders} showToast={showToast} />
+          )}
+
+          {activeTab === 'products' && (
+            <ProductsManager
+              products={products}
+              onLoad={loadAll}
+              showToast={showToast}
+              onProductsChanged={onProductsChanged}
             />
           )}
 
-          {activeNav === 'products' && (
-            <DashboardErrorBoundary title="PRODUCTS CMS">
-              <ProductsManager
-                products={products}
-                onLoad={loadAllData}
-                showToast={showToast}
-                onProductsChanged={onProductsChanged}
-              />
-            </DashboardErrorBoundary>
-          )}
-
-          {activeNav === 'portfolio' && (
-            <PortfolioManager
+          {activeTab === 'work' && (
+            <WorkManager
               portfolio={portfolio}
-              onLoad={loadAllData}
+              onLoad={loadAll}
               showToast={showToast}
               onPortfolioChanged={onPortfolioChanged}
             />
           )}
 
-          {activeNav === 'courses' && (
-            <CourseManager
-              courses={courses}
-              onLoad={loadAllData}
-              showToast={showToast}
-            />
+          {activeTab === 'students' && (
+            <StudentsManager courses={courses} showToast={showToast} />
           )}
 
-          {activeNav === 'testimonials' && (
-            <TestimonialManager
-              testimonials={testimonials}
-              onLoad={loadAllData}
-              showToast={showToast}
-            />
+          {activeTab === 'academy' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+              <CourseManager courses={courses} onLoad={loadAll} showToast={showToast} />
+
+              {/* Academy Assignments Manager */}
+              <div style={{ padding: 22, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <h3 style={{ margin: '0 0 12px', color: '#fff', fontSize: '1.2rem' }}>
+                  Course Assignments &amp; Student Submissions ({assignments.length})
+                </h3>
+                <form onSubmit={handleCreateAssignment} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, marginBottom: 18 }}>
+                  <select value={asgCourseId} onChange={(e) => setAsgCourseId(e.target.value)} style={{ padding: 9, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff' }}>
+                    {courses.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+                  </select>
+                  <input value={asgTitle} onChange={(e) => setAsgTitle(e.target.value)} placeholder="Assignment title" style={{ padding: 9, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff' }} />
+                  <input value={asgInstructions} onChange={(e) => setAsgInstructions(e.target.value)} placeholder="Practical instructions..." style={{ padding: 9, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff' }} />
+                  <button type="submit" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '9px 14px', borderRadius: 6, border: 'none', background: '#FF174F', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                    <Plus size={14} /> Add Assignment
+                  </button>
+                </form>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {assignments.map((a) => (
+                    <div key={a.id} style={{ padding: 14, borderRadius: 8, background: '#07070A', border: '1px solid rgba(255,255,255,0.07)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <strong style={{ color: '#fff' }}>{a.title}</strong>
+                        <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', color: '#92929B' }}>
+                          {(a.submissions || []).length} submissions
+                        </span>
+                      </div>
+                      {(a.submissions || []).map((sub, i) => (
+                        <div key={i} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingTop: 6, fontSize: '0.82rem', color: '#D4D4DC' }}>
+                          <span>{sub.studentName} ({sub.studentEmail}) — <a href={sub.submissionUrl} target="_blank" rel="noreferrer" style={{ color: '#FF174F' }}>{sub.submissionUrl}</a></span>
+                          {sub.status !== 'approved' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await api.reviewAssignment(a.id, sub.studentId, { status: 'approved', feedback: 'Approved by instructor' });
+                                if (showToast) showToast('Submission approved.');
+                                loadAll();
+                              }}
+                              style={{ padding: '4px 10px', borderRadius: 4, border: '1px solid rgba(52,211,153,0.4)', background: 'rgba(52,211,153,0.1)', color: '#34D399', fontSize: '0.74rem', cursor: 'pointer' }}
+                            >
+                              Approve
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
           )}
 
-          {activeNav === 'requests' && (
-            <DashboardErrorBoundary title="CLIENT REQUESTS">
-              <RequestCRM
-                projects={projects}
-                inquiries={inquiries}
-                onLoad={loadAllData}
-                showToast={showToast}
-                settings={settings}
-              />
-            </DashboardErrorBoundary>
+          {activeTab === 'chat' && (
+            <div style={{ padding: 22, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <h3 style={{ margin: '0 0 14px', color: '#fff' }}>Internal Engineering &amp; Team Chat</h3>
+              <div style={{ height: 380, overflowY: 'auto', padding: 14, borderRadius: 8, background: '#060608', border: '1px solid rgba(255,255,255,0.07)', display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
+                {chatMessages.map((m) => (
+                  <div key={m.id} style={{ padding: '10px 14px', borderRadius: 8, background: '#111116', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#FF174F', marginBottom: 4 }}>{m.senderName || 'Team'}</div>
+                    <div style={{ color: '#fff', fontSize: '0.9rem' }}>{m.text}</div>
+                    {m.fileUrl && <a href={mediaUrl(m.fileUrl)} target="_blank" rel="noreferrer" style={{ fontSize: '0.78rem', color: '#34D399' }}>Attachment</a>}
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input type="file" ref={chatFileRef} style={{ display: 'none' }} onChange={handleUploadTeamFile} />
+                <button type="button" onClick={() => chatFileRef.current?.click()} style={{ padding: '10px 12px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.12)', background: '#111116', color: '#fff', cursor: 'pointer' }}>
+                  <Paperclip size={15} />
+                </button>
+                <input
+                  value={chatInput}
+                  onChange={(e) => setChatInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleSendTeamChat()}
+                  placeholder="Broadcast message to engineering team..."
+                  style={{ flex: 1, padding: '10px 14px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.12)', background: '#111116', color: '#fff' }}
+                />
+                <button type="button" onClick={handleSendTeamChat} style={{ padding: '10px 18px', borderRadius: 6, border: 'none', background: '#FF174F', color: '#fff', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Send size={14} /> Send
+                </button>
+              </div>
+            </div>
           )}
 
-          {activeNav === 'transmissions' && (
-            <DashboardErrorBoundary title="CUSTOM ORDERS & TRANSMISSIONS">
-              <CustomOrdersManager
-                inquiries={inquiries}
-                projects={projects}
-                onLoad={loadAllData}
-                showToast={showToast}
-              />
-            </DashboardErrorBoundary>
+          {activeTab === 'media' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
+              <MediaLibrary portfolio={portfolio} orders={orders} courses={courses} showToast={showToast} />
+              <TestimonialManager testimonials={testimonials} onLoad={loadAll} showToast={showToast} />
+            </div>
           )}
 
-          {(activeNav === 'skills' || activeNav === 'pricing') && (
-            <DashboardErrorBoundary title="SERVICES & PRICING MANAGER">
-              <SkillManager showToast={showToast} onLoad={loadAllData} />
-            </DashboardErrorBoundary>
+          {activeTab === 'settings' && (
+            <SettingsPanel settings={settings} onLoad={loadAll} showToast={showToast} />
           )}
-
-          {activeNav === 'media' && (
-            <MediaLibrary
-              showToast={showToast}
-            />
-          )}
-
-          {activeNav === 'settings' && (
-            <SettingsPanel
-              settings={settings}
-              onLoad={loadAllData}
-              showToast={showToast}
-            />
-          )}
-        </div>
-      </main>
+        </main>
+      </div>
 
       <style>{`
-        .search-item-hover:hover {
-          background-color: rgba(255, 45, 85, 0.15) !important;
+        @media (max-width: 960px) {
+          .aw-admin-sidebar {
+            position: fixed;
+            left: -270px;
+            top: 0;
+            bottom: 0;
+            z-index: 100;
+            transition: left 0.25s ease;
+          }
+          .aw-admin-sidebar.open {
+            left: 0;
+          }
+          .aw-admin-mobile-close,
+          .aw-admin-menu-btn {
+            display: inline-grid !important;
+            place-items: center;
+          }
         }
       `}</style>
     </div>

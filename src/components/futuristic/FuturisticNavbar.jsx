@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { LOGO_URL, COMPANY_NAME } from '../../data/siteData.js';
-import { SOLUTION_DIVISIONS } from '../../data/divisions.js';
 import { playHoverSound, playClickSound, toggleAudioMute, isAudioMuted } from '../../utils/audio.js';
 import { LogOut, Volume2, VolumeX, Menu, X, ArrowUpRight } from 'lucide-react';
 
@@ -9,11 +8,11 @@ const navLinkStyle = (active) => ({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 5,
-  padding: '8px 10px',
+  padding: '7px 8px',
   borderRadius: 5,
   fontFamily: 'var(--aw-font-mono)',
-  fontSize: '0.72rem',
-  letterSpacing: '0.07em',
+  fontSize: '0.67rem',
+  letterSpacing: '0.06em',
   textTransform: 'uppercase',
   textDecoration: 'none',
   whiteSpace: 'nowrap',
@@ -53,21 +52,13 @@ export function FuturisticNavbar({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  const DIVISION_NAV_LABELS = {
-    software: 'Software Tech',
-    hardware: 'Hardware Tech',
-    creative: 'Creative Tech',
-  };
-
   const navItems = [
     { label: 'Home', pageKey: 'home', path: '/' },
-    ...SOLUTION_DIVISIONS.map((d) => ({
-      label: DIVISION_NAV_LABELS[d.id] || d.name,
-      pageKey: d.pageKey,
-      path: d.path,
-    })),
-    { label: 'Products', pageKey: 'products', path: '/products' },
-    { label: 'Academy', pageKey: 'learning', path: '/academy' },
+    { label: 'Software Technology', pageKey: 'software-technology', path: '/software-technology' },
+    { label: 'Hardware Technology', pageKey: 'hardware-technology', path: '/hardware-technology' },
+    { label: 'Creative Technology', pageKey: 'creative-technology', path: '/creative-technology' },
+    { label: 'Work', pageKey: 'work', path: '/work' },
+    { label: 'Academy', pageKey: 'academy', path: '/academy' },
     { label: 'About', pageKey: 'about', path: '/about' },
   ];
 
@@ -80,10 +71,11 @@ export function FuturisticNavbar({
   };
 
   const isNavActive = (item) => {
-    if (item.pageKey === 'learning' && (page === 'learning' || page === 'academy')) {
-      return true;
-    }
-    return page.toLowerCase() === item.pageKey;
+    const p = (page || 'home').toLowerCase();
+    if (item.pageKey === 'software-technology' && (p === 'software-technology' || p === 'software-solutions' || p === 'solutions')) return true;
+    if (item.pageKey === 'academy' && (p === 'learning' || p === 'academy')) return true;
+    if (item.pageKey === 'work' && (p === 'work' || p === 'work-detail' || p === 'portfolio')) return true;
+    return p === item.pageKey;
   };
 
   const handleAudioToggle = () => {
@@ -100,7 +92,7 @@ export function FuturisticNavbar({
           top: scrolled ? 10 : 14,
           left: '50%',
           transform: 'translateX(-50%)',
-          width: scrolled ? 'min(95%, 1540px)' : 'min(96%, 1580px)',
+          width: scrolled ? 'min(calc(100vw - 16px), 1540px)' : 'min(calc(100vw - 16px), 1580px)',
           zIndex: 9999,
           transition: 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)',
         }}

@@ -58,6 +58,12 @@ export async function createDatabase() {
   const activities = db.collection('activities')
   const clientChatMessages = db.collection('client_chat_messages')
   const products = db.collection('products')
+  const quotations = db.collection('quotations')
+  const invoices = db.collection('invoices')
+  const enrolments = db.collection('enrolments')
+  const assignments = db.collection('assignments')
+  const certificates = db.collection('certificates')
+  const auditLogs = db.collection('audit_logs')
 
   // Automatic migration for outdated team_id_1_role_1 index & data backfill
   try {
@@ -119,6 +125,16 @@ export async function createDatabase() {
     clientChatMessages.createIndex({ user_id: 1, created_at: 1 }),
     // Products Index
     products.createIndex({ division: 1, created_at: -1 }),
+    // Ecosystem Indexes
+    quotations.createIndex({ enquiry_id: 1 }),
+    quotations.createIndex({ client_id: 1, created_at: -1 }),
+    invoices.createIndex({ project_id: 1 }),
+    invoices.createIndex({ client_id: 1, issued_at: -1 }),
+    enrolments.createIndex({ user_id: 1, course_id: 1 }, { unique: true }),
+    assignments.createIndex({ course_id: 1, created_at: -1 }),
+    certificates.createIndex({ certificate_code: 1 }, { unique: true }),
+    certificates.createIndex({ user_id: 1, course_id: 1 }),
+    auditLogs.createIndex({ created_at: -1 }),
   ])
 
   await seedDefaultSettings(siteSettings)
@@ -152,6 +168,12 @@ export async function createDatabase() {
     activities,
     clientChatMessages,
     products,
+    quotations,
+    invoices,
+    enrolments,
+    assignments,
+    certificates,
+    auditLogs,
   })
 
   return {
@@ -273,6 +295,12 @@ function makeRepository(client, collections) {
     activities,
     clientChatMessages,
     products,
+    quotations,
+    invoices,
+    enrolments,
+    assignments,
+    certificates,
+    auditLogs,
   } = collections
 
   async function hydrateProject(row) {
@@ -287,6 +315,10 @@ function makeRepository(client, collections) {
       id: row.id,
       clientId: row.client_id,
       clientName: clientUser?.name || '',
+      clientEmail: clientUser?.email || '',
+      division: row.division || 'general',
+      enquiryId: row.enquiry_id || null,
+      enquiryCode: row.enquiry_code || null,
       service: row.service,
       title: row.title,
       description: row.description,
@@ -302,6 +334,10 @@ function makeRepository(client, collections) {
       razorpayOrderId: row.razorpay_order_id,
       razorpayPaymentId: row.razorpay_payment_id,
       deliveryLink: row.delivery_link || '',
+      deliverables: row.deliverables || [],
+      assignedTo: row.assigned_to || null,
+      deadline: row.deadline || null,
+      internalNotes: row.internal_notes || '',
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }
@@ -498,11 +534,12 @@ function makeRepository(client, collections) {
       await notifications.updateMany({ user_id: userId }, { $set: { read: true } })
     },
 
-    // ── V1 Portfolio ──
+    // ── V1 Portfolio / Work ──
     // One public source ordered by publication time, newest first.
-    portfolio: async () => (await portfolioItems.find().sort({ created_at: -1 }).toArray()).map(portfolioRow),
+    portfolio: async () => (await portfolioItems.find().sort({ sort_order: 1, created_at: -1 }).toArray()).map(portfolioRow),
+    publishedWork: async () => (await portfolioItems.find({ published: { $ne: false } }).sort({ sort_order: 1, created_at: -1 }).toArray()).map(portfolioRow),
     portfolioByService: async (service) => (await portfolioItems.find({ service }).sort({ created_at: -1 }).toArray()).map(portfolioRow),
-    portfolioById: async (portfolioId) => portfolioRow(await portfolioItems.findOne({ id: portfolioId })),
+    portfolioById: async (portfolioId) => portfolioRow(await portfolioItems.findOne({ $or: [{ id: portfolioId }, { slug: portfolioId }] })),
     createPortfolio: async (item) => {
       const payload = { ...item, _id: item.id }
       await portfolioItems.insertOne(payload)
@@ -620,6 +657,9 @@ function makeRepository(client, collections) {
         ...project,
         _id: project.id,
         client_id: project.clientId,
+        division: project.division || 'general',
+        enquiry_id: project.enquiryId || null,
+        enquiry_code: project.enquiryCode || null,
         answers_json: project.answersJson,
         service_plan: project.servicePlan,
         payment_status: project.paymentStatus,
@@ -628,11 +668,20 @@ function makeRepository(client, collections) {
         project_state: project.projectState,
         razorpay_order_id: project.razorpayOrderId,
         razorpay_payment_id: project.razorpayPaymentId,
-        delivery_link: '',
+        delivery_link: project.deliveryLink || '',
+        deliverables: project.deliverables || [],
+        assigned_to: project.assignedTo || null,
+        deadline: project.deadline || null,
+        internal_notes: project.internalNotes || '',
         created_at: project.createdAt,
         updated_at: project.updatedAt,
       }
       delete payload.clientId
+      delete payload.enquiryId
+      delete payload.enquiryCode
+      delete payload.assignedTo
+      delete payload.internalNotes
+      delete payload.deliveryLink
       delete payload.answersJson
       delete payload.servicePlan
       delete payload.paymentStatus
@@ -649,6 +698,19 @@ function makeRepository(client, collections) {
       }
       await projectMessages.insertOne({ ...initialMessage, _id: initialMessage.id, project_id: initialMessage.projectId })
       return hydrateProject(await projects.findOne({ id: project.id }))
+    },
+    updateProjectMeta: async (projectId, data) => {
+      const set = { updated_at: now() }
+      if (data.status !== undefined) set.status = data.status
+      if (data.division !== undefined) set.division = data.division
+      if (data.assignedTo !== undefined) set.assigned_to = data.assignedTo
+      if (data.deadline !== undefined) set.deadline = data.deadline
+      if (data.internalNotes !== undefined) set.internal_notes = data.internalNotes
+      if (data.deliveryLink !== undefined) set.delivery_link = data.deliveryLink
+      if (data.deliverables !== undefined) set.deliverables = Array.isArray(data.deliverables) ? data.deliverables : []
+      if (data.status === 'Delivered' || data.status === 'Completed') set.project_state = 'finished'
+      await projects.updateOne({ id: projectId }, { $set: set })
+      return hydrateProject(await projects.findOne({ id: projectId }))
     },
     updateProjectDeliveryLink: async (projectId, deliveryLink) => {
       await projects.updateOne({ id: projectId }, { $set: { delivery_link: deliveryLink, updated_at: now() } })
@@ -781,6 +843,7 @@ function makeRepository(client, collections) {
         linkedin: data.linkedin ?? existing?.linkedin ?? '',
         portfolio_link: data.portfolioLink ?? data.portfolio_link ?? existing?.portfolio_link ?? '',
         resume_url: data.resumeUrl ?? data.resume_url ?? existing?.resume_url ?? '',
+        availability: data.availability ?? existing?.availability ?? 'available',
         updated_at: now(),
       }
       if (existing) {
@@ -1084,21 +1147,53 @@ function makeRepository(client, collections) {
     mentorshipBookingsForTeacher: async (teacherId) =>
       (await mentorshipBookings.find({ teacher_id: teacherId }).sort({ created_at: -1 }).toArray()).map(mentorshipBookingRow),
 
-    // ── Inquiries (V2) ──
-    allInquiries: async () => (await inquiries.find().sort({ created_at: -1 }).toArray()).map(inquiryRow),
+    // ── Inquiries & Unified Project Enquiry Engine ──
+    allInquiries: async (filters = {}) => {
+      const query = {}
+      if (filters.division && filters.division !== 'all') query.division = filters.division
+      if (filters.status && filters.status !== 'all') query.status = filters.status
+      return (await inquiries.find(query).sort({ created_at: -1 }).toArray()).map(inquiryRow)
+    },
+    inquiryById: async (inquiryId) => inquiryRow(await inquiries.findOne({ $or: [{ id: inquiryId }, { enquiry_code: inquiryId }] })),
+    inquiriesForClient: async (user) => {
+      const ors = [{ user_id: user.id }]
+      if (user.email) ors.push({ email: { $regex: `^${escapeRegExp(user.email.trim())}$`, $options: 'i' } })
+      return (await inquiries.find({ $or: ors }).sort({ created_at: -1 }).toArray()).map(inquiryRow)
+    },
     createInquiry: async (data) => {
+      const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+      const randPart = crypto.randomBytes(2).toString('hex').toUpperCase()
+      const enquiryCode = data.enquiryCode || `AW-ENQ-${datePart}-${randPart}`
+      const eid = id('inq')
       const item = {
-        id: id('inq'),
-        _id: id('inq'),
+        id: eid,
+        _id: eid,
+        enquiry_code: enquiryCode,
+        division: String(data.division || 'general').toLowerCase().trim(),
+        project_type: data.projectType?.trim() || data.service?.trim() || '',
+        user_id: data.userId || null,
         name: data.name?.trim() || '',
         email: data.email?.trim() || '',
         phone: data.phone?.trim() || '',
         company: data.company?.trim() || '',
-        service: data.service?.trim() || '',
-        budget: data.budget?.trim() || '',
+        service: data.service?.trim() || data.projectType?.trim() || data.division || '',
+        title: data.title?.trim() || data.projectConcept?.trim() || '',
         description: data.description?.trim() || '',
-        status: 'New',
+        features: Array.isArray(data.features) ? data.features : [],
+        preferred_tech: data.preferredTech?.trim() || '',
+        specs: data.specs?.trim() || '',
+        intended_application: data.intendedApplication?.trim() || '',
+        components: data.components?.trim() || '',
+        budget: data.budget?.trim() || '',
+        timeline: data.timeline?.trim() || '',
+        reference_links: Array.isArray(data.referenceLinks) ? data.referenceLinks : (data.driveLink ? [data.driveLink] : []),
+        attachments: Array.isArray(data.attachments) ? data.attachments : [],
+        additional_notes: data.additionalNotes?.trim() || '',
+        assigned_to: data.assignedTo || null,
+        converted_project_id: data.convertedProjectId || null,
+        status: data.status || 'New Enquiry',
         created_at: now(),
+        updated_at: now(),
       }
       await inquiries.insertOne(item)
       return inquiryRow(item)
@@ -1106,6 +1201,15 @@ function makeRepository(client, collections) {
     updateInquiryStatus: async (inquiryId, status) => {
       await inquiries.updateOne({ id: inquiryId }, { $set: { status, updated_at: now() } })
       return inquiryRow(await inquiries.findOne({ id: inquiryId }))
+    },
+    updateInquiry: async (inquiryId, data) => {
+      const set = { updated_at: now() }
+      if (data.status !== undefined) set.status = data.status
+      if (data.assignedTo !== undefined) set.assigned_to = data.assignedTo
+      if (data.convertedProjectId !== undefined) set.converted_project_id = data.convertedProjectId
+      if (data.additionalNotes !== undefined) set.additional_notes = data.additionalNotes
+      await inquiries.updateOne({ $or: [{ id: inquiryId }, { enquiry_code: inquiryId }] }, { $set: set })
+      return inquiryRow(await inquiries.findOne({ $or: [{ id: inquiryId }, { enquiry_code: inquiryId }] }))
     },
     deleteInquiry: async (inquiryId) => {
       await inquiries.deleteOne({ id: inquiryId })
@@ -1239,20 +1343,38 @@ function makeRepository(client, collections) {
     },
 
     // ── Proprietary Products CRUD ──
-    products: async () => (await products.find().sort({ featured: -1, created_at: -1 }).toArray()).map(productRow),
-    productById: async (productId) => productRow(await products.findOne({ $or: [{ id: productId }, { _id: productId }] })),
+    products: async (query = {}) => {
+      const filter = {}
+      if (query.division && query.division !== 'all') filter.division = query.division
+      if (query.publishedOnly) filter.published = { $ne: false }
+      return (await products.find(filter).sort({ featured: -1, created_at: -1 }).toArray()).map(productRow)
+    },
+    productById: async (productId) => productRow(await products.findOne({ $or: [{ id: productId }, { _id: productId }, { slug: productId }] })),
     createProduct: async (data) => {
       const pid = data.id || id('prod')
+      const slug = data.slug || String(data.name || pid).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') + '-' + pid.slice(-4)
       const item = {
         id: pid,
         _id: pid,
+        slug,
         name: data.name || '',
         division: data.division || 'software',
+        sub_group: data.subGroup || null,
         category: data.category || '',
         status: data.status || 'Live',
+        published: data.published !== undefined ? Boolean(data.published) : true,
         tagline: data.tagline || '',
         description: data.description || '',
         features: Array.isArray(data.features) ? data.features : [],
+        tech_stack: Array.isArray(data.techStack) ? data.techStack : [],
+        specs: Array.isArray(data.specs) ? data.specs : [],
+        plans: Array.isArray(data.plans) ? data.plans : [],
+        pricing_type: data.pricingType || 'custom',
+        price: data.price || '',
+        docs_url: data.docsUrl || '',
+        logo: data.logo || '',
+        screenshots: Array.isArray(data.screenshots) ? data.screenshots : [],
+        related_work_ids: Array.isArray(data.relatedWorkIds) ? data.relatedWorkIds : [],
         product_url: data.productUrl || '',
         app_store_url: data.appStoreUrl || '',
         play_store_url: data.playStoreUrl || '',
@@ -1268,17 +1390,29 @@ function makeRepository(client, collections) {
       return productRow(item)
     },
     updateProduct: async (productId, data) => {
-      const existing = await products.findOne({ $or: [{ id: productId }, { _id: productId }] })
+      const existing = await products.findOne({ $or: [{ id: productId }, { _id: productId }, { slug: productId }] })
       if (!existing) return null
       const targetId = existing.id || existing._id
       const payload = {
+        slug: data.slug !== undefined ? data.slug : existing.slug,
         name: data.name !== undefined ? data.name : existing.name,
         division: data.division !== undefined ? data.division : existing.division,
+        sub_group: data.subGroup !== undefined ? data.subGroup : existing.sub_group,
         category: data.category !== undefined ? data.category : existing.category,
         status: data.status !== undefined ? data.status : existing.status,
+        published: data.published !== undefined ? Boolean(data.published) : (existing.published !== false),
         tagline: data.tagline !== undefined ? data.tagline : existing.tagline,
         description: data.description !== undefined ? data.description : existing.description,
         features: data.features !== undefined ? data.features : (existing.features || []),
+        tech_stack: data.techStack !== undefined ? data.techStack : (existing.tech_stack || []),
+        specs: data.specs !== undefined ? data.specs : (existing.specs || []),
+        plans: data.plans !== undefined ? data.plans : (existing.plans || []),
+        pricing_type: data.pricingType !== undefined ? data.pricingType : existing.pricing_type,
+        price: data.price !== undefined ? data.price : existing.price,
+        docs_url: data.docsUrl !== undefined ? data.docsUrl : existing.docs_url,
+        logo: data.logo !== undefined ? data.logo : existing.logo,
+        screenshots: data.screenshots !== undefined ? data.screenshots : (existing.screenshots || []),
+        related_work_ids: data.relatedWorkIds !== undefined ? data.relatedWorkIds : (existing.related_work_ids || []),
         product_url: data.productUrl !== undefined ? data.productUrl : existing.product_url,
         app_store_url: data.appStoreUrl !== undefined ? data.appStoreUrl : existing.app_store_url,
         play_store_url: data.playStoreUrl !== undefined ? data.playStoreUrl : existing.play_store_url,
@@ -1523,7 +1657,393 @@ function makeRepository(client, collections) {
       if (!Array.isArray(idsArr) || idsArr.length === 0) return true
       if (colName === 'courses') await courses.updateMany({ id: { $in: idsArr } }, { $set: { published: Boolean(published), updated_at: now() } })
       return true
-    }
+    },
+
+    // ── Quotations ──
+    getQuotations: async (query = {}) => {
+      const filter = {}
+      if (query.clientId) filter.client_id = query.clientId
+      if (query.enquiryId) filter.enquiry_id = query.enquiryId
+      if (query.clientEmail) filter.client_email = query.clientEmail.toLowerCase().trim()
+      return (await quotations.find(filter).sort({ created_at: -1 }).toArray()).map(quotationRow)
+    },
+    getQuotationById: async (qId) => quotationRow(await quotations.findOne({ $or: [{ id: qId }, { quote_code: qId }] })),
+    createQuotation: async (data) => {
+      const qid = id('quote')
+      const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+      const randPart = crypto.randomBytes(2).toString('hex').toUpperCase()
+      const item = {
+        id: qid,
+        _id: qid,
+        quote_code: `AW-QT-${datePart}-${randPart}`,
+        enquiry_id: data.enquiryId || null,
+        project_id: data.projectId || null,
+        client_id: data.clientId || null,
+        client_email: (data.clientEmail || '').toLowerCase().trim(),
+        client_name: data.clientName || '',
+        division: data.division || 'software',
+        title: data.title || '',
+        scope_summary: data.scopeSummary || '',
+        items: Array.isArray(data.items) ? data.items : [],
+        total_amount: Number(data.totalAmount) || 0,
+        currency: data.currency || 'INR',
+        timeline: data.timeline || '',
+        notes: data.notes || '',
+        status: data.status || 'Sent',
+        approved_at: null,
+        rejected_at: null,
+        created_by: data.createdBy || null,
+        created_at: now(),
+        updated_at: now(),
+      }
+      await quotations.insertOne(item)
+      return quotationRow(item)
+    },
+    respondToQuotation: async (qId, status) => {
+      const stamp = now()
+      const set = { status, updated_at: stamp }
+      if (status === 'Approved') set.approved_at = stamp
+      if (status === 'Rejected') set.rejected_at = stamp
+      await quotations.updateOne({ id: qId }, { $set: set })
+      return quotationRow(await quotations.findOne({ id: qId }))
+    },
+
+    // ── Invoices & Payments Ledger ──
+    getInvoices: async (query = {}) => {
+      const filter = {}
+      if (query.clientId) filter.client_id = query.clientId
+      if (query.projectId) filter.project_id = query.projectId
+      return (await invoices.find(filter).sort({ issued_at: -1 }).toArray()).map(invoiceRow)
+    },
+    createInvoice: async (data) => {
+      const iid = id('inv')
+      const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+      const randPart = crypto.randomBytes(2).toString('hex').toUpperCase()
+      const item = {
+        id: iid,
+        _id: iid,
+        invoice_number: `AW-INV-${datePart}-${randPart}`,
+        project_id: data.projectId || null,
+        client_id: data.clientId || null,
+        client_name: data.clientName || '',
+        client_email: data.clientEmail || '',
+        title: data.title || 'Project Invoice',
+        amount: Number(data.amount) || 0,
+        currency: data.currency || 'INR',
+        method: data.method || 'Razorpay',
+        razorpay_order_id: data.razorpayOrderId || '',
+        razorpay_payment_id: data.razorpayPaymentId || '',
+        verified: Boolean(data.verified),
+        status: data.verified ? 'Paid' : (data.status || 'Pending'),
+        issued_at: now(),
+        paid_at: data.verified ? now() : null,
+      }
+      await invoices.insertOne(item)
+      return invoiceRow(item)
+    },
+
+    // ── Academy Enrolments, Assignments & Verified Certificates ──
+    getEnrolments: async (query = {}) => {
+      const filter = {}
+      if (query.userId) filter.user_id = query.userId
+      if (query.courseId) filter.course_id = query.courseId
+      return (await enrolments.find(filter).sort({ created_at: -1 }).toArray()).map(enrolmentRow)
+    },
+    enrolUser: async (userId, courseId, status = 'active') => {
+      const existing = await enrolments.findOne({ user_id: userId, course_id: courseId })
+      if (existing) return enrolmentRow(existing)
+      const eid = id('enr')
+      const item = {
+        id: eid,
+        _id: eid,
+        user_id: userId,
+        course_id: courseId,
+        status,
+        completed_at: null,
+        created_at: now(),
+        updated_at: now(),
+      }
+      await enrolments.insertOne(item)
+      return enrolmentRow(item)
+    },
+    updateEnrolmentStatus: async (enrolmentId, status) => {
+      const set = { status, updated_at: now() }
+      if (status === 'completed') set.completed_at = now()
+      await enrolments.updateOne({ id: enrolmentId }, { $set: set })
+      return enrolmentRow(await enrolments.findOne({ id: enrolmentId }))
+    },
+    getAssignments: async (courseId = null) => {
+      const filter = courseId ? { course_id: courseId } : {}
+      return (await assignments.find(filter).sort({ created_at: -1 }).toArray()).map(assignmentRow)
+    },
+    createAssignment: async (data) => {
+      const aid = id('asg')
+      const item = {
+        id: aid,
+        _id: aid,
+        course_id: data.courseId,
+        title: data.title || '',
+        instructions: data.instructions || '',
+        due_info: data.dueInfo || '',
+        submissions: [],
+        created_by: data.createdBy || null,
+        created_at: now(),
+      }
+      await assignments.insertOne(item)
+      return assignmentRow(item)
+    },
+    submitAssignment: async (assignmentId, userId, userName, linkOrNotes) => {
+      const submission = {
+        id: id('sub'),
+        userId,
+        userName,
+        submissionUrl: linkOrNotes,
+        status: 'submitted',
+        submittedAt: now(),
+      }
+      await assignments.updateOne({ id: assignmentId }, { $push: { submissions: submission } })
+      return assignmentRow(await assignments.findOne({ id: assignmentId }))
+    },
+    reviewAssignmentSubmission: async (assignmentId, submissionId, status, feedback = '') => {
+      const asg = await assignments.findOne({ id: assignmentId })
+      if (!asg) return null
+      const subs = (asg.submissions || []).map((s) =>
+        s.id === submissionId ? { ...s, status, feedback, reviewedAt: now() } : s
+      )
+      await assignments.updateOne({ id: assignmentId }, { $set: { submissions: subs } })
+      return assignmentRow(await assignments.findOne({ id: assignmentId }))
+    },
+    getCertificates: async (query = {}) => {
+      const filter = {}
+      if (query.userId) filter.user_id = query.userId
+      if (query.courseId) filter.course_id = query.courseId
+      return (await certificates.find(filter).sort({ issued_at: -1 }).toArray()).map(certificateRow)
+    },
+    verifyCertificateByCode: async (code) => {
+      const clean = String(code || '').trim().toUpperCase()
+      return certificateRow(await certificates.findOne({ certificate_code: clean }))
+    },
+    issueCertificate: async ({ userId, studentName, studentEmail, courseId, courseTitle, instructor, verifiedBy }) => {
+      const existing = await certificates.findOne({ user_id: userId, course_id: courseId })
+      if (existing) return certificateRow(existing)
+      const cid = id('cert')
+      const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+      const randPart = crypto.randomBytes(3).toString('hex').toUpperCase()
+      const item = {
+        id: cid,
+        _id: cid,
+        certificate_code: `AW-CERT-${datePart}-${randPart}`,
+        user_id: userId,
+        student_name: studentName || '',
+        student_email: studentEmail || '',
+        course_id: courseId,
+        course_title: courseTitle || '',
+        instructor: instructor || 'Assets Weber Academy',
+        verified: true,
+        verified_by: verifiedBy || null,
+        issued_at: now(),
+      }
+      await certificates.insertOne(item)
+      await enrolments.updateOne(
+        { user_id: userId, course_id: courseId },
+        { $set: { status: 'completed', completed_at: now(), updated_at: now() } },
+        { upsert: true }
+      ).catch(() => {})
+      return certificateRow(item)
+    },
+
+    // ── Clients CRM, Students CRM & Team RBAC ──
+    allClients: async () => {
+      const [clientUsers, allProjects, allQuotes, allInvs, allInqs] = await Promise.all([
+        users.find({ role: 'client' }).sort({ created_at: -1 }).toArray(),
+        projects.find().toArray(),
+        quotations.find().toArray(),
+        invoices.find().toArray(),
+        inquiries.find().toArray(),
+      ])
+      return clientUsers.map((u) => {
+        const mapped = userRow(u)
+        const cProjects = allProjects.filter((p) => p.client_id === u.id)
+        const cQuotes = allQuotes.filter((q) => q.client_id === u.id || (u.email && q.client_email === u.email.toLowerCase()))
+        const cInvoices = allInvs.filter((inv) => inv.client_id === u.id)
+        const cInquiries = allInqs.filter((inq) => inq.user_id === u.id || (u.email && inq.email?.toLowerCase() === u.email.toLowerCase()))
+        const totalSpent = cProjects.reduce((s, p) => s + (Number(p.amount_paid) || 0), 0)
+        return {
+          ...mapped,
+          projectCount: cProjects.length,
+          quoteCount: cQuotes.length,
+          invoiceCount: cInvoices.length,
+          inquiryCount: cInquiries.length,
+          totalSpent,
+        }
+      })
+    },
+    updateClientCrm: async (clientId, data) => {
+      const set = { updated_at: now() }
+      if (data.clientStatus !== undefined) set.client_status = data.clientStatus
+      if (data.assignedTeamId !== undefined) set.assigned_team_id = data.assignedTeamId
+      if (data.internalNotes !== undefined) set.internal_notes = data.internalNotes
+      await users.updateOne({ id: clientId }, { $set: set })
+      return userRow(await users.findOne({ id: clientId }))
+    },
+    allStudents: async () => {
+      const [studentUsers, allProfiles, allProg, allEnrols, allCerts, allCourses] = await Promise.all([
+        users.find({ role: 'learner' }).sort({ created_at: -1 }).toArray(),
+        learnerProfiles.find().toArray(),
+        learningProgress.find().toArray(),
+        enrolments.find().toArray(),
+        certificates.find().toArray(),
+        courses.find().toArray(),
+      ])
+      return studentUsers.map((u) => {
+        const mapped = userRow(u)
+        const prof = profileRow(allProfiles.find((p) => p.user_id === u.id))
+        const progList = allProg.filter((p) => p.user_id === u.id).map(progressRow)
+        const enrolList = allEnrols.filter((e) => e.user_id === u.id).map(enrolmentRow)
+        const certList = allCerts.filter((c) => c.user_id === u.id).map(certificateRow)
+        const completedCount = certList.length || progList.filter((pr) => {
+          const crs = allCourses.find((c) => c.id === pr.courseId)
+          if (!crs) return false
+          const total = (crs.modules || []).reduce((s, m) => s + (m.lessons?.length || 0), 0)
+          return total > 0 && pr.completedLessons.length >= total
+        }).length
+        return {
+          ...mapped,
+          profile: prof,
+          progress: progList,
+          enrolments: enrolList,
+          certificates: certList,
+          completedCoursesCount: completedCount,
+        }
+      })
+    },
+    allTeamUsers: async () => (await users.find({ role: 'team' }).sort({ created_at: -1 }).toArray()).map(userRow),
+    updateTeamRole: async (userId, data) => {
+      const set = { updated_at: now() }
+      if (data.teamCategory !== undefined) set.team_category = data.teamCategory
+      if (data.role !== undefined) set.role = data.role
+      if (data.internalNotes !== undefined) set.internal_notes = data.internalNotes
+      await users.updateOne({ id: userId }, { $set: set })
+      return userRow(await users.findOne({ id: userId }))
+    },
+
+    // ── Audit Logs & Admin Real-DB Overview ──
+    logAudit: async ({ actorId, actorRole, action, targetType, targetId, summary }) => {
+      const aid = id('aud')
+      const item = {
+        id: aid,
+        _id: aid,
+        actor_id: actorId || null,
+        actor_role: actorRole || 'team',
+        action,
+        target_type: targetType || '',
+        target_id: targetId || '',
+        summary: summary || '',
+        created_at: now(),
+      }
+      await auditLogs.insertOne(item)
+      return auditLogRow(item)
+    },
+    getAuditLogs: async (limit = 50) => (await auditLogs.find().sort({ created_at: -1 }).limit(limit).toArray()).map(auditLogRow),
+    getAdminOverview: async () => {
+      const [
+        allClientsCount,
+        allStudentsCount,
+        allProjectsList,
+        allInqsList,
+        allProductsList,
+        allCoursesList,
+        allEnrolsList,
+        allCertsList,
+        allPortfolioList,
+        allInvoicesList,
+      ] = await Promise.all([
+        users.countDocuments({ role: 'client' }),
+        users.countDocuments({ role: 'learner' }),
+        projects.find().toArray(),
+        inquiries.find().toArray(),
+        products.find().toArray(),
+        courses.find().toArray(),
+        enrolments.find().toArray(),
+        certificates.find().toArray(),
+        portfolioItems.find().toArray(),
+        invoices.find().toArray(),
+      ])
+
+      const activeProjects = allProjectsList.filter((p) => p.project_state !== 'finished' && p.project_state !== 'stopped' && p.status !== 'Completed' && p.status !== 'Delivered' && p.status !== 'Cancelled')
+      const completedProjects = allProjectsList.filter((p) => p.status === 'Completed' || p.status === 'Delivered' || p.project_state === 'finished')
+      const revenue = allProjectsList.reduce((s, p) => s + (Number(p.amount_paid) || 0), 0)
+      const pendingPayments = allProjectsList.reduce((s, p) => {
+        const due = Math.max(0, (Number(p.total_amount) || 0) - (Number(p.amount_paid) || 0))
+        return s + due
+      }, 0)
+      const pendingEnquiries = allInqsList.filter((i) => i.status === 'New' || i.status === 'New Enquiry' || i.status === 'Under Review').length
+      const publishedProducts = allProductsList.filter((p) => p.published !== false && p.status !== 'Archived').length
+      const activeOrders = allProjectsList.filter((p) => (Number(p.total_amount) || 0) > 0 && p.project_state === 'active').length
+
+      const projectStatusCounts = {}
+      for (const p of allProjectsList) {
+        const st = p.status || 'New Enquiry'
+        projectStatusCounts[st] = (projectStatusCounts[st] || 0) + 1
+      }
+
+      const monthBuckets = {}
+      for (const inv of allInvoicesList) {
+        if (!inv.created_at) continue
+        const d = new Date(inv.created_at)
+        if (Number.isNaN(d.getTime())) continue
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+        monthBuckets[key] = (monthBuckets[key] || 0) + (Number(inv.amount) || 0)
+      }
+      const monthlyRevenue = Object.entries(monthBuckets)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-6)
+        .map(([month, amount]) => ({ month, amount }))
+
+      const projectsByDivision = {
+        software: allProjectsList.filter((p) => p.division === 'software' || /web|app|saas|ai/i.test(p.service || '')).length,
+        hardware: allProjectsList.filter((p) => p.division === 'hardware' || /hardware|iot|robot/i.test(p.service || '')).length,
+        creative: allProjectsList.filter((p) => p.division === 'creative' || /video|vfx|3d|game/i.test(p.service || '')).length,
+      }
+      const enquiriesByDivision = {
+        software: allInqsList.filter((i) => i.division === 'software').length,
+        hardware: allInqsList.filter((i) => i.division === 'hardware').length,
+        creative: allInqsList.filter((i) => i.division === 'creative').length,
+        general: allInqsList.filter((i) => !i.division || i.division === 'general').length,
+      }
+
+      const kpis = {
+        totalClients: allClientsCount,
+        totalStudents: allStudentsCount,
+        activeProjects: activeProjects.length,
+        completedProjects: completedProjects.length,
+        pendingEnquiries,
+        totalEnquiries: allInqsList.length,
+        activeOrders,
+        revenue,
+        pendingPayments,
+        publishedProducts,
+        totalProducts: allProductsList.length,
+        workCount: allPortfolioList.length,
+        totalCourses: allCoursesList.length,
+        publishedCourses: allCoursesList.filter((c) => c.published).length,
+        courseEnrolments: allEnrolsList.length,
+        completedCourses: allCertsList.length,
+      }
+
+      return {
+        ...kpis,
+        projectsByDivision,
+        enquiriesByDivision,
+        kpis,
+        charts: {
+          projectsByDivision,
+          enquiriesByDivision,
+          projectStatusCounts,
+          monthlyRevenue,
+        },
+      }
+    },
   }
 }
 
@@ -1545,6 +2065,9 @@ function userRow(doc) {
     passwordHash: doc.password_hash || doc.passwordHash || null,
     teamId: doc.team_id || doc.teamId || (isAdmin ? '1234567890' : null),
     teamCategory: doc.team_category || doc.teamCategory || null,
+    clientStatus: doc.client_status || doc.clientStatus || 'Active',
+    assignedTeamId: doc.assigned_team_id || doc.assignedTeamId || null,
+    internalNotes: doc.internal_notes || doc.internalNotes || '',
     googleId: doc.google_id || doc.googleId || null,
     avatar: doc.avatar || null,
     createdAt: doc.created_at || doc.createdAt || null,
@@ -1552,11 +2075,17 @@ function userRow(doc) {
 }
 
 function portfolioToDb(item) {
+  const slug = item.slug || (item.title ? String(item.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') : '')
   return {
     id: item.id,
+    slug,
     title: item.title,
     service: item.service,
     description: item.description,
+    case_study: item.caseStudy || item.case_study || '',
+    live_url: item.liveUrl || item.live_url || '',
+    project_status: item.projectStatus || item.project_status || 'Completed',
+    published: item.published !== undefined ? Boolean(item.published) : true,
     client: item.client || '',
     outcome: item.outcome || '',
     category: item.category || '',
@@ -1583,12 +2112,17 @@ function portfolioRow(doc) {
   if (!doc) return null
   return {
     id: doc.id || doc._id,
+    slug: doc.slug || doc.id || doc._id,
     title: doc.title,
     service: doc.service,
     description: doc.description,
+    caseStudy: doc.case_study || doc.caseStudy || '',
+    liveUrl: doc.live_url || doc.liveUrl || '',
+    projectStatus: doc.project_status || doc.projectStatus || 'Completed',
+    published: doc.published !== false,
     client: doc.client || '',
     outcome: doc.outcome || '',
-    category: doc.category || '',
+    category: doc.category || doc.service || '',
     mediaUrl: doc.media_url || doc.mediaUrl || '',
     mediaPublicId: doc.media_public_id || doc.mediaPublicId || doc.public_id || '',
     mediaType: doc.media_type || doc.mediaType || 'image',
@@ -1723,6 +2257,7 @@ function profileRow(doc) {
     linkedin: doc.linkedin || '',
     portfolioLink: doc.portfolio_link || '',
     resumeUrl: doc.resume_url || '',
+    availability: doc.availability || 'available',
   }
 }
 
@@ -1883,15 +2418,136 @@ function inquiryRow(doc) {
   if (!doc) return null
   return {
     id: doc.id,
+    enquiryCode: doc.enquiry_code || doc.id,
+    division: doc.division || 'general',
+    projectType: doc.project_type || doc.service || '',
+    userId: doc.user_id || null,
     name: doc.name,
     email: doc.email,
     phone: doc.phone,
     company: doc.company,
     service: doc.service,
-    budget: doc.budget,
+    title: doc.title || '',
     description: doc.description,
+    features: doc.features || [],
+    preferredTech: doc.preferred_tech || '',
+    specs: doc.specs || '',
+    intendedApplication: doc.intended_application || '',
+    components: doc.components || '',
+    budget: doc.budget,
+    timeline: doc.timeline || '',
+    referenceLinks: doc.reference_links || [],
+    attachments: doc.attachments || [],
+    additionalNotes: doc.additional_notes || '',
+    assignedTo: doc.assigned_to || null,
+    convertedProjectId: doc.converted_project_id || null,
     status: doc.status,
     createdAt: doc.created_at,
+    updatedAt: doc.updated_at || null,
+  }
+}
+
+function quotationRow(doc) {
+  if (!doc) return null
+  return {
+    id: doc.id || doc._id,
+    quoteCode: doc.quote_code || doc.id,
+    enquiryId: doc.enquiry_id || null,
+    projectId: doc.project_id || null,
+    clientId: doc.client_id || null,
+    clientEmail: doc.client_email || '',
+    clientName: doc.client_name || '',
+    division: doc.division || 'software',
+    title: doc.title || '',
+    scopeSummary: doc.scope_summary || '',
+    items: doc.items || [],
+    totalAmount: Number(doc.total_amount) || 0,
+    currency: doc.currency || 'INR',
+    timeline: doc.timeline || '',
+    notes: doc.notes || '',
+    status: doc.status || 'Sent',
+    approvedAt: doc.approved_at || null,
+    rejectedAt: doc.rejected_at || null,
+    createdAt: doc.created_at || null,
+    updatedAt: doc.updated_at || null,
+  }
+}
+
+function invoiceRow(doc) {
+  if (!doc) return null
+  return {
+    id: doc.id || doc._id,
+    invoiceNumber: doc.invoice_number || doc.id,
+    projectId: doc.project_id || null,
+    clientId: doc.client_id || null,
+    clientName: doc.client_name || '',
+    clientEmail: doc.client_email || '',
+    title: doc.title || '',
+    amount: Number(doc.amount) || 0,
+    currency: doc.currency || 'INR',
+    method: doc.method || 'Razorpay',
+    razorpayOrderId: doc.razorpay_order_id || '',
+    razorpayPaymentId: doc.razorpay_payment_id || '',
+    verified: Boolean(doc.verified),
+    status: doc.status || 'Pending',
+    issuedAt: doc.issued_at || null,
+    paidAt: doc.paid_at || null,
+  }
+}
+
+function enrolmentRow(doc) {
+  if (!doc) return null
+  return {
+    id: doc.id || doc._id,
+    userId: doc.user_id,
+    courseId: doc.course_id,
+    status: doc.status || 'active',
+    completedAt: doc.completed_at || null,
+    createdAt: doc.created_at || null,
+    updatedAt: doc.updated_at || null,
+  }
+}
+
+function assignmentRow(doc) {
+  if (!doc) return null
+  return {
+    id: doc.id || doc._id,
+    courseId: doc.course_id,
+    title: doc.title || '',
+    instructions: doc.instructions || '',
+    dueInfo: doc.due_info || '',
+    submissions: doc.submissions || [],
+    createdAt: doc.created_at || null,
+  }
+}
+
+function certificateRow(doc) {
+  if (!doc) return null
+  return {
+    id: doc.id || doc._id,
+    certificateCode: doc.certificate_code,
+    userId: doc.user_id,
+    studentName: doc.student_name || '',
+    studentEmail: doc.student_email || '',
+    courseId: doc.course_id,
+    courseTitle: doc.course_title || '',
+    instructor: doc.instructor || '',
+    verified: Boolean(doc.verified),
+    issuedAt: doc.issued_at || null,
+  }
+}
+
+function auditLogRow(doc) {
+  if (!doc) return null
+  return {
+    id: doc.id || doc._id,
+    actorId: doc.actor_id || null,
+    actorRole: doc.actor_role || 'team',
+    action: doc.action || '',
+    targetType: doc.target_type || '',
+    targetId: doc.target_id || '',
+    summary: doc.summary || '',
+    createdAt: doc.created_at || null,
   }
 }
 
@@ -1924,13 +2580,25 @@ function productRow(doc) {
   if (!doc) return null
   return {
     id: doc.id || doc._id,
+    slug: doc.slug || doc.id || doc._id,
     name: doc.name || '',
     division: doc.division || 'software',
+    subGroup: doc.sub_group || null,
     category: doc.category || '',
     status: doc.status || 'Live',
+    published: doc.published !== false,
     tagline: doc.tagline || '',
     description: doc.description || '',
     features: doc.features || [],
+    techStack: doc.tech_stack || [],
+    specs: doc.specs || [],
+    plans: doc.plans || [],
+    pricingType: doc.pricing_type || 'custom',
+    price: doc.price || '',
+    docsUrl: doc.docs_url || '',
+    logo: doc.logo || '',
+    screenshots: doc.screenshots || [],
+    relatedWorkIds: doc.related_work_ids || [],
     productUrl: doc.product_url || '',
     appStoreUrl: doc.app_store_url || '',
     playStoreUrl: doc.play_store_url || '',

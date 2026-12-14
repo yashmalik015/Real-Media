@@ -1,45 +1,113 @@
-// Single source of truth for public URL routing. App.jsx (syncRoute, requestPage)
-// reads from this table. Order of matching in syncRoute:
-//   1. course deep links (?courseId / ?page=learning)  2. other ?page=  3. "/"
-//   4. /services/:slug  5. exact paths and aliases below  6. academy text fallback  7. 404
-// New paths must not contain "watch", "lesson", "video" or "course" (see step 6).
+// Canonical client routes for Assets Weber Technology Ecosystem.
+// Primary nav: Home, Software Technology, Hardware Technology, Creative Technology, Work, Academy, About.
 
-export const ROUTES = [
-  { pageKey: 'home', path: '/' },
-  { pageKey: 'solutions', path: '/solutions', queryAliases: ['solutions'] },
-  { pageKey: 'software-solutions', path: '/software-solutions', queryAliases: ['software-solutions'] },
-  { pageKey: 'hardware-technology', path: '/hardware-technology', queryAliases: ['hardware-technology'] },
-  { pageKey: 'creative-technology', path: '/creative-technology', queryAliases: ['creative-technology'] },
-  { pageKey: 'products', path: '/products', queryAliases: ['products'] },
-  { pageKey: 'learning', path: '/academy', aliases: ['/learning', '/courses'], queryAliases: ['academy'] },
-  { pageKey: 'about', path: '/about', queryAliases: ['about'] },
-  // /start-project and /contact render the same inquiry page (Q2). The URL the visitor used is kept.
-  { pageKey: 'contact', path: '/contact', aliases: ['/start-project'], queryAliases: ['contact', 'start-project'] },
-  { pageKey: 'pricing', path: '/pricing', queryAliases: ['pricing'] },
-  { pageKey: 'services', path: '/services', queryAliases: ['services'] },
-  { pageKey: 'process', path: '/process', aliases: ['/pipeline'], queryAliases: ['process', 'pipeline'] },
-  { pageKey: 'testimonials', path: '/testimonials', aliases: ['/reviews'], queryAliases: ['testimonials', 'reviews'] },
-];
-
-// /login renders Home and opens the existing login modal (Q7).
 export const LOGIN_PATH = '/login';
 
-const PAGE_ALIASES = { academy: 'learning' };
+export const ROUTES = [
+  {
+    path: '/',
+    pageKey: 'home',
+    aliases: ['/home'],
+    queryAliases: ['home'],
+  },
+  {
+    path: '/software-technology',
+    pageKey: 'software-technology',
+    aliases: ['/software-tech', '/software-solutions', '/solutions', '/software', '/ai-automation'],
+    queryAliases: ['software-technology', 'software-tech', 'software-solutions', 'software', 'solutions', 'ai', 'ai-automation'],
+  },
+  {
+    path: '/hardware-technology',
+    pageKey: 'hardware-technology',
+    aliases: ['/hardware-tech', '/hardware'],
+    queryAliases: ['hardware-technology', 'hardware-tech', 'hardware'],
+  },
+  {
+    path: '/creative-technology',
+    pageKey: 'creative-technology',
+    aliases: ['/creative-tech', '/creative', '/studio'],
+    queryAliases: ['creative-technology', 'creative-tech', 'creative', 'studio'],
+  },
+  {
+    path: '/work',
+    pageKey: 'work',
+    aliases: ['/portfolio', '/projects', '/case-studies'],
+    queryAliases: ['work', 'portfolio', 'case-studies'],
+  },
+  {
+    path: '/products',
+    pageKey: 'products',
+    aliases: ['/catalogue'],
+    queryAliases: ['products'],
+  },
+  {
+    path: '/academy',
+    pageKey: 'academy',
+    aliases: ['/learning', '/courses', '/learn'],
+    queryAliases: ['academy', 'learning', 'courses', 'learn'],
+  },
+  {
+    path: '/about',
+    pageKey: 'about',
+    aliases: ['/company', '/capabilities'],
+    queryAliases: ['about', 'company'],
+  },
+  {
+    path: '/contact',
+    pageKey: 'contact',
+    aliases: ['/start-project', '/quote', '/enquiry'],
+    queryAliases: ['contact', 'start-project', 'quote', 'enquiry'],
+  },
+  {
+    path: '/client-portal',
+    pageKey: 'client-portal',
+    aliases: ['/portal', '/client'],
+    queryAliases: ['client-portal', 'portal'],
+  },
+  {
+    path: '/profile',
+    pageKey: 'profile',
+    aliases: ['/student-profile', '/learner-profile'],
+    queryAliases: ['profile', 'student-profile', 'learner-profile'],
+  },
+  {
+    path: '/team',
+    pageKey: 'team',
+    aliases: ['/admin', '/team-dashboard', '/dashboard'],
+    queryAliases: ['team', 'admin', 'dashboard'],
+  },
+  {
+    path: '/verify',
+    pageKey: 'verify-certificate',
+    aliases: ['/verify-certificate', '/certificates'],
+    queryAliases: ['verify', 'verify-certificate'],
+  },
+];
 
-export const normalizePageKey = (key) => PAGE_ALIASES[key] || key;
+export function normalizePageKey(pageKey) {
+  if (!pageKey) return 'home';
+  const k = String(pageKey).toLowerCase().trim();
+  const route = ROUTES.find((r) => r.pageKey === k || (r.queryAliases || []).includes(k));
+  return route ? route.pageKey : k;
+}
 
-export function pageKeyForPath(path) {
-  const route = ROUTES.find((r) => r.path === path || (r.aliases || []).includes(path));
+export function pageKeyForPath(pathname) {
+  const clean = (pathname || '/').replace(/\/+$/, '') || '/';
+  if (clean.startsWith('/products/') && clean.length > '/products/'.length) return 'product-detail';
+  if (clean.startsWith('/work/') && clean.length > '/work/'.length) return 'work-detail';
+  if (clean.startsWith('/verify/') && clean.length > '/verify/'.length) return 'verify-certificate';
+  const route = ROUTES.find((r) => r.path === clean || (r.aliases || []).includes(clean));
   return route ? route.pageKey : null;
 }
 
 export function pageKeyForQuery(name) {
-  if (!name) return null;
-  const route = ROUTES.find((r) => (r.queryAliases || []).includes(name));
+  const k = String(name || '').toLowerCase().trim();
+  const route = ROUTES.find((r) => (r.queryAliases || []).includes(k));
   return route ? route.pageKey : null;
 }
 
 export function pathForPageKey(key) {
-  const route = ROUTES.find((r) => r.pageKey === normalizePageKey(key));
-  return route ? route.path : null;
+  const norm = normalizePageKey(key);
+  const route = ROUTES.find((r) => r.pageKey === norm);
+  return route ? route.path : '/';
 }

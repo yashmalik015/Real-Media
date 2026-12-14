@@ -189,6 +189,8 @@ export function TechnicalTag({ children, tone = 'neutral', style = {} }) {
     <span
       style={{
         display: 'inline-flex',
+        flexWrap: 'wrap',
+        maxWidth: '100%',
         alignItems: 'center',
         gap: 6,
         padding: '4px 10px',

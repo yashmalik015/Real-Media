@@ -20,6 +20,13 @@ import { CodeToAppShowcase } from "./components/aw/CodeToAppShowcase.jsx";
 import { FinalCTASection } from "./components/aw/FinalCTASection.jsx";
 import { SolutionsPage } from "./components/aw/pages/SolutionsPage.jsx";
 import { ProductsPage } from "./components/aw/pages/ProductsPage.jsx";
+import { ProductDetailPage } from "./components/aw/pages/ProductDetailPage.jsx";
+import { SoftwareDivisionPage } from "./components/aw/pages/SoftwareDivisionPage.jsx";
+import { HardwareDivisionPage } from "./components/aw/pages/HardwareDivisionPage.jsx";
+import { CreativeDivisionPage } from "./components/aw/pages/CreativeDivisionPage.jsx";
+import { WorkPage } from "./components/aw/pages/WorkPage.jsx";
+import { StudentProfilePage } from "./components/aw/pages/StudentProfilePage.jsx";
+import { CustomEnquiryModal } from "./components/aw/CustomEnquiryModal.jsx";
 import { AcademyPage } from "./components/aw/pages/AcademyPage.jsx";
 import { AboutPage } from "./components/aw/pages/AboutPage.jsx";
 import { ContactPage } from "./components/aw/pages/ContactPage.jsx";
@@ -2898,6 +2905,10 @@ export default function App() {
   const [selectedService, setSelectedService] = useState(null);
   const [selectedPlan, setSelectedPlan] = useState(null); // { plan, service }
   const [showInquiry, setShowInquiry] = useState(false);
+  const [enquiryContext, setEnquiryContext] = useState({ division: 'software', type: '', title: '' });
+  const [selectedProductId, setSelectedProductId] = useState(null);
+  const [selectedProductObj, setSelectedProductObj] = useState(null);
+  const [selectedWorkId, setSelectedWorkId] = useState(null);
   const [showAuth, setShowAuth] = useState(false);
   const [showVerification, setShowVerification] = useState(false);
   const [verificationUser, setVerificationUser] = useState(null);
@@ -3066,10 +3077,10 @@ export default function App() {
       const lessonIdParam = searchParams.get('lessonId');
 
       // 1. Check query parameters first (e.g. ?page=learning&courseId=...&lessonId=...)
-      if (courseIdParam || pageParam === 'learning') {
+      if (courseIdParam || pageParam === 'learning' || pageParam === 'academy') {
         if (courseIdParam) setDeepLinkCourseId(courseIdParam);
         if (lessonIdParam) setDeepLinkLessonId(lessonIdParam);
-        setPage('learning');
+        setPage('academy');
         return;
       }
       const queryPage = pageKeyForQuery(pageParam);
@@ -3110,6 +3121,20 @@ export default function App() {
         return;
       }
 
+      const prodMatch = rawPath.match(/^\/products\/([^/]+)$/);
+      if (prodMatch) {
+        setSelectedProductId(decodeURIComponent(prodMatch[1]));
+        setPage("product-detail");
+        return;
+      }
+
+      const workMatch = rawPath.match(/^\/work\/([^/]+)$/);
+      if (workMatch) {
+        setSelectedWorkId(decodeURIComponent(workMatch[1]));
+        setPage("work-detail");
+        return;
+      }
+
       // 4. Dedicated multi-page routes & preserved legacy paths
       const pathPage = pageKeyForPath(rawPath.replace(/\/+$/, ''));
       if (pathPage) { setPage(pathPage); return; }
@@ -3118,7 +3143,7 @@ export default function App() {
       const lowerPath = rawPath.toLowerCase();
       if (lowerPath.includes('watch') || lowerPath.includes('lesson') || lowerPath.includes('video') || lowerPath.includes('course')) {
         window.history.replaceState({}, '', '/academy');
-        setPage('learning');
+        setPage('academy');
         return;
       }
 
@@ -3241,8 +3266,29 @@ export default function App() {
     }
   };
 
-  const requestPage = (target, explicitPath) => {
+  const openCustomEnquiry = (division = 'software', type = '', title = '') => {
+    setEnquiryContext({ division, type, title });
+    setShowInquiry(true);
+  };
+
+  const requestPage = (target, explicitPath, itemData = null) => {
     const normalized = normalizePageKey(target);
+    if (normalized === 'product-detail') {
+      if (itemData) {
+        setSelectedProductObj(itemData);
+        setSelectedProductId(itemData.slug || itemData.id);
+      } else if (explicitPath && explicitPath.startsWith('/products/')) {
+        setSelectedProductId(decodeURIComponent(explicitPath.replace('/products/', '')));
+      }
+    }
+    if (normalized === 'work-detail') {
+      if (itemData) setSelectedWorkId(itemData.slug || itemData.id);
+      else if (explicitPath && explicitPath.startsWith('/work/')) {
+        setSelectedWorkId(decodeURIComponent(explicitPath.replace('/work/', '')));
+      }
+    } else if (normalized === 'work') {
+      setSelectedWorkId(null);
+    }
     setPage(normalized);
     const nextUrl = explicitPath || pathForPageKey(normalized) || "/";
     if (typeof window !== "undefined" && window.location.pathname !== nextUrl) {
@@ -3289,7 +3335,7 @@ export default function App() {
           session={session}
           onOpenAuth={() => setShowAuth(true)}
           onLogout={onLogout}
-          onStartProject={() => setShowInquiry(true)}
+          onStartProject={() => openCustomEnquiry('software')}
           onOpenNotifications={() => setShowNotifications(v => !v)}
           unreadCount={unreadCount}
         />
@@ -3305,17 +3351,16 @@ export default function App() {
 
         {/* Pages */}
         {session?.role === "team" && page === "team" ? (
-          <div className="page" style={{ paddingTop: 100 }}>
+          <div className="page" style={{ paddingTop: 0 }}>
             <TeamDashboard
               user={session}
-              onBack={() => setPage("home")}
+              onBack={() => requestPage("home", "/")}
               showToast={showToast}
               onPortfolioChanged={async () => { await refreshPortfolio(); window.dispatchEvent(new Event("portfolio:changed")); }}
               onProductsChanged={async () => { await refreshProducts(); window.dispatchEvent(new Event("products:changed")); }}
             />
-            <FuturisticFooter onNavigate={requestPage} />
           </div>
-        ) : page === "learning" ? (
+        ) : page === "learning" || page === "academy" ? (
           <div className="page" key="learning-page" style={{ paddingTop: 0, backgroundColor: "#050505" }}>
             <AcademyPage
               user={session}
@@ -3327,19 +3372,18 @@ export default function App() {
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "client-portal" || page === "orders" || (page === "profile" && session?.role === "client") ? (
-          <div className="page" style={{ paddingTop: 100 }}>
+          <div className="page" style={{ paddingTop: 0 }}>
             {session ? (
               <ErrorBoundary fallbackTitle="CLIENT PORTAL SYSTEM">
                 <ClientPortal
                   user={session}
-                  skills={skills}
                   onBackToStudent={switchToStudentMode}
                   showToast={showToast}
-                  onStartCustomProject={() => setShowInquiry(true)}
+                  onStartCustomProject={(div) => openCustomEnquiry(div || 'software')}
                 />
               </ErrorBoundary>
             ) : (
-              <div className="section">
+              <div className="section" style={{ paddingTop: 140 }}>
                 <div className="section-inner">
                   <p style={{ color: "var(--muted)" }}>Please login to access the Client Portal.</p>
                   <button className="btn-primary" style={{ marginTop: 16 }} onClick={() => setShowAuth(true)}>Login</button>
@@ -3349,12 +3393,89 @@ export default function App() {
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "profile" ? (
-          <div className="page" style={{ paddingTop: 100 }}>
-            {session?.role === "learner" ? (
-              <LearnerProfilePage user={session} onSwitchToClient={switchToClientMode} onBack={() => requestPage("home")} showToast={showToast} />
+          <div className="page" style={{ paddingTop: 0 }}>
+            {session?.role === "learner" || session?.role === "team" ? (
+              <StudentProfilePage
+                user={session}
+                onUserUpdated={setSession}
+                onNavigate={requestPage}
+                onOpenCourse={(cId) => { setDeepLinkCourseId(cId); requestPage("academy", "/academy"); }}
+                onSwitchToClient={switchToClientMode}
+                showToast={showToast}
+              />
             ) : (
-              <div className="section"><div className="section-inner"><p style={{ color: "var(--muted)" }}>Please login as a learner to view your profile.</p><button className="btn-primary" style={{ marginTop: 16 }} onClick={() => setShowAuth(true)}>Login</button></div></div>
+              <div className="section" style={{ paddingTop: 140 }}>
+                <div className="section-inner">
+                  <p style={{ color: "var(--muted)" }}>Please login as a student to view your Academy profile.</p>
+                  <button className="btn-primary" style={{ marginTop: 16 }} onClick={() => setShowAuth(true)}>Login</button>
+                </div>
+              </div>
             )}
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "software-technology" || page === "software-solutions" || page === "solutions" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <SoftwareDivisionPage
+              products={products}
+              workItems={portfolio}
+              user={session}
+              onNavigate={requestPage}
+              onOpenProduct={(item) => requestPage("product-detail", `/products/${item.slug || item.id}`, item)}
+              onOpenPortal={() => (session ? requestPage("client-portal", "/client-portal") : setShowAuth(true))}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "hardware-technology" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <HardwareDivisionPage
+              products={products}
+              user={session}
+              onNavigate={requestPage}
+              onOpenProduct={(item) => requestPage("product-detail", `/products/${item.slug || item.id}`, item)}
+              onOpenPortal={() => (session ? requestPage("client-portal", "/client-portal") : setShowAuth(true))}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "creative-technology" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <CreativeDivisionPage
+              products={products}
+              workItems={portfolio}
+              user={session}
+              onNavigate={requestPage}
+              onOpenProduct={(item) => requestPage("product-detail", `/products/${item.slug || item.id}`, item)}
+              onOpenPortal={() => (session ? requestPage("client-portal", "/client-portal") : setShowAuth(true))}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "work" || page === "work-detail" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <WorkPage
+              workItems={portfolio}
+              selectedWorkId={selectedWorkId}
+              onNavigate={requestPage}
+              onStartProject={(div, type, title) => openCustomEnquiry(div || 'software', type || '', title || '')}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "product-detail" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <ProductDetailPage
+              productId={selectedProductId}
+              initialProduct={selectedProductObj}
+              relatedWork={portfolio}
+              onNavigate={requestPage}
+              onStartProject={(ctx) => openCustomEnquiry(ctx?.division || 'software', ctx?.type || '', ctx?.title || '')}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "products" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <ProductsPage
+              products={products}
+              onRequestEarlyAccess={(product) => openCustomEnquiry(product?.division || 'software', product?.category || '', `Enquiry: ${product?.title || product?.name || ''}`)}
+              onNavigate={requestPage}
+            />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "services" ? (
@@ -3371,22 +3492,10 @@ export default function App() {
                 loading={dataLoading}
                 pricingData={pricing}
                 skillsData={skills}
-                onBack={() => requestPage("services")}
-                onSelectPlan={(plan, svc) => {
-                  setSelectedPlan({ plan, service: svc || selectedService || "Video Editing" });
-                  setShowInquiry(true);
-                }}
+                onBack={() => requestPage("software-technology", "/software-technology")}
+                onSelectPlan={(plan, svc) => openCustomEnquiry('software', svc || selectedService || '', plan?.name || '')}
               />
             </ErrorBoundary>
-            <FuturisticFooter onNavigate={requestPage} />
-          </div>
-        ) : page === "solutions" ? (
-          <div className="page" style={{ paddingTop: 0 }}>
-            <SolutionsPage
-              onPickService={openService}
-              onStartProject={() => setShowInquiry(true)}
-              onNavigate={requestPage}
-            />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : divisionByPageKey(page) ? (
@@ -3394,28 +3503,13 @@ export default function App() {
             <DivisionPage
               division={divisionByPageKey(page)}
               onNavigate={requestPage}
-              onStartProject={() => setShowInquiry(true)}
-            />
-            <FuturisticFooter onNavigate={requestPage} />
-          </div>
-        ) : page === "products" ? (
-          <div className="page" style={{ paddingTop: 0 }}>
-            <ProductsPage
-              products={products}
-              onRequestEarlyAccess={(product) => {
-                setSelectedPlan({
-                  plan: product?.name || 'Custom Product Inquiry',
-                  service: 'Custom Digital Solutions',
-                });
-                setShowInquiry(true);
-              }}
-              onNavigate={requestPage}
+              onStartProject={() => openCustomEnquiry('software')}
             />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "about" ? (
           <div className="page" style={{ paddingTop: 0 }}>
-            <AboutPage onNavigate={requestPage} onStartProject={() => setShowInquiry(true)} />
+            <AboutPage onNavigate={requestPage} onStartProject={() => openCustomEnquiry('software')} />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "testimonials" ? (
@@ -3425,7 +3519,7 @@ export default function App() {
           </div>
         ) : page === "process" ? (
           <div className="page" style={{ paddingTop: 100 }}>
-            <FuturisticPipeline onStartProject={() => setShowInquiry(true)} />
+            <FuturisticPipeline onStartProject={() => openCustomEnquiry('software')} />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "contact" ? (
@@ -3437,7 +3531,7 @@ export default function App() {
           </div>
         ) : page === "pricing" ? (
           <div className="page" style={{ paddingTop: 100 }}>
-            <FuturisticPricing onSelectPlan={(plan, svc) => { setSelectedPlan({ plan, service: svc || '' }); setShowInquiry(true); }} skills={skills} />
+            <FuturisticPricing onSelectPlan={(plan, svc) => openCustomEnquiry('software', svc || '', plan?.name || '')} skills={skills} />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "404" ? (
@@ -3447,8 +3541,8 @@ export default function App() {
           <div className="page page--home aw-grid-bg" style={{ paddingTop: 0, backgroundColor: '#050505' }}>
             {/* 01. HERO: Exploded Workstation 3D Environment */}
             <FlagshipHero
-              onExploreSolutions={() => requestPage("solutions", "/solutions")}
-              onStartProject={() => setShowInquiry(true)}
+              onExploreSolutions={() => requestPage("software-technology", "/software-technology")}
+              onStartProject={() => openCustomEnquiry('software')}
             />
 
             {/* 01B. PINNED 9-STEP EXPLODED GPU ARCHITECTURE */}
@@ -3457,13 +3551,13 @@ export default function App() {
             {/* 02. TECHNOLOGY SOLUTIONS: 3D Software Stack & Cloud */}
             <TechSolutionsSection
               onPickService={openService}
-              onExploreSolutionsPage={() => requestPage("solutions", "/solutions")}
+              onExploreSolutionsPage={() => requestPage("software-technology", "/software-technology")}
             />
 
             {/* 03. AI & AUTOMATION: 3D NPU Matrix & Workflow Simulation */}
             <AIEngineeringSection
-              onBuildAI={() => setShowInquiry(true)}
-              onOpenSolutions={() => requestPage("solutions", "/solutions")}
+              onBuildAI={() => openCustomEnquiry('software', 'AI System / Agents')}
+              onOpenSolutions={() => requestPage("software-technology", "/software-technology")}
             />
 
             {/* 04. PRODUCTS: Proprietary Assets Weber Products */}
@@ -3481,7 +3575,7 @@ export default function App() {
             {/* 06. ACADEMY: 3D Coding Workstation & Live Courses */}
             <AcademyShowcaseSection
               courses={homeCourses}
-              onOpenAcademyPage={() => requestPage("learning", "/academy")}
+              onOpenAcademyPage={() => requestPage("academy", "/academy")}
             />
 
             {/* 07. ENGINEERING PROCESS: Pinned GSAP ScrollTrigger Transformation */}
@@ -3492,7 +3586,7 @@ export default function App() {
 
             {/* 10. FINAL CTA */}
             <FinalCTASection
-              onStartProject={() => setShowInquiry(true)}
+              onStartProject={() => openCustomEnquiry('software')}
               onOpenContact={() => requestPage("contact", "/contact")}
             />
 
@@ -3504,7 +3598,22 @@ export default function App() {
 
       {/* Modals */}
       {showSearch && <GlobalSearch onClose={() => setShowSearch(false)} onNavigate={requestPage} />}
-      {showInquiry && <PackageProjectModal plan={selectedPlan?.plan || null} service={selectedPlan?.service || selectedService || ""} onClose={() => { setShowInquiry(false); setSelectedPlan(null); }} onOpenPortal={() => { setShowInquiry(false); setSelectedPlan(null); setPage('client-portal'); }} settings={settings} showToast={showToast} session={session} skills={skills} />}
+      {showInquiry && (
+        <CustomEnquiryModal
+          open={showInquiry}
+          onClose={() => { setShowInquiry(false); setSelectedPlan(null); }}
+          initialDivision={enquiryContext.division}
+          initialType={enquiryContext.type}
+          initialTitle={enquiryContext.title}
+          user={session}
+          onOpenPortal={() => {
+            setShowInquiry(false);
+            setSelectedPlan(null);
+            if (session) requestPage('client-portal', '/client-portal');
+            else setShowAuth(true);
+          }}
+        />
+      )}
       {showAuth && <LoginModal onLogin={onLogin} onGoogleLogin={onGoogleLogin} onClose={() => setShowAuth(false)} />}
       {showVerification && (
         <VerificationModal 

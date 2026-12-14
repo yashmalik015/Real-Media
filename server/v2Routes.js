@@ -25,7 +25,20 @@ function parseJsonSafely(val, fallback = []) {
 
 const ADMIN_EMAIL = 'yashmalik015@gmail.com'
 
-export function registerV2Routes(app, { repository, v2, upload, requireAuth, hashPassword, verifyPassword, createSessionResponse: createAuthResponse, uploadFile, TEAM_ACCESS_ID, TEAM_ACCESS_PASSWORD, io }) {
+export function registerV2Routes(app, { repository, v2, upload, requireAuth, hashPassword, verifyPassword, createSessionResponse: createAuthResponse, uploadFile, TEAM_ACCESS_ID, TEAM_ACCESS_PASSWORD, JWT_SECRET, jwt, io }) {
+
+  const optionalUserFromReq = async (req) => {
+    try {
+      const authHeader = req.headers.authorization
+      const cookieToken = req.cookies?.token || req.cookies?.accessToken
+      const token = (authHeader && authHeader.startsWith('Bearer ')) ? authHeader.slice(7) : cookieToken
+      if (!token || !jwt || !JWT_SECRET) return null
+      const decoded = jwt.verify(token, JWT_SECRET)
+      return await repository.findUserById(decoded.sub || decoded.id)
+    } catch {
+      return null
+    }
+  }
 
   // ── Learner auth ──
   app.post('/api/auth/learner', async (req, res) => {
@@ -373,30 +386,148 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     res.json({ settings: await v2.updateSettings(req.body) })
   })
 
-  // ── Inquiries (public submit, team manage) ──
-  app.post('/api/inquiries', async (req, res) => {
+  // ── Inquiries & Unified Project Enquiry Engine ──
+  const handleSubmitEnquiry = async (req, res) => {
     try {
-      const inquiry = await v2.createInquiry(req.body)
+      const authUser = await optionalUserFromReq(req)
+      const uploadedAttachments = req.files?.length
+        ? await Promise.all(req.files.map((f) => uploadFile(f, 'enquiries/attachments')))
+        : []
+
+      const body = req.body || {}
+      const refLinks = parseJsonSafely(body.referenceLinks, [])
+      if (body.driveLink && !refLinks.includes(body.driveLink)) refLinks.push(body.driveLink)
+
+      const inquiry = await v2.createInquiry({
+        ...body,
+        userId: authUser?.id || body.userId || null,
+        name: body.name || authUser?.name || '',
+        email: body.email || authUser?.email || '',
+        phone: body.phone || authUser?.phone || '',
+        features: parseJsonSafely(body.features, []),
+        referenceLinks: refLinks,
+        attachments: uploadedAttachments.map((u) => ({ name: u.filename || 'attachment', url: u.url })),
+      })
+
       if (io) {
         io.emit('newInquiry', inquiry)
       }
-      await sendInquiryNotification(req.body).catch((err) => console.warn('[Inquiry Notification Error]:', err.message));
-      res.status(201).json({ inquiry })
+      await sendInquiryNotification(inquiry).catch((err) => console.warn('[Inquiry Notification Error]:', err.message))
+      res.status(201).json({ inquiry, enquiryCode: inquiry.enquiryCode })
     } catch (err) {
       console.error('[Create Inquiry Error]:', err)
-      res.status(500).json({ message: err.message || 'Failed to submit inquiry.' })
+      res.status(500).json({ message: err.message || 'Failed to submit enquiry.' })
     }
-  })
+  }
+
+  app.post('/api/inquiries', upload.array('attachments', 10), handleSubmitEnquiry)
+  app.post('/api/enquiries', upload.array('attachments', 10), handleSubmitEnquiry)
 
   app.get('/api/inquiries', requireAuth, async (req, res) => {
-    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
-    res.json({ inquiries: await v2.allInquiries() })
+    if (req.user.role === 'team') {
+      return res.json({ inquiries: await v2.allInquiries({ division: req.query.division, status: req.query.status }) })
+    }
+    return res.json({ inquiries: await v2.inquiriesForClient(req.user) })
+  })
+  app.get('/api/enquiries', requireAuth, async (req, res) => {
+    if (req.user.role === 'team') {
+      return res.json({ enquiries: await v2.allInquiries({ division: req.query.division, status: req.query.status }) })
+    }
+    return res.json({ enquiries: await v2.inquiriesForClient(req.user) })
   })
 
   app.patch('/api/inquiries/:id', requireAuth, async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
-    const inquiry = await v2.updateInquiryStatus(req.params.id, req.body.status)
+    const inquiry = await v2.updateInquiry(req.params.id, req.body)
+    await repository.logAudit?.({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: 'update_enquiry',
+      targetType: 'inquiry',
+      targetId: req.params.id,
+      summary: `Updated enquiry status/assignment (${req.body.status || 'meta'})`,
+    }).catch(() => {})
     res.json({ inquiry })
+  })
+
+  app.patch('/api/enquiries/:id', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const existing = await v2.inquiryById(req.params.id)
+    if (!existing) return res.status(404).json({ message: 'Enquiry not found.' })
+
+    let convertedProject = null
+    if (req.body.convertToProject && !existing.convertedProjectId) {
+      let clientUser = existing.userId ? await repository.findUserById(existing.userId) : null
+      if (!clientUser && existing.email) {
+        clientUser = await repository.findUserByEmail(existing.email)
+        if (!clientUser) {
+          const newId = id('user')
+          const stamp = now()
+          clientUser = await repository.createUser({
+            id: newId,
+            email: existing.email.toLowerCase(),
+            name: existing.name || 'Client',
+            phone: existing.phone || '',
+            role: 'client',
+            createdAt: stamp,
+            updatedAt: stamp,
+          })
+        }
+      }
+      const projId = id('project')
+      const stamp = now()
+      convertedProject = await repository.createProject(
+        {
+          id: projId,
+          clientId: clientUser?.id || id('guest'),
+          division: existing.division || 'general',
+          enquiryId: existing.id,
+          enquiryCode: existing.enquiryCode,
+          service: existing.projectType || existing.service || existing.division,
+          title: existing.title || `${existing.division.toUpperCase()} Project — ${existing.name}`,
+          description: existing.description || existing.specs || 'Converted from project enquiry.',
+          answersJson: JSON.stringify(existing),
+          status: req.body.status || 'Under Review',
+          createdAt: stamp,
+          updatedAt: stamp,
+          servicePlan: 'Custom Quotation',
+          paymentStatus: 'pending',
+          totalAmount: Number(req.body.totalAmount) || 0,
+          amountPaid: 0,
+          projectState: 'active',
+          assignedTo: req.body.assignedTo || existing.assignedTo || null,
+          deadline: req.body.deadline || null,
+        },
+        [],
+        {
+          id: id('msg'),
+          projectId: projId,
+          senderId: 'system',
+          senderName: 'Assets Weber',
+          senderRole: 'system',
+          text: `Project created from enquiry ${existing.enquiryCode}.`,
+          createdAt: stamp,
+        },
+      )
+    }
+
+    const updated = await v2.updateInquiry(existing.id, {
+      status: req.body.status ?? (convertedProject ? 'Under Review' : undefined),
+      assignedTo: req.body.assignedTo,
+      additionalNotes: req.body.additionalNotes,
+      convertedProjectId: convertedProject ? convertedProject.id : undefined,
+    })
+
+    await repository.logAudit?.({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: convertedProject ? 'convert_enquiry_to_project' : 'update_enquiry',
+      targetType: 'enquiry',
+      targetId: existing.id,
+      summary: `${existing.enquiryCode} updated`,
+    }).catch(() => {})
+
+    res.json({ enquiry: updated, project: convertedProject })
   })
 
   app.delete('/api/inquiries/:id', requireAuth, async (req, res) => {
@@ -405,27 +536,60 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     res.json({ ok: true })
   })
 
-  // ── Learner profile ──
+  // ── Learner profile (with verified Completed Courses & Certificates) ──
   app.get('/api/learner/profile', requireAuth, async (req, res) => {
-    if (req.user.role !== 'learner') return res.status(403).json({ message: 'Learner access required.' })
-    const [profile, projects, progress, courses] = await Promise.all([
+    if (req.user.role !== 'learner' && req.user.role !== 'team') {
+      return res.status(403).json({ message: 'Learner access required.' })
+    }
+    const [profile, projects, progress, courses, enrolments, certificates] = await Promise.all([
       v2.getLearnerProfile(req.user.id),
       v2.learnerProjects(req.user.id),
       v2.getProgress(req.user.id),
       v2.getCourses({ published: true }),
+      repository.getEnrolments({ userId: req.user.id }),
+      repository.getCertificates({ userId: req.user.id }),
     ])
-    const completedCourses = progress.filter((p) => {
-      const course = courses.find((c) => c.id === p.courseId)
-      if (!course) return false
-      const totalLessons = course.modules.reduce((s, m) => s + (m.lessons?.length || 0), 0)
-      return totalLessons > 0 && p.completedLessons.length >= totalLessons
-    }).length
+
+    const enrolledCoursesList = courses
+      .filter((c) => enrolments.some((e) => e.courseId === c.id) || progress.some((p) => p.courseId === c.id))
+      .map((c) => {
+        const totalLessons = (c.modules || []).reduce((s, m) => s + (m.lessons?.length || 0), 0)
+        const prog = progress.find((p) => p.courseId === c.id)
+        const enrol = enrolments.find((e) => e.courseId === c.id)
+        const cert = certificates.find((ct) => ct.courseId === c.id) || null
+        const doneCount = prog?.completedLessons?.length || 0
+        const percent = totalLessons > 0 ? Math.min(100, Math.round((doneCount / totalLessons) * 100)) : 0
+        const backendConfirmedCompleted = Boolean(
+          enrol?.status === 'completed' || cert?.verified || (totalLessons > 0 && doneCount >= totalLessons)
+        )
+        return {
+          courseId: c.id,
+          title: c.title,
+          category: c.category,
+          description: c.description,
+          thumbnail: c.thumbnail,
+          instructor: c.instructor || c.teacherName || 'Assets Weber Academy',
+          totalLessons,
+          completedLessonsCount: doneCount,
+          percent,
+          completed: backendConfirmedCompleted,
+          completionDate: cert?.issuedAt || enrol?.completedAt || (backendConfirmedCompleted ? prog?.updatedAt : null),
+          certificate: cert,
+        }
+      })
+
+    const completedCoursesList = enrolledCoursesList.filter((item) => item.completed)
+
     res.json({
       user: { id: req.user.id, name: req.user.name, email: req.user.email },
-      profile: profile || { photo: '', bio: '', skills: [], github: '', linkedin: '', portfolioLink: '', resumeUrl: '' },
+      profile: profile || { photo: '', bio: '', skills: [], github: '', linkedin: '', portfolioLink: '', resumeUrl: '', availability: 'available' },
       projects,
       progress,
-      completedCourses,
+      enrolments,
+      certificates,
+      enrolledCoursesList,
+      completedCoursesList,
+      completedCourses: completedCoursesList.length,
     })
   })
 
@@ -871,6 +1035,10 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       title: body.title ?? existing.title,
       service: serviceValue || existing.service,
       description: body.description ?? existing.description,
+      caseStudy: body.caseStudy ?? existing.caseStudy ?? '',
+      liveUrl: body.liveUrl ?? existing.liveUrl ?? '',
+      projectStatus: body.projectStatus ?? existing.projectStatus ?? 'Completed',
+      published: body.published !== undefined ? (body.published === 'true' || body.published === true) : (existing.published !== false),
       client: body.client ?? existing.client,
       outcome: body.outcome ?? existing.outcome,
       category: body.category ?? existing.category ?? '',
@@ -1012,6 +1180,10 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       title: title.trim(),
       service: service.trim(),
       description: description.trim(),
+      caseStudy: req.body.caseStudy || '',
+      liveUrl: req.body.liveUrl || '',
+      projectStatus: req.body.projectStatus || 'Completed',
+      published: req.body.published !== undefined ? (req.body.published === 'true' || req.body.published === true) : true,
       client: client.trim(),
       outcome: outcome.trim(),
       category: req.body.category?.trim() || service.trim(),
@@ -1491,17 +1663,26 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     return `https://${raw}`
   }
 
-  app.get('/api/products', async (_req, res) => {
-    res.json({ products: await repository.products() })
+  app.get('/api/products', async (req, res) => {
+    const publishedOnly = req.query.all !== 'true'
+    res.json({ products: await repository.products({ division: req.query.division, publishedOnly }) })
   })
 
-  app.get('/api/products/public', async (_req, res) => {
-    res.json({ products: await repository.products() })
+  app.get('/api/products/public', async (req, res) => {
+    res.json({ products: await repository.products({ division: req.query.division, publishedOnly: true }) })
+  })
+
+  app.get('/api/products/:id', async (req, res) => {
+    const product = await repository.productById(req.params.id)
+    if (!product) return res.status(404).json({ message: 'Product not found.' })
+    res.json({ product })
   })
 
   app.post('/api/products', requireAuth, upload.fields([
     { name: 'video', maxCount: 1 },
     { name: 'thumbnail', maxCount: 1 },
+    { name: 'logo', maxCount: 1 },
+    { name: 'screenshots', maxCount: 8 },
   ]), async (req, res) => {
     if (req.user.role !== 'team') {
       return res.status(403).json({ message: 'Only team members can manage products.' })
@@ -1514,8 +1695,13 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
 
     const videoFile = req.files?.video?.[0]
     const thumbnailFile = req.files?.thumbnail?.[0]
+    const logoFile = req.files?.logo?.[0]
     const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos') : null
     const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
+    const uploadedLogo = logoFile ? await uploadFile(logoFile, 'products/logos') : null
+    const uploadedShots = req.files?.screenshots
+      ? await Promise.all(req.files.screenshots.map((f) => uploadFile(f, 'products/screenshots')))
+      : []
 
     const rawVideoUrl = String(req.body.videoUrl || req.body.driveLink || '').trim()
     const driveId = !uploadedVideo && isGoogleDriveUrl(rawVideoUrl) ? extractGoogleDriveId(rawVideoUrl) : null
@@ -1529,11 +1715,22 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       id: id('prod'),
       name,
       division: normalizeDivision(req.body.division),
+      subGroup: req.body.subGroup ? String(req.body.subGroup).trim() : null,
       category: String(req.body.category || '').trim(),
       status: String(req.body.status || 'Live').trim(),
+      published: req.body.published !== undefined ? (req.body.published === 'true' || req.body.published === true) : true,
       tagline: String(req.body.tagline || '').trim(),
       description: String(req.body.description || '').trim(),
       features: parseJsonSafely(req.body.features, []),
+      techStack: parseJsonSafely(req.body.techStack, []),
+      specs: parseJsonSafely(req.body.specs, []),
+      plans: parseJsonSafely(req.body.plans, []),
+      pricingType: String(req.body.pricingType || 'custom').trim(),
+      price: String(req.body.price || '').trim(),
+      docsUrl: normalizeExternalUrl(req.body.docsUrl),
+      logo: uploadedLogo?.url || String(req.body.logoUrl || '').trim(),
+      screenshots: [...parseJsonSafely(req.body.screenshots, []), ...uploadedShots.map((s) => s.url)],
+      relatedWorkIds: parseJsonSafely(req.body.relatedWorkIds, []),
       productUrl: normalizeExternalUrl(req.body.productUrl),
       appStoreUrl: normalizeExternalUrl(req.body.appStoreUrl),
       playStoreUrl: normalizeExternalUrl(req.body.playStoreUrl),
@@ -1546,12 +1743,23 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       updatedAt: now(),
     })
 
+    await repository.logAudit?.({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: 'create_product',
+      targetType: 'product',
+      targetId: product.id,
+      summary: `Created ${product.division} product "${product.name}"`,
+    }).catch(() => {})
+
     res.status(201).json({ product })
   })
 
   app.put('/api/products/:id', requireAuth, upload.fields([
     { name: 'video', maxCount: 1 },
     { name: 'thumbnail', maxCount: 1 },
+    { name: 'logo', maxCount: 1 },
+    { name: 'screenshots', maxCount: 8 },
   ]), async (req, res) => {
     if (req.user.role !== 'team') {
       return res.status(403).json({ message: 'Only team members can update products.' })
@@ -1562,8 +1770,13 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
 
     const videoFile = req.files?.video?.[0]
     const thumbnailFile = req.files?.thumbnail?.[0]
+    const logoFile = req.files?.logo?.[0]
     const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos') : null
     const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
+    const uploadedLogo = logoFile ? await uploadFile(logoFile, 'products/logos') : null
+    const uploadedShots = req.files?.screenshots
+      ? await Promise.all(req.files.screenshots.map((f) => uploadFile(f, 'products/screenshots')))
+      : []
 
     const hasVideoUrlField = req.body.videoUrl !== undefined || req.body.driveLink !== undefined
     const rawVideoUrl = String(req.body.videoUrl ?? req.body.driveLink ?? '').trim()
@@ -1577,11 +1790,22 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     const updated = await repository.updateProduct(req.params.id, {
       name: req.body.name !== undefined ? String(req.body.name).trim() : existing.name,
       division: req.body.division !== undefined ? normalizeDivision(req.body.division) : existing.division,
+      subGroup: req.body.subGroup !== undefined ? String(req.body.subGroup || '').trim() || null : existing.subGroup,
       category: req.body.category !== undefined ? String(req.body.category).trim() : existing.category,
       status: req.body.status !== undefined ? String(req.body.status).trim() : existing.status,
+      published: req.body.published !== undefined ? (req.body.published === 'true' || req.body.published === true) : existing.published,
       tagline: req.body.tagline !== undefined ? String(req.body.tagline).trim() : existing.tagline,
       description: req.body.description !== undefined ? String(req.body.description).trim() : existing.description,
       features: req.body.features !== undefined ? parseJsonSafely(req.body.features, []) : existing.features,
+      techStack: req.body.techStack !== undefined ? parseJsonSafely(req.body.techStack, []) : existing.techStack,
+      specs: req.body.specs !== undefined ? parseJsonSafely(req.body.specs, []) : existing.specs,
+      plans: req.body.plans !== undefined ? parseJsonSafely(req.body.plans, []) : existing.plans,
+      pricingType: req.body.pricingType !== undefined ? String(req.body.pricingType).trim() : existing.pricingType,
+      price: req.body.price !== undefined ? String(req.body.price).trim() : existing.price,
+      docsUrl: req.body.docsUrl !== undefined ? normalizeExternalUrl(req.body.docsUrl) : existing.docsUrl,
+      logo: uploadedLogo?.url || (req.body.logoUrl !== undefined ? String(req.body.logoUrl || '').trim() : existing.logo),
+      screenshots: uploadedShots.length > 0 ? [...(existing.screenshots || []), ...uploadedShots.map((s) => s.url)] : existing.screenshots,
+      relatedWorkIds: req.body.relatedWorkIds !== undefined ? parseJsonSafely(req.body.relatedWorkIds, []) : existing.relatedWorkIds,
       productUrl: req.body.productUrl !== undefined ? normalizeExternalUrl(req.body.productUrl) : existing.productUrl,
       appStoreUrl: req.body.appStoreUrl !== undefined ? normalizeExternalUrl(req.body.appStoreUrl) : existing.appStoreUrl,
       playStoreUrl: req.body.playStoreUrl !== undefined ? normalizeExternalUrl(req.body.playStoreUrl) : existing.playStoreUrl,
@@ -1611,5 +1835,250 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
 
     await repository.deleteProduct(req.params.id)
     res.json({ ok: true, deletedId: req.params.id })
+  })
+
+  // ── Work Portfolio Public Endpoints (Distinct from Products) ──
+  app.get('/api/work', async (_req, res) => {
+    res.json({ work: await repository.publishedWork() })
+  })
+
+  app.get('/api/work/:id', async (req, res) => {
+    const item = await repository.portfolioById(req.params.id)
+    if (!item || item.published === false) return res.status(404).json({ message: 'Work item not found.' })
+    res.json({ item })
+  })
+
+  // ── Quotations Workflow ──
+  app.get('/api/quotations', requireAuth, async (req, res) => {
+    if (req.user.role === 'team') {
+      return res.json({ quotations: await repository.getQuotations() })
+    }
+    const [byId, byEmail] = await Promise.all([
+      repository.getQuotations({ clientId: req.user.id }),
+      req.user.email ? repository.getQuotations({ clientEmail: req.user.email }) : Promise.resolve([]),
+    ])
+    const map = new Map()
+    ;[...byId, ...byEmail].forEach((q) => map.set(q.id, q))
+    res.json({ quotations: Array.from(map.values()) })
+  })
+
+  app.post('/api/quotations', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const { enquiryId, projectId, clientId, clientEmail, clientName, division, title, scopeSummary, items, totalAmount, currency, timeline, notes } = req.body
+    if (!title || !totalAmount) {
+      return res.status(400).json({ message: 'Quotation title and totalAmount are required.' })
+    }
+
+    const quote = await repository.createQuotation({
+      enquiryId,
+      projectId,
+      clientId,
+      clientEmail,
+      clientName,
+      division,
+      title,
+      scopeSummary,
+      items: parseJsonSafely(items, []),
+      totalAmount: Number(totalAmount),
+      currency: currency || 'INR',
+      timeline,
+      notes,
+      status: 'Sent',
+      createdBy: req.user.id,
+    })
+
+    if (enquiryId) {
+      await v2.updateInquiry(enquiryId, { status: 'Quotation Prepared' }).catch(() => {})
+    }
+    if (projectId) {
+      await repository.updateProjectPrice(projectId, Number(totalAmount), 'Awaiting Approval').catch(() => {})
+    }
+    if (clientId) {
+      await repository.notify(clientId, projectId || null, 'New Quotation Prepared', `Quotation ${quote.quoteCode} (${currency || 'INR'} ${totalAmount}) is ready in your Client Portal.`).catch(() => {})
+    }
+
+    await repository.logAudit?.({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: 'create_quotation',
+      targetType: 'quotation',
+      targetId: quote.id,
+      summary: `Issued ${quote.quoteCode} for ${clientName || clientEmail || 'client'}`,
+    }).catch(() => {})
+
+    res.status(201).json({ quotation: quote })
+  })
+
+  app.patch('/api/quotations/:id/respond', requireAuth, async (req, res) => {
+    const existing = await repository.getQuotationById(req.params.id)
+    if (!existing) return res.status(404).json({ message: 'Quotation not found.' })
+    const ownsQuote =
+      req.user.role === 'team' ||
+      existing.clientId === req.user.id ||
+      (req.user.email && existing.clientEmail === req.user.email.toLowerCase().trim())
+    if (!ownsQuote) return res.status(403).json({ message: 'Not authorized to respond to this quotation.' })
+
+    const decision = req.body.decision === 'Rejected' ? 'Rejected' : 'Approved'
+    const updated = await repository.respondToQuotation(existing.id, decision)
+
+    if (existing.enquiryId) {
+      await v2.updateInquiry(existing.enquiryId, { status: decision === 'Approved' ? 'Approved' : 'Under Review' }).catch(() => {})
+    }
+    if (existing.projectId) {
+      await repository.updateProjectPrice(
+        existing.projectId,
+        existing.totalAmount,
+        decision === 'Approved' ? 'Approved' : 'Revision Requested'
+      ).catch(() => {})
+    }
+
+    res.json({ quotation: updated })
+  })
+
+  // ── Invoices Ledger ──
+  app.get('/api/invoices', requireAuth, async (req, res) => {
+    if (req.user.role === 'team') {
+      return res.json({ invoices: await repository.getInvoices() })
+    }
+    res.json({ invoices: await repository.getInvoices({ clientId: req.user.id }) })
+  })
+
+  // ── Academy Enrolments, Assignments & Verified Certificates ──
+  app.get('/api/academy/enrolments', requireAuth, async (req, res) => {
+    if (req.user.role === 'team' && req.query.all === 'true') {
+      return res.json({ enrolments: await repository.getEnrolments() })
+    }
+    res.json({ enrolments: await repository.getEnrolments({ userId: req.user.id }) })
+  })
+
+  app.post('/api/academy/enrol', requireAuth, async (req, res) => {
+    const { courseId } = req.body
+    if (!courseId) return res.status(400).json({ message: 'courseId required.' })
+    const course = await v2.courseById(courseId)
+    if (!course) return res.status(404).json({ message: 'Course not found.' })
+    const enrolment = await repository.enrolUser(req.user.id, courseId, 'active')
+    res.status(201).json({ enrolment })
+  })
+
+  app.get('/api/academy/assignments', requireAuth, async (req, res) => {
+    res.json({ assignments: await repository.getAssignments(req.query.courseId || null) })
+  })
+
+  app.post('/api/academy/assignments', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    if (!req.body.courseId || !req.body.title) {
+      return res.status(400).json({ message: 'courseId and title are required.' })
+    }
+    const assignment = await repository.createAssignment({ ...req.body, createdBy: req.user.id })
+    res.status(201).json({ assignment })
+  })
+
+  app.post('/api/academy/assignments/:id/submit', requireAuth, async (req, res) => {
+    const link = String(req.body.submissionUrl || req.body.notes || '').trim()
+    if (!link) return res.status(400).json({ message: 'Submission URL or notes required.' })
+    const assignment = await repository.submitAssignment(req.params.id, req.user.id, req.user.name, link)
+    res.json({ assignment })
+  })
+
+  app.patch('/api/academy/assignments/:id/review', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const assignment = await repository.reviewAssignmentSubmission(req.params.id, req.body.submissionId, req.body.status || 'approved', req.body.feedback || '')
+    res.json({ assignment })
+  })
+
+  app.get('/api/academy/certificates', requireAuth, async (req, res) => {
+    if (req.user.role === 'team' && req.query.all === 'true') {
+      return res.json({ certificates: await repository.getCertificates() })
+    }
+    res.json({ certificates: await repository.getCertificates({ userId: req.user.id }) })
+  })
+
+  app.post('/api/academy/certificates', requireAuth, async (req, res) => {
+    const targetUserId = req.user.role === 'team' && req.body.userId ? req.body.userId : req.user.id
+    const courseId = req.body.courseId
+    if (!courseId) return res.status(400).json({ message: 'courseId is required.' })
+
+    const [targetUser, course, progressList] = await Promise.all([
+      repository.findUserById(targetUserId),
+      v2.courseById(courseId),
+      v2.getProgress(targetUserId),
+    ])
+    if (!targetUser || !course) return res.status(404).json({ message: 'Student or course not found.' })
+
+    const totalLessons = (course.modules || []).reduce((s, m) => s + (m.lessons?.length || 0), 0)
+    const prog = progressList.find((p) => p.courseId === courseId)
+    const doneLessons = prog?.completedLessons?.length || 0
+    if (req.user.role !== 'team' && (totalLessons === 0 || doneLessons < totalLessons)) {
+      return res.status(400).json({ message: 'Complete all lessons in this course before claiming a verified certificate.' })
+    }
+
+    const certificate = await repository.issueCertificate({
+      userId: targetUserId,
+      studentName: targetUser.name,
+      studentEmail: targetUser.email,
+      courseId,
+      courseTitle: course.title,
+      instructor: course.instructor || course.teacherName || 'Assets Weber Academy',
+      verifiedBy: req.user.role === 'team' ? req.user.id : 'system_completion_check',
+    })
+
+    res.status(201).json({ certificate })
+  })
+
+  app.get('/api/certificates/verify/:code', async (req, res) => {
+    const certificate = await repository.verifyCertificateByCode(req.params.code)
+    if (!certificate) return res.status(404).json({ valid: false, message: 'Certificate code not found.' })
+    res.json({ valid: true, certificate })
+  })
+
+  // ── Unified Admin Dashboard Endpoints ──
+  app.get('/api/admin/overview', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    res.json({ overview: await repository.getAdminOverview() })
+  })
+
+  app.get('/api/admin/clients', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    res.json({ clients: await repository.allClients() })
+  })
+
+  app.patch('/api/admin/clients/:id', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const client = await repository.updateClientCrm(req.params.id, req.body)
+    res.json({ client })
+  })
+
+  app.get('/api/admin/students', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    res.json({ students: await repository.allStudents() })
+  })
+
+  app.patch('/api/admin/enrolments/:id', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const enrolment = await repository.updateEnrolmentStatus(req.params.id, req.body.status || 'active')
+    res.json({ enrolment })
+  })
+
+  app.patch('/api/projects/:id/meta', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const project = await repository.updateProjectMeta(req.params.id, req.body)
+    if (!project) return res.status(404).json({ message: 'Project not found.' })
+    res.json({ project })
+  })
+
+  app.get('/api/admin/team', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    res.json({ team: await repository.allTeamUsers() })
+  })
+
+  app.patch('/api/admin/team/:id', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const member = await repository.updateTeamRole(req.params.id, req.body)
+    res.json({ member })
+  })
+
+  app.get('/api/admin/audit-logs', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    res.json({ logs: await repository.getAuditLogs(100) })
   })
 }

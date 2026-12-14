@@ -30,11 +30,17 @@ const STATUSES = ['Live', 'Beta', 'In Development', 'Concept'];
 const INITIAL_FORM = {
   name: '',
   division: 'software',
+  subGroup: '',
   category: '',
   status: 'Live',
   tagline: '',
   description: '',
   features: '',
+  techStack: '',
+  docsUrl: '',
+  pricingType: 'custom',
+  price: '',
+  published: true,
   productUrl: '',
   appStoreUrl: '',
   playStoreUrl: '',
@@ -91,18 +97,24 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
     playClickSound();
     setEditingItem(item);
     setForm({
-      name: item.name || '',
+      name: item.name || item.title || '',
       division: item.division || 'software',
+      subGroup: item.subGroup || '',
       category: item.category || '',
       status: item.status || 'Live',
       tagline: item.tagline || '',
       description: item.description || '',
       features: Array.isArray(item.features) ? item.features.join(', ') : '',
+      techStack: Array.isArray(item.techStack) ? item.techStack.join(', ') : '',
+      docsUrl: item.docsUrl || '',
+      pricingType: item.pricingType || 'custom',
+      price: item.price ? String(item.price) : '',
+      published: item.published !== false,
       productUrl: item.productUrl || '',
       appStoreUrl: item.appStoreUrl || '',
       playStoreUrl: item.playStoreUrl || '',
       videoUrl: item.videoUrl || '',
-      thumbnailUrl: item.thumbnail || '',
+      thumbnailUrl: item.thumbnail || item.thumbnailUrl || '',
       featured: Boolean(item.featured),
     });
     setVideoFile(null);
@@ -143,7 +155,9 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
 
       const fd = new FormData();
       fd.append('name', form.name.trim());
+      fd.append('title', form.name.trim());
       fd.append('division', form.division);
+      fd.append('subGroup', form.subGroup.trim());
       fd.append('category', form.category.trim());
       fd.append('status', form.status);
       fd.append('tagline', form.tagline.trim());
@@ -153,6 +167,15 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
         .map((s) => s.trim())
         .filter(Boolean);
       fd.append('features', JSON.stringify(featArr));
+      const stackArr = form.techStack
+        .split(/[\n,]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      fd.append('techStack', JSON.stringify(stackArr));
+      fd.append('docsUrl', form.docsUrl.trim());
+      fd.append('pricingType', form.pricingType || 'custom');
+      fd.append('price', form.pricingType === 'fixed' ? String(Number(form.price) || 0) : '0');
+      fd.append('published', String(form.published !== false));
       fd.append('productUrl', form.productUrl.trim());
       fd.append('appStoreUrl', form.appStoreUrl.trim());
       fd.append('playStoreUrl', form.playStoreUrl.trim());
@@ -690,6 +713,68 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
               style={inputStyle}
             />
           </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+            <div>
+              <label style={labelStyle}>Tech Stack (comma separated)</label>
+              <input
+                type="text"
+                value={form.techStack}
+                onChange={(e) => setForm((f) => ({ ...f, techStack: e.target.value }))}
+                placeholder="React, Node.js, WebGL"
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <label style={labelStyle}>Pricing Mode</label>
+              <select
+                value={form.pricingType}
+                onChange={(e) => setForm((f) => ({ ...f, pricingType: e.target.value }))}
+                style={inputStyle}
+              >
+                <option value="custom">Custom Quote</option>
+                <option value="fixed">Fixed Price (INR)</option>
+              </select>
+            </div>
+            {form.pricingType === 'fixed' && (
+              <div>
+                <label style={labelStyle}>Price (INR)</label>
+                <input
+                  type="number"
+                  value={form.price}
+                  onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                  placeholder="e.g. 4999"
+                  style={inputStyle}
+                />
+              </div>
+            )}
+            <div>
+              <label style={labelStyle}>Publish Status</label>
+              <select
+                value={form.published ? 'true' : 'false'}
+                onChange={(e) => setForm((f) => ({ ...f, published: e.target.value === 'true' }))}
+                style={inputStyle}
+              >
+                <option value="true">Published</option>
+                <option value="false">Draft (Unpublished)</option>
+              </select>
+            </div>
+          </div>
+
+          {form.division === 'creative' && (
+            <div>
+              <label style={labelStyle}>Creative Track</label>
+              <select
+                value={form.subGroup}
+                onChange={(e) => setForm((f) => ({ ...f, subGroup: e.target.value }))}
+                style={inputStyle}
+              >
+                <option value="">General Creative</option>
+                <option value="games">Games &amp; Interactive Experiences</option>
+                <option value="visual-workspace">Visual Workspace Tooling</option>
+              </select>
+            </div>
+          )}
 
           {/* Product URL + App Store + Play Store */}
           <div

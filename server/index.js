@@ -12,6 +12,7 @@ import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
 import multer from 'multer'
 import Razorpay from 'razorpay'
+import jwt from 'jsonwebtoken'
 import { createDatabase, id, now } from './database.js'
 import { deleteFromCloudinary } from './cloudinary.js'
 import { buildGoogleDriveUrls, deleteFromGoogleDrive, extractGoogleDriveId, isGoogleDriveConfigured, isGoogleDriveUrl } from './googleDrive.js'
@@ -55,6 +56,7 @@ const PORT = (typeof rawPort === 'string' && isNaN(Number(rawPort)))
   : (Number(rawPort) || 4000)
 const TEAM_ACCESS_ID = process.env.TEAM_ACCESS_ID
 const TEAM_ACCESS_PASSWORD = process.env.TEAM_ACCESS_PASSWORD
+const JWT_SECRET = process.env.JWT_SECRET
 const MAX_UPLOAD_GB = Number(process.env.MAX_UPLOAD_GB || 3)
 const CORS_ORIGIN = process.env.CORS_ORIGIN
 const FRONTEND_ONLY = (process.env.FRONTEND_ONLY === 'true' || process.env.FRONTEND_ONLY === '1')
@@ -104,9 +106,9 @@ app.use(cors({
 app.use(express.json({ limit: '100mb' }))
 app.use(express.urlencoded({ extended: true, limit: '100mb' }))
 app.use(cookieParser())
-app.use(rateLimit({
+app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 500,
+  max: 1000,
   standardHeaders: true,
   legacyHeaders: false,
 }))
@@ -966,33 +968,57 @@ app.post('/api/payment/verify', requireAuth, async (req, res) => {
   const project = await repository.visibleProject(req.user, projectId)
   if (!project) return res.status(404).json({ message: 'Project not found.' })
 
-  if (razorpay) {
-    const body = razorpay_order_id + '|' + razorpay_payment_id
-    const expectedSignature = crypto.createHmac('sha256', RAZORPAY_KEY_SECRET).update(body.toString()).digest('hex')
-    if (expectedSignature !== razorpay_signature) {
-      return res.status(400).json({ message: 'Invalid payment signature.' })
-    }
+  if (!razorpay || !RAZORPAY_KEY_SECRET) {
+    return res.status(503).json({ message: 'Payment gateway verification is not configured on this server.' })
+  }
+  if (!razorpay_payment_id || !razorpay_order_id || !razorpay_signature) {
+    return res.status(400).json({ message: 'Missing Razorpay payment signature fields.' })
   }
 
-  const newAmountPaid = project.amountPaid + amount
+  const body = razorpay_order_id + '|' + razorpay_payment_id
+  const expectedSignature = crypto.createHmac('sha256', RAZORPAY_KEY_SECRET).update(body.toString()).digest('hex')
+  if (expectedSignature !== razorpay_signature) {
+    return res.status(400).json({ message: 'Invalid payment signature.' })
+  }
+
+  const paidAmount = Number(amount) || 0
+  if (paidAmount <= 0) {
+    return res.status(400).json({ message: 'Invalid payment amount.' })
+  }
+
+  const newAmountPaid = project.amountPaid + paidAmount
   const newStatus = newAmountPaid >= project.totalAmount ? 'fully_paid' : 'half_paid'
 
-  const updatedProject = await repository.updateProjectPayment(projectId, newStatus, amount, razorpay_payment_id || `mock_pay_${Date.now()}`)
-  await repository.updateProjectStatus(projectId, 'Payment Received - Active')
+  const updatedProject = await repository.updateProjectPayment(projectId, newStatus, paidAmount, razorpay_payment_id)
+  await repository.updateProjectStatus(projectId, 'In Progress')
+
+  const invoice = await repository.createInvoice({
+    projectId,
+    clientId: project.clientId || req.user.id,
+    clientName: project.clientName || req.user.name,
+    clientEmail: project.clientEmail || req.user.email,
+    title: project.title,
+    amount: paidAmount,
+    currency: 'INR',
+    method: 'Razorpay',
+    razorpayOrderId: razorpay_order_id,
+    razorpayPaymentId: razorpay_payment_id,
+    verified: true,
+  })
 
   await repository.addMessage(projectId, {
     id: id('msg'),
     senderId: 'system',
-    senderName: 'Buildbig',
+    senderName: 'Assets Weber',
     senderRole: 'system',
-    text: `Payment of ₹${amount} received. The project is now active.`,
+    text: `Verified payment of ₹${paidAmount} received (${invoice.invoiceNumber}). Project is now active.`,
     createdAt: now(),
   })
 
-  await repository.notify(req.user.id, projectId, 'Payment Successful', `Payment of ₹${amount} for ${project.title} was successful.`)
+  await repository.notify(req.user.id, projectId, 'Payment Verified', `Payment of ₹${paidAmount} for ${project.title} verified (${invoice.invoiceNumber}).`)
   await notifyTeam(updatedProject, req.user.name)
 
-  res.json({ success: true, project: updatedProject })
+  res.json({ success: true, project: updatedProject, invoice })
 })
 
 app.post('/api/projects/:id/files', requireAuth, upload.array('files', 20), async (req, res) => {
@@ -1165,6 +1191,8 @@ async function startServer() {
     uploadFile,
     TEAM_ACCESS_ID,
     TEAM_ACCESS_PASSWORD,
+    JWT_SECRET,
+    jwt,
     io
   })
 
