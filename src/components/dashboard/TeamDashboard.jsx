@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  LayoutDashboard, Users, Inbox, FolderKanban, Receipt, Package,
+import { LayoutDashboard, Users, Inbox, FolderKanban, Receipt, Package,
   Briefcase, GraduationCap, BookOpen, MessageSquare, Image as ImageIcon,
-  Settings, ArrowLeft, Menu, X, Send, Paperclip, ShieldCheck, Plus,
+  Settings, ArrowLeft, Menu, X, Send, Paperclip, ShieldCheck, Plus, Layers,
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 import { api, mediaUrl } from '../../api.js';
@@ -13,6 +12,7 @@ import { EnquiriesQuotationsManager } from './pages/EnquiriesQuotationsManager.j
 import { ProjectsManager } from './pages/ProjectsManager.jsx';
 import { OrdersPaymentsManager } from './pages/OrdersPaymentsManager.jsx';
 import { ProductsManager } from './pages/ProductsManager.jsx';
+import { SoftwareCatalogueManager } from './pages/SoftwareCatalogueManager.jsx';
 import { WorkManager } from './pages/WorkManager.jsx';
 import { StudentsManager } from './pages/StudentsManager.jsx';
 import { CourseManager } from './pages/CourseManager.jsx';
@@ -22,6 +22,7 @@ import { SettingsPanel } from './pages/SettingsPanel.jsx';
 
 const MENU_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'software-catalogue', label: 'Software Catalogue', icon: Layers },
   { id: 'clients', label: 'Clients CRM', icon: Users },
   { id: 'enquiries', label: 'Enquiries & Quotes', icon: Inbox },
   { id: 'projects', label: 'Projects', icon: FolderKanban },
@@ -285,6 +286,14 @@ export function TeamDashboard({
         <main style={{ padding: 'clamp(18px, 3vw, 32px)', maxWidth: 1360, width: '100%' }}>
           {activeTab === 'overview' && (
             <DashboardOverview showToast={showToast} onSwitchTab={setActiveTab} />
+          )}
+
+          {activeTab === 'software-catalogue' && (
+            <SoftwareCatalogueManager
+              showToast={showToast}
+              onProductsChanged={onProductsChanged}
+              onConvertToProject={loadAll}
+            />
           )}
 
           {activeTab === 'clients' && (

@@ -11,7 +11,9 @@ export function SoftwareProductsSection({ products = [], onOpenProductsPage }) {
   const [selectedId, setSelectedId] = useState(null);
   const [videoItem, setVideoItem] = useState(null);
 
-  const list = Array.isArray(products) ? products : [];
+  const rawList = Array.isArray(products) ? products : [];
+  const homepageItems = rawList.filter((p) => p.showOnHomepage || p.division !== 'software');
+  const list = homepageItems.length > 0 ? homepageItems : rawList;
   const active =
     list.find((p) => p.id === selectedId) || list[0] || null;
 

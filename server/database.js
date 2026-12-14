@@ -1,5 +1,6 @@
 import crypto from 'node:crypto'
 import { MongoClient } from 'mongodb'
+import { SOFTWARE_CATEGORIES_SEED, SOFTWARE_PRODUCTS_SEED } from './softwareCatalogueSeed.js'
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://yashmalik015_db_user:TIHJvglnODWAHuah@cluster0.dqhp8cg.mongodb.net/assetsweber?retryWrites=true&w=majority&appName=Cluster0'
 const MONGODB_DB = process.env.MONGODB_DB || 'assetsweber'
@@ -58,6 +59,7 @@ export async function createDatabase() {
   const activities = db.collection('activities')
   const clientChatMessages = db.collection('client_chat_messages')
   const products = db.collection('products')
+  const productCategories = db.collection('product_categories')
   const quotations = db.collection('quotations')
   const invoices = db.collection('invoices')
   const enrolments = db.collection('enrolments')
@@ -123,8 +125,12 @@ export async function createDatabase() {
     skills.createIndex({ category: 1 }),
     // Client Chat Index
     clientChatMessages.createIndex({ user_id: 1, created_at: 1 }),
-    // Products Index
-    products.createIndex({ division: 1, created_at: -1 }),
+    // Products & Categories Index
+    products.createIndex({ division: 1, display_order: 1, created_at: -1 }),
+    products.createIndex({ slug: 1 }, { sparse: true }),
+    productCategories.createIndex({ division: 1, display_order: 1 }),
+    productCategories.createIndex({ slug: 1 }, { unique: true, sparse: true }),
+    inquiries.createIndex({ product_id: 1, status: 1, created_at: -1 }),
     // Ecosystem Indexes
     quotations.createIndex({ enquiry_id: 1 }),
     quotations.createIndex({ client_id: 1, created_at: -1 }),
@@ -138,6 +144,7 @@ export async function createDatabase() {
   ])
 
   await seedDefaultSettings(siteSettings)
+  await seedSoftwareCatalogue(siteSettings, productCategories, products)
 
   const repo = makeRepository(client, {
     users,
@@ -168,6 +175,7 @@ export async function createDatabase() {
     activities,
     clientChatMessages,
     products,
+    productCategories,
     quotations,
     invoices,
     enrolments,
@@ -265,6 +273,96 @@ async function seedDefaultSettings(siteSettings) {
   })
 }
 
+async function seedSoftwareCatalogue(siteSettings, productCategories, products) {
+  const marker = await siteSettings.findOne({ id: 'software_catalogue_seed_v1' })
+  if (marker) return
+
+  const ts = now()
+  for (const cat of SOFTWARE_CATEGORIES_SEED) {
+    const exists = await productCategories.findOne({ slug: cat.slug })
+    if (!exists) {
+      await productCategories.insertOne({
+        id: cat.id,
+        _id: cat.id,
+        name: cat.name,
+        slug: cat.slug,
+        division: cat.division || 'software',
+        description: cat.description || '',
+        image: '',
+        status: cat.status || 'active',
+        display_order: cat.displayOrder || 0,
+        created_at: ts,
+        updated_at: ts,
+      })
+    }
+  }
+
+  for (const prod of SOFTWARE_PRODUCTS_SEED) {
+    const exists = await products.findOne({ slug: prod.slug })
+    if (!exists) {
+      const pid = id('prod')
+      const catDoc = await productCategories.findOne({ name: prod.category })
+      const pObj = prod.pricing || {}
+      await products.insertOne({
+        id: pid,
+        _id: pid,
+        slug: prod.slug,
+        name: prod.name,
+        subtitle: prod.subtitle || '',
+        short_description: prod.shortDescription || '',
+        description: prod.description || '',
+        problem_solved: prod.problemSolved || '',
+        division: 'software',
+        sub_group: null,
+        category: prod.category,
+        category_id: catDoc?.id || catDoc?._id || null,
+        status: 'Custom Build to Order',
+        publish_status: 'published',
+        published: true,
+        tagline: prod.subtitle || prod.shortDescription || '',
+        features: prod.features || [],
+        inclusions: prod.inclusions || [],
+        technologies: prod.technologies || [],
+        tech_stack: prod.technologies || [],
+        timeline: prod.timeline || '',
+        maintenance: prod.maintenance || '',
+        faqs: prod.faqs || [],
+        seo: prod.seo || { title: prod.name, description: prod.shortDescription || '' },
+        pricing: pObj,
+        pricing_type: pObj.type || 'starting_from',
+        price: pObj.currentPrice ? String(pObj.currentPrice) : '',
+        plans: pObj.packages || [],
+        specs: [],
+        docs_url: '',
+        logo: '',
+        gallery: [],
+        screenshots: [],
+        related_work_ids: [],
+        product_url: '',
+        app_store_url: '',
+        play_store_url: '',
+        video_url: '',
+        thumbnail: '',
+        media_public_id: '',
+        featured: Boolean(prod.featured),
+        show_on_homepage: Boolean(prod.showOnHomepage),
+        display_order: prod.displayOrder || 0,
+        availability_status: prod.availabilityStatus || 'Custom-Developed Solution (Built to Order)',
+        enquiry_button_label: prod.enquiryButtonLabel || 'Get This Product',
+        created_by: 'system_seed',
+        created_at: ts,
+        updated_at: ts,
+      })
+    }
+  }
+
+  await siteSettings.updateOne(
+    { id: 'software_catalogue_seed_v1' },
+    { $set: { id: 'software_catalogue_seed_v1', _id: 'software_catalogue_seed_v1', seeded_at: ts } },
+    { upsert: true }
+  )
+}
+
 function makeRepository(client, collections) {
   const {
     users,
@@ -295,6 +393,7 @@ function makeRepository(client, collections) {
     activities,
     clientChatMessages,
     products,
+    productCategories,
     quotations,
     invoices,
     enrolments,
@@ -1152,6 +1251,8 @@ function makeRepository(client, collections) {
       const query = {}
       if (filters.division && filters.division !== 'all') query.division = filters.division
       if (filters.status && filters.status !== 'all') query.status = filters.status
+      if (filters.productId && filters.productId !== 'all') query.product_id = filters.productId
+      if (filters.source && filters.source !== 'all') query.enquiry_source = filters.source
       return (await inquiries.find(query).sort({ created_at: -1 }).toArray()).map(inquiryRow)
     },
     inquiryById: async (inquiryId) => inquiryRow(await inquiries.findOne({ $or: [{ id: inquiryId }, { enquiry_code: inquiryId }] })),
@@ -1170,14 +1271,19 @@ function makeRepository(client, collections) {
         _id: eid,
         enquiry_code: enquiryCode,
         division: String(data.division || 'general').toLowerCase().trim(),
+        enquiry_source: data.enquirySource?.trim() || 'general',
         project_type: data.projectType?.trim() || data.service?.trim() || '',
+        product_id: data.productId || null,
+        product_name: data.productName?.trim() || '',
+        product_slug: data.productSlug?.trim() || '',
+        product_category: data.productCategory?.trim() || '',
         user_id: data.userId || null,
         name: data.name?.trim() || '',
         email: data.email?.trim() || '',
         phone: data.phone?.trim() || '',
         company: data.company?.trim() || '',
-        service: data.service?.trim() || data.projectType?.trim() || data.division || '',
-        title: data.title?.trim() || data.projectConcept?.trim() || '',
+        service: data.service?.trim() || data.productName?.trim() || data.projectType?.trim() || data.division || '',
+        title: data.title?.trim() || data.projectConcept?.trim() || (data.productName ? `Product Enquiry: ${data.productName}` : ''),
         description: data.description?.trim() || '',
         features: Array.isArray(data.features) ? data.features : [],
         preferred_tech: data.preferredTech?.trim() || '',
@@ -1189,9 +1295,10 @@ function makeRepository(client, collections) {
         reference_links: Array.isArray(data.referenceLinks) ? data.referenceLinks : (data.driveLink ? [data.driveLink] : []),
         attachments: Array.isArray(data.attachments) ? data.attachments : [],
         additional_notes: data.additionalNotes?.trim() || '',
+        internal_notes: data.internalNotes?.trim() || '',
         assigned_to: data.assignedTo || null,
         converted_project_id: data.convertedProjectId || null,
-        status: data.status || 'New Enquiry',
+        status: data.status || 'New',
         created_at: now(),
         updated_at: now(),
       }
@@ -1208,6 +1315,7 @@ function makeRepository(client, collections) {
       if (data.assignedTo !== undefined) set.assigned_to = data.assignedTo
       if (data.convertedProjectId !== undefined) set.converted_project_id = data.convertedProjectId
       if (data.additionalNotes !== undefined) set.additional_notes = data.additionalNotes
+      if (data.internalNotes !== undefined) set.internal_notes = data.internalNotes
       await inquiries.updateOne({ $or: [{ id: inquiryId }, { enquiry_code: inquiryId }] }, { $set: set })
       return inquiryRow(await inquiries.findOne({ $or: [{ id: inquiryId }, { enquiry_code: inquiryId }] }))
     },
@@ -1342,38 +1450,161 @@ function makeRepository(client, collections) {
       return true
     },
 
-    // ── Proprietary Products CRUD ──
+    // ── Product Categories CRUD ──
+    productCategories: async (query = {}) => {
+      const filter = {}
+      if (query.division && query.division !== 'all') filter.division = query.division
+      if (query.activeOnly) filter.status = { $ne: 'inactive' }
+      return (await productCategories.find(filter).sort({ display_order: 1, name: 1 }).toArray()).map(productCategoryRow)
+    },
+    productCategoryById: async (catId) => productCategoryRow(
+      await productCategories.findOne({ $or: [{ id: catId }, { _id: catId }, { slug: catId }] })
+    ),
+    createProductCategory: async (data) => {
+      const cid = data.id || id('pcat')
+      const baseSlug = String(data.slug || data.name || cid).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+      const clash = await productCategories.findOne({ slug: baseSlug })
+      if (clash) {
+        const err = new Error(`Category slug "${baseSlug}" already exists.`)
+        err.code = 'DUPLICATE_SLUG'
+        throw err
+      }
+      const item = {
+        id: cid,
+        _id: cid,
+        name: String(data.name || '').trim(),
+        slug: baseSlug,
+        division: String(data.division || 'software').trim().toLowerCase(),
+        description: String(data.description || '').trim(),
+        image: String(data.image || '').trim(),
+        status: data.status === 'inactive' ? 'inactive' : 'active',
+        display_order: Number.isFinite(Number(data.displayOrder)) ? Number(data.displayOrder) : 0,
+        created_at: data.createdAt || now(),
+        updated_at: now(),
+      }
+      await productCategories.insertOne(item)
+      return productCategoryRow(item)
+    },
+    updateProductCategory: async (catId, data) => {
+      const existing = await productCategories.findOne({ $or: [{ id: catId }, { _id: catId }, { slug: catId }] })
+      if (!existing) return null
+      const targetId = existing.id || existing._id
+      let nextSlug = existing.slug
+      if (data.slug !== undefined && String(data.slug).trim()) {
+        nextSlug = String(data.slug).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+        const clash = await productCategories.findOne({ slug: nextSlug, id: { $ne: targetId } })
+        if (clash) {
+          const err = new Error(`Category slug "${nextSlug}" is already used by another category.`)
+          err.code = 'DUPLICATE_SLUG'
+          throw err
+        }
+      }
+      const nextName = data.name !== undefined ? String(data.name).trim() : existing.name
+      await productCategories.updateOne({ id: targetId }, {
+        $set: {
+          name: nextName,
+          slug: nextSlug,
+          description: data.description !== undefined ? String(data.description).trim() : existing.description,
+          image: data.image !== undefined ? String(data.image).trim() : existing.image,
+          status: data.status !== undefined ? (data.status === 'inactive' ? 'inactive' : 'active') : existing.status,
+          display_order: data.displayOrder !== undefined ? Number(data.displayOrder) || 0 : existing.display_order,
+          updated_at: now(),
+        },
+      })
+      if (nextName && nextName !== existing.name) {
+        await products.updateMany({ category_id: targetId }, { $set: { category: nextName, updated_at: now() } })
+      }
+      return productCategoryRow(await productCategories.findOne({ id: targetId }))
+    },
+    deleteProductCategory: async (catId) => {
+      const existing = await productCategories.findOne({ $or: [{ id: catId }, { _id: catId }, { slug: catId }] })
+      if (!existing) return false
+      const targetId = existing.id || existing._id
+      await productCategories.deleteOne({ id: targetId })
+      // Unlink category_id cleanly without deleting associated products
+      await products.updateMany({ category_id: targetId }, { $set: { category_id: null } })
+      return true
+    },
+
+    // ── Proprietary Products & Software Catalogue CMS ──
     products: async (query = {}) => {
       const filter = {}
       if (query.division && query.division !== 'all') filter.division = query.division
-      if (query.publishedOnly) filter.published = { $ne: false }
-      return (await products.find(filter).sort({ featured: -1, created_at: -1 }).toArray()).map(productRow)
+      if (query.category && query.category !== 'all') filter.category = query.category
+      if (query.showOnHomepage) filter.show_on_homepage = true
+      if (query.publishedOnly) {
+        filter.$and = [
+          { published: { $ne: false } },
+          { publish_status: { $nin: ['draft', 'archived'] } },
+        ]
+      } else if (query.publishStatus && query.publishStatus !== 'all') {
+        if (query.publishStatus === 'published') {
+          filter.$or = [{ publish_status: 'published' }, { publish_status: { $exists: false }, published: { $ne: false } }]
+        } else {
+          filter.publish_status = query.publishStatus
+        }
+      }
+      return (await products.find(filter).sort({ display_order: 1, featured: -1, created_at: -1 }).toArray()).map(productRow)
     },
     productById: async (productId) => productRow(await products.findOne({ $or: [{ id: productId }, { _id: productId }, { slug: productId }] })),
     createProduct: async (data) => {
       const pid = data.id || id('prod')
-      const slug = data.slug || String(data.name || pid).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') + '-' + pid.slice(-4)
+      const rawSlug = String(data.slug || data.name || pid).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+      const clash = await products.findOne({ slug: rawSlug })
+      if (clash) {
+        const err = new Error(`Product slug "${rawSlug}" already exists.`)
+        err.code = 'DUPLICATE_SLUG'
+        throw err
+      }
+      const pStatus = ['draft', 'published', 'archived'].includes(data.publishStatus)
+        ? data.publishStatus
+        : (data.published === false ? 'draft' : 'published')
+      const pricingObj = data.pricing && typeof data.pricing === 'object'
+        ? data.pricing
+        : {
+            type: data.pricingType || 'custom_quote',
+            currency: 'INR',
+            currentPrice: data.price ? Number(String(data.price).replace(/[^0-9.]/g, '')) || 0 : 0,
+            originalPrice: null,
+            plusSuffix: false,
+            billingCycle: 'one_time',
+            gstNote: 'Exclusive of 18% GST',
+            packages: Array.isArray(data.plans) ? data.plans : [],
+          }
       const item = {
         id: pid,
         _id: pid,
-        slug,
+        slug: rawSlug,
         name: data.name || '',
+        subtitle: data.subtitle || data.tagline || '',
+        short_description: data.shortDescription || data.description || '',
+        description: data.description || '',
+        problem_solved: data.problemSolved || '',
         division: data.division || 'software',
         sub_group: data.subGroup || null,
         category: data.category || '',
-        status: data.status || 'Live',
-        published: data.published !== undefined ? Boolean(data.published) : true,
-        tagline: data.tagline || '',
-        description: data.description || '',
+        category_id: data.categoryId || null,
+        status: data.status || 'Custom Build to Order',
+        publish_status: pStatus,
+        published: pStatus === 'published',
+        tagline: data.subtitle || data.tagline || '',
         features: Array.isArray(data.features) ? data.features : [],
-        tech_stack: Array.isArray(data.techStack) ? data.techStack : [],
+        inclusions: Array.isArray(data.inclusions) ? data.inclusions : [],
+        technologies: Array.isArray(data.technologies) ? data.technologies : (Array.isArray(data.techStack) ? data.techStack : []),
+        tech_stack: Array.isArray(data.technologies) ? data.technologies : (Array.isArray(data.techStack) ? data.techStack : []),
+        timeline: data.timeline || '',
+        maintenance: data.maintenance || '',
+        faqs: Array.isArray(data.faqs) ? data.faqs : [],
+        seo: data.seo || { title: data.seoTitle || data.name || '', description: data.seoDescription || data.shortDescription || '' },
         specs: Array.isArray(data.specs) ? data.specs : [],
-        plans: Array.isArray(data.plans) ? data.plans : [],
-        pricing_type: data.pricingType || 'custom',
-        price: data.price || '',
+        plans: pricingObj.packages || (Array.isArray(data.plans) ? data.plans : []),
+        pricing: pricingObj,
+        pricing_type: pricingObj.type || data.pricingType || 'custom',
+        price: pricingObj.currentPrice ? String(pricingObj.currentPrice) : (data.price || ''),
         docs_url: data.docsUrl || '',
         logo: data.logo || '',
-        screenshots: Array.isArray(data.screenshots) ? data.screenshots : [],
+        gallery: Array.isArray(data.gallery) ? data.gallery : (Array.isArray(data.screenshots) ? data.screenshots : []),
+        screenshots: Array.isArray(data.gallery) ? data.gallery : (Array.isArray(data.screenshots) ? data.screenshots : []),
         related_work_ids: Array.isArray(data.relatedWorkIds) ? data.relatedWorkIds : [],
         product_url: data.productUrl || '',
         app_store_url: data.appStoreUrl || '',
@@ -1381,7 +1612,11 @@ function makeRepository(client, collections) {
         video_url: data.videoUrl || '',
         thumbnail: data.thumbnail || '',
         media_public_id: data.mediaPublicId || '',
-        featured: Boolean(data.featured),
+        featured: Boolean(data.featured || data.isFeatured),
+        show_on_homepage: Boolean(data.showOnHomepage),
+        display_order: Number.isFinite(Number(data.displayOrder)) ? Number(data.displayOrder) : 0,
+        availability_status: data.availabilityStatus || 'Custom-Developed Solution (Built to Order)',
+        enquiry_button_label: data.enquiryButtonLabel || 'Get This Product',
         created_by: data.createdBy || null,
         created_at: data.createdAt || now(),
         updated_at: data.updatedAt || now(),
@@ -1393,25 +1628,78 @@ function makeRepository(client, collections) {
       const existing = await products.findOne({ $or: [{ id: productId }, { _id: productId }, { slug: productId }] })
       if (!existing) return null
       const targetId = existing.id || existing._id
+      let nextSlug = existing.slug
+      if (data.slug !== undefined && String(data.slug).trim()) {
+        nextSlug = String(data.slug).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+        const clash = await products.findOne({ slug: nextSlug, id: { $ne: targetId } })
+        if (clash) {
+          const err = new Error(`Product slug "${nextSlug}" is already assigned to another product.`)
+          err.code = 'DUPLICATE_SLUG'
+          throw err
+        }
+      }
+      const nextPublishStatus = ['draft', 'published', 'archived'].includes(data.publishStatus)
+        ? data.publishStatus
+        : data.published !== undefined
+          ? (data.published ? 'published' : 'draft')
+          : (existing.publish_status || (existing.published !== false ? 'published' : 'draft'))
+      const existingPricing = existing.pricing || {
+        type: existing.pricing_type || 'custom_quote',
+        currency: 'INR',
+        currentPrice: Number(String(existing.price || '').replace(/[^0-9.]/g, '')) || 0,
+        originalPrice: null,
+        plusSuffix: false,
+        billingCycle: 'one_time',
+        gstNote: 'Exclusive of 18% GST',
+        packages: existing.plans || [],
+      }
+      const nextPricing = data.pricing && typeof data.pricing === 'object'
+        ? { ...existingPricing, ...data.pricing }
+        : {
+            ...existingPricing,
+            ...(data.pricingType !== undefined ? { type: data.pricingType } : {}),
+            ...(data.price !== undefined ? { currentPrice: Number(String(data.price).replace(/[^0-9.]/g, '')) || 0 } : {}),
+            ...(data.plans !== undefined ? { packages: data.plans } : {}),
+          }
+      const nextTechnologies = data.technologies !== undefined
+        ? data.technologies
+        : (data.techStack !== undefined ? data.techStack : (existing.technologies || existing.tech_stack || []))
+      const nextGallery = data.gallery !== undefined
+        ? data.gallery
+        : (data.screenshots !== undefined ? data.screenshots : (existing.gallery || existing.screenshots || []))
+
       const payload = {
-        slug: data.slug !== undefined ? data.slug : existing.slug,
+        slug: nextSlug,
         name: data.name !== undefined ? data.name : existing.name,
+        subtitle: data.subtitle !== undefined ? data.subtitle : (existing.subtitle ?? existing.tagline ?? ''),
+        short_description: data.shortDescription !== undefined ? data.shortDescription : (existing.short_description ?? existing.description ?? ''),
+        description: data.description !== undefined ? data.description : existing.description,
+        problem_solved: data.problemSolved !== undefined ? data.problemSolved : (existing.problem_solved || ''),
         division: data.division !== undefined ? data.division : existing.division,
         sub_group: data.subGroup !== undefined ? data.subGroup : existing.sub_group,
         category: data.category !== undefined ? data.category : existing.category,
+        category_id: data.categoryId !== undefined ? data.categoryId : existing.category_id,
         status: data.status !== undefined ? data.status : existing.status,
-        published: data.published !== undefined ? Boolean(data.published) : (existing.published !== false),
-        tagline: data.tagline !== undefined ? data.tagline : existing.tagline,
-        description: data.description !== undefined ? data.description : existing.description,
+        publish_status: nextPublishStatus,
+        published: nextPublishStatus === 'published',
+        tagline: data.subtitle !== undefined ? data.subtitle : (data.tagline !== undefined ? data.tagline : existing.tagline),
         features: data.features !== undefined ? data.features : (existing.features || []),
-        tech_stack: data.techStack !== undefined ? data.techStack : (existing.tech_stack || []),
+        inclusions: data.inclusions !== undefined ? data.inclusions : (existing.inclusions || []),
+        technologies: nextTechnologies,
+        tech_stack: nextTechnologies,
+        timeline: data.timeline !== undefined ? data.timeline : (existing.timeline || ''),
+        maintenance: data.maintenance !== undefined ? data.maintenance : (existing.maintenance || ''),
+        faqs: data.faqs !== undefined ? data.faqs : (existing.faqs || []),
+        seo: data.seo !== undefined ? data.seo : (existing.seo || { title: existing.name, description: existing.short_description || '' }),
         specs: data.specs !== undefined ? data.specs : (existing.specs || []),
-        plans: data.plans !== undefined ? data.plans : (existing.plans || []),
-        pricing_type: data.pricingType !== undefined ? data.pricingType : existing.pricing_type,
-        price: data.price !== undefined ? data.price : existing.price,
+        plans: nextPricing.packages || (existing.plans || []),
+        pricing: nextPricing,
+        pricing_type: nextPricing.type || 'custom_quote',
+        price: nextPricing.currentPrice ? String(nextPricing.currentPrice) : (data.price !== undefined ? data.price : existing.price),
         docs_url: data.docsUrl !== undefined ? data.docsUrl : existing.docs_url,
         logo: data.logo !== undefined ? data.logo : existing.logo,
-        screenshots: data.screenshots !== undefined ? data.screenshots : (existing.screenshots || []),
+        gallery: nextGallery,
+        screenshots: nextGallery,
         related_work_ids: data.relatedWorkIds !== undefined ? data.relatedWorkIds : (existing.related_work_ids || []),
         product_url: data.productUrl !== undefined ? data.productUrl : existing.product_url,
         app_store_url: data.appStoreUrl !== undefined ? data.appStoreUrl : existing.app_store_url,
@@ -1420,14 +1708,25 @@ function makeRepository(client, collections) {
         thumbnail: data.thumbnail !== undefined ? data.thumbnail : existing.thumbnail,
         media_public_id: data.mediaPublicId !== undefined ? data.mediaPublicId : existing.media_public_id,
         featured: data.featured !== undefined ? Boolean(data.featured) : Boolean(existing.featured),
+        show_on_homepage: data.showOnHomepage !== undefined ? Boolean(data.showOnHomepage) : Boolean(existing.show_on_homepage),
+        display_order: data.displayOrder !== undefined ? Number(data.displayOrder) || 0 : (existing.display_order || 0),
+        availability_status: data.availabilityStatus !== undefined ? data.availabilityStatus : (existing.availability_status || 'Custom-Developed Solution (Built to Order)'),
+        enquiry_button_label: data.enquiryButtonLabel !== undefined ? data.enquiryButtonLabel : (existing.enquiry_button_label || 'Get This Product'),
         updated_at: now(),
       }
       await products.updateOne({ id: targetId }, { $set: payload })
       return productRow(await products.findOne({ id: targetId }))
     },
-    deleteProduct: async (productId) => {
-      await products.deleteOne({ $or: [{ id: productId }, { _id: productId }] })
-      return true
+    deleteProduct: async (productId, options = {}) => {
+      const existing = await products.findOne({ $or: [{ id: productId }, { _id: productId }, { slug: productId }] })
+      if (!existing) return { deleted: false, notFound: true }
+      const targetId = existing.id || existing._id
+      const enquiryCount = await inquiries.countDocuments({ product_id: targetId })
+      if (enquiryCount > 0 && !options.force) {
+        return { deleted: false, requiresForce: true, enquiryCount }
+      }
+      await products.deleteOne({ id: targetId })
+      return { deleted: true, enquiryCount }
     },
 
     // ── Media Library ──
@@ -2420,7 +2719,12 @@ function inquiryRow(doc) {
     id: doc.id,
     enquiryCode: doc.enquiry_code || doc.id,
     division: doc.division || 'general',
+    enquirySource: doc.enquiry_source || 'general',
     projectType: doc.project_type || doc.service || '',
+    productId: doc.product_id || null,
+    productName: doc.product_name || '',
+    productSlug: doc.product_slug || '',
+    productCategory: doc.product_category || '',
     userId: doc.user_id || null,
     name: doc.name,
     email: doc.email,
@@ -2439,6 +2743,7 @@ function inquiryRow(doc) {
     referenceLinks: doc.reference_links || [],
     attachments: doc.attachments || [],
     additionalNotes: doc.additional_notes || '',
+    internalNotes: doc.internal_notes || '',
     assignedTo: doc.assigned_to || null,
     convertedProjectId: doc.converted_project_id || null,
     status: doc.status,
@@ -2576,36 +2881,87 @@ function pricingRow(doc) {
   }
 }
 
+function productCategoryRow(doc) {
+  if (!doc) return null
+  return {
+    id: doc.id || doc._id,
+    name: doc.name || '',
+    slug: doc.slug || doc.id || doc._id,
+    division: doc.division || 'software',
+    description: doc.description || '',
+    image: doc.image || '',
+    status: doc.status || 'active',
+    displayOrder: Number(doc.display_order) || 0,
+    createdAt: doc.created_at || null,
+    updatedAt: doc.updated_at || null,
+  }
+}
+
 function productRow(doc) {
   if (!doc) return null
+  const pStatus = doc.publish_status || (doc.published === false ? 'draft' : 'published')
+  const defaultPricing = {
+    type: doc.pricing_type || 'custom_quote',
+    currency: 'INR',
+    currentPrice: Number(String(doc.price || '').replace(/[^0-9.]/g, '')) || 0,
+    originalPrice: null,
+    plusSuffix: false,
+    billingCycle: 'one_time',
+    gstNote: 'Exclusive of 18% GST',
+    packages: doc.plans || [],
+  }
+  const pricingObj = doc.pricing && typeof doc.pricing === 'object'
+    ? { ...defaultPricing, ...doc.pricing }
+    : defaultPricing
+
   return {
     id: doc.id || doc._id,
     slug: doc.slug || doc.id || doc._id,
     name: doc.name || '',
+    title: doc.name || '',
+    subtitle: doc.subtitle || doc.tagline || '',
+    shortDescription: doc.short_description || doc.description || '',
+    description: doc.description || '',
+    problemSolved: doc.problem_solved || '',
     division: doc.division || 'software',
     subGroup: doc.sub_group || null,
     category: doc.category || '',
-    status: doc.status || 'Live',
-    published: doc.published !== false,
-    tagline: doc.tagline || '',
-    description: doc.description || '',
+    categoryId: doc.category_id || null,
+    status: doc.status || 'Custom Build to Order',
+    publishStatus: pStatus,
+    published: pStatus === 'published',
+    tagline: doc.tagline || doc.subtitle || '',
     features: doc.features || [],
-    techStack: doc.tech_stack || [],
+    inclusions: doc.inclusions || [],
+    technologies: doc.technologies || doc.tech_stack || [],
+    techStack: doc.tech_stack || doc.technologies || [],
+    timeline: doc.timeline || '',
+    maintenance: doc.maintenance || '',
+    faqs: doc.faqs || [],
+    seo: doc.seo || { title: doc.name || '', description: doc.short_description || '' },
     specs: doc.specs || [],
-    plans: doc.plans || [],
-    pricingType: doc.pricing_type || 'custom',
-    price: doc.price || '',
+    plans: pricingObj.packages || doc.plans || [],
+    pricing: pricingObj,
+    pricingType: pricingObj.type || doc.pricing_type || 'custom_quote',
+    price: pricingObj.currentPrice ? String(pricingObj.currentPrice) : (doc.price || ''),
     docsUrl: doc.docs_url || '',
     logo: doc.logo || '',
-    screenshots: doc.screenshots || [],
+    gallery: doc.gallery || doc.screenshots || [],
+    screenshots: doc.screenshots || doc.gallery || [],
     relatedWorkIds: doc.related_work_ids || [],
     productUrl: doc.product_url || '',
     appStoreUrl: doc.app_store_url || '',
     playStoreUrl: doc.play_store_url || '',
     videoUrl: doc.video_url || '',
     thumbnail: doc.thumbnail || '',
+    thumbnailUrl: doc.thumbnail || '',
     mediaPublicId: doc.media_public_id || '',
     featured: Boolean(doc.featured),
+    isFeatured: Boolean(doc.featured),
+    showOnHomepage: Boolean(doc.show_on_homepage),
+    displayOrder: Number(doc.display_order) || 0,
+    availabilityStatus: doc.availability_status || 'Custom-Developed Solution (Built to Order)',
+    enquiryButtonLabel: doc.enquiry_button_label || 'Get This Product',
     createdBy: doc.created_by || null,
     createdAt: doc.created_at || null,
     updatedAt: doc.updated_at || null,

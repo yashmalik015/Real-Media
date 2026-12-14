@@ -3464,8 +3464,9 @@ export default function App() {
               productId={selectedProductId}
               initialProduct={selectedProductObj}
               relatedWork={portfolio}
+              user={session}
               onNavigate={requestPage}
-              onStartProject={(ctx) => openCustomEnquiry(ctx?.division || 'software', ctx?.type || '', ctx?.title || '')}
+              onOpenPortal={() => (session ? requestPage("client-portal", "/client-portal") : setShowAuth(true))}
             />
             <FuturisticFooter onNavigate={requestPage} />
           </div>

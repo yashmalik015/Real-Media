@@ -1,34 +1,42 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ExternalLink, Play, Globe, Smartphone,
-  FileText, CheckCircle2, Layers, Cpu, Sparkles, Tag,
+  FileText, CheckCircle2, Layers, Cpu, Sparkles, Clock, Wrench,
+  ChevronDown, ChevronUp, ShieldCheck,
 } from 'lucide-react';
 import { api, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
+import { ProductEnquiryModal } from '../ProductEnquiryModal.jsx';
+import { formatProductPriceDisplay } from '../../../utils/productPricing.js';
 
 export function ProductDetailPage({
   productId,
   initialProduct = null,
   relatedWork = [],
+  user = null,
   onNavigate,
-  onStartProject,
+  onOpenPortal,
 }) {
   const [product, setProduct] = useState(initialProduct);
   const [workItems, setWorkItems] = useState(relatedWork || []);
   const [loading, setLoading] = useState(!initialProduct);
   const [error, setError] = useState('');
-  const [activeMedia, setActiveMedia] = useState('video'); // 'video' | url index
+  const [activeMedia, setActiveMedia] = useState(0); // 'video' | number index
+  const [openFaqIdx, setOpenFaqIdx] = useState(0);
+  const [enquiryOpen, setEnquiryOpen] = useState(false);
+  const [selectedPkgName, setSelectedPkgName] = useState('');
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       if (!productId) return;
-      setLoading(true);
+      if (!initialProduct) setLoading(true);
       setError('');
       try {
         const res = await api.getProductDetail(productId);
-        if (active) setProduct(res);
+        if (active && res?.product) setProduct(res.product);
+        else if (active && res && !res.product) setProduct(res);
       } catch (err) {
         if (active && !initialProduct) setError(err.message || 'Product not found');
       } finally {
@@ -46,6 +54,32 @@ export function ProductDetailPage({
     load();
     return () => { active = false; };
   }, [productId, initialProduct, relatedWork]);
+
+  // Apply dynamic SEO title and meta description per product
+  useEffect(() => {
+    if (!product) return undefined;
+    const prevTitle = document.title;
+    const seoTitle = product.seo?.title || `${product.name || product.title} — Assets Weber`;
+    const seoDesc = product.seo?.description || product.shortDescription || product.description || '';
+    document.title = seoTitle;
+
+    let metaDesc = document.querySelector('meta[name="description"]');
+    let createdMeta = false;
+    const prevContent = metaDesc ? metaDesc.getAttribute('content') : '';
+    if (!metaDesc && seoDesc) {
+      metaDesc = document.createElement('meta');
+      metaDesc.setAttribute('name', 'description');
+      document.head.appendChild(metaDesc);
+      createdMeta = true;
+    }
+    if (metaDesc && seoDesc) metaDesc.setAttribute('content', seoDesc);
+
+    return () => {
+      document.title = prevTitle;
+      if (createdMeta && metaDesc) metaDesc.remove();
+      else if (metaDesc && prevContent !== null) metaDesc.setAttribute('content', prevContent);
+    };
+  }, [product]);
 
   const divisionBack = product?.division === 'hardware'
     ? { label: 'Hardware Technology', key: 'hardware-technology', path: '/hardware-technology' }
@@ -72,11 +106,11 @@ export function ProductDetailPage({
           <TechnicalTag tone="red">404 // PRODUCT NOT FOUND</TechnicalTag>
           <h1 className="aw-section-title" style={{ marginTop: 16 }}>PRODUCT NOT AVAILABLE</h1>
           <p className="aw-section-body" style={{ margin: '12px auto 24px' }}>
-            {error || 'This product record may have been unpublished or moved.'}
+            {error || 'This product may be drafted, archived, or unavailable.'}
           </p>
-          <MagneticButton variant="primary" onClick={() => onNavigate('products', '/products')}>
+          <MagneticButton variant="primary" onClick={() => onNavigate('software-technology', '/software-technology')}>
             <ArrowLeft size={15} />
-            <span>BACK TO CATALOGUE</span>
+            <span>BACK TO SOFTWARE CATALOGUE</span>
           </MagneticButton>
         </div>
       </div>
@@ -84,9 +118,10 @@ export function ProductDetailPage({
   }
 
   const galleryImages = [
-    product.thumbnailUrl,
+    product.thumbnailUrl || product.thumbnail,
+    ...(Array.isArray(product.gallery) ? product.gallery : []),
     ...(Array.isArray(product.screenshots) ? product.screenshots : []),
-  ].filter(Boolean);
+  ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
 
   const hasVideo = Boolean(product.videoUrl);
   const showingVideo = activeMedia === 'video' && hasVideo;
@@ -94,6 +129,16 @@ export function ProductDetailPage({
     typeof activeMedia === 'number' && galleryImages[activeMedia]
       ? galleryImages[activeMedia]
       : galleryImages[0] || '';
+
+  const priceInfo = formatProductPriceDisplay(product);
+  const technologies = Array.isArray(product.technologies) && product.technologies.length > 0
+    ? product.technologies
+    : (Array.isArray(product.techStack) ? product.techStack : []);
+  const packages = Array.isArray(product.pricing?.packages) && product.pricing.packages.length > 0
+    ? product.pricing.packages
+    : (Array.isArray(product.plans) ? product.plans : []);
+  const inclusions = Array.isArray(product.inclusions) ? product.inclusions : [];
+  const faqs = Array.isArray(product.faqs) ? product.faqs : [];
 
   const linkedWork = workItems.filter((w) => {
     if (Array.isArray(product.relatedWorkIds) && product.relatedWorkIds.length > 0) {
@@ -105,10 +150,6 @@ export function ProductDetailPage({
     if (pDiv === 'software') return /web|app|saas|ai|software|automation/.test(wCat);
     return false;
   }).slice(0, 3);
-
-  const priceDisplay = product.pricingType === 'fixed' && Number(product.price) > 0
-    ? `₹${Number(product.price).toLocaleString('en-IN')}`
-    : 'Custom / Tailored Licensing';
 
   return (
     <div className="aw-grid-bg" style={{ backgroundColor: '#050505', minHeight: '100dvh', paddingTop: 'clamp(120px, 14vh, 160px)', paddingBottom: 100 }}>
@@ -138,24 +179,24 @@ export function ProductDetailPage({
           Back to {divisionBack.label}
         </button>
 
-        {/* Hero Product Summary */}
+        {/* Top Product Split */}
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
             gap: 36,
             alignItems: 'start',
-            marginBottom: 56,
+            marginBottom: 52,
           }}
         >
           {/* Left Visual Stage */}
           <div>
             <div
               style={{
-                borderRadius: 12,
+                borderRadius: 10,
                 overflow: 'hidden',
                 border: '1px solid rgba(255, 23, 79, 0.28)',
-                background: '#0A0A0D',
+                background: '#0A0A0E',
                 aspectRatio: '16 / 10',
                 position: 'relative',
                 display: 'grid',
@@ -166,28 +207,32 @@ export function ProductDetailPage({
                 isGoogleDriveUrl(product.videoUrl) ? (
                   <iframe
                     src={product.videoUrl.includes('/preview') ? product.videoUrl : product.videoUrl.replace('/view', '/preview')}
-                    title={product.title}
+                    title={product.name || product.title}
                     style={{ width: '100%', height: '100%', border: 'none' }}
                     allow="autoplay"
                   />
                 ) : (
-                  <FuturisticVideoPlayer src={mediaUrl(product.videoUrl)} title={product.title} />
+                  <FuturisticVideoPlayer src={mediaUrl(product.videoUrl)} title={product.name || product.title} />
                 )
               ) : activeImg ? (
                 <img
                   src={isGoogleDriveUrl(activeImg) ? getGoogleDriveThumbnailUrl(activeImg) : mediaUrl(activeImg)}
-                  alt={product.title}
+                  alt={product.name || product.title}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
               ) : (
                 <div style={{ textAlign: 'center', padding: 32, color: '#92929B' }}>
-                  <Layers size={42} color="#FF174F" style={{ opacity: 0.7, margin: '0 auto 10px' }} />
-                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.76rem' }}>ASSETS WEBER PRODUCT BUILD</div>
+                  <Layers size={42} color="#FF174F" style={{ opacity: 0.72, margin: '0 auto 12px' }} />
+                  <div style={{ fontFamily: 'var(--aw-font-display)', fontSize: '2.2rem', color: '#fff', letterSpacing: '0.06em' }}>
+                    {product.name || product.title}
+                  </div>
+                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', marginTop: 6 }}>
+                    CUSTOM-DEVELOPED BY ASSETS WEBER
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Media Switcher Bar */}
             {(hasVideo || galleryImages.length > 0) && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14 }}>
                 {hasVideo && (
@@ -208,7 +253,7 @@ export function ProductDetailPage({
                       cursor: 'pointer',
                     }}
                   >
-                    <Play size={13} /> UI Demo Video
+                    <Play size={13} /> Demo Video
                   </button>
                 )}
                 {galleryImages.map((img, i) => (
@@ -229,7 +274,7 @@ export function ProductDetailPage({
                   >
                     <img
                       src={isGoogleDriveUrl(img) ? getGoogleDriveThumbnailUrl(img) : mediaUrl(img)}
-                      alt={`${product.title} preview ${i + 1}`}
+                      alt={`${product.name || product.title} gallery ${i + 1}`}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
                   </button>
@@ -238,130 +283,119 @@ export function ProductDetailPage({
             )}
           </div>
 
-          {/* Right Product Metadata & Purchase / Enquiry Actions */}
+          {/* Right Product Metadata & Enquiry CTA */}
           <div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-              <TechnicalTag tone="red">{(product.division || 'software').toUpperCase()}</TechnicalTag>
-              {product.category && <TechnicalTag>{product.category}</TechnicalTag>}
-              <TechnicalTag>{product.status || 'Available'}</TechnicalTag>
+              <TechnicalTag tone="red">{product.category || (product.division || 'software').toUpperCase()}</TechnicalTag>
+              <TechnicalTag>{product.availabilityStatus || product.status || 'Custom-Developed Solution'}</TechnicalTag>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 10 }}>
               {product.logo && (
                 <img
                   src={mediaUrl(product.logo)}
-                  alt={`${product.title} logo`}
+                  alt={`${product.name || product.title} logo`}
                   style={{ width: 52, height: 52, borderRadius: 10, objectFit: 'cover', border: '1px solid rgba(255,255,255,0.14)' }}
                 />
               )}
-              <h1
-                className="aw-section-title"
-                style={{ fontSize: 'clamp(2.2rem, 4vw, 3.4rem)', margin: 0, lineHeight: 1.02 }}
-              >
-                {product.title}
-              </h1>
+              <div>
+                <h1
+                  className="aw-section-title"
+                  style={{ fontSize: 'clamp(2.2rem, 4vw, 3.4rem)', margin: 0, lineHeight: 1.02 }}
+                >
+                  {product.name || product.title}
+                </h1>
+                {product.subtitle && (
+                  <div style={{ color: '#FF174F', fontSize: '0.96rem', fontWeight: 600, marginTop: 4 }}>
+                    {product.subtitle}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <p style={{ color: '#B8B8C2', fontSize: '1.02rem', lineHeight: 1.7, marginBottom: 22 }}>
-              {product.description || 'Engineered in-house by Assets Weber.'}
+            <p style={{ color: '#C4C4CE', fontSize: '1rem', lineHeight: 1.72, marginBottom: 20 }}>
+              {product.description || product.shortDescription}
             </p>
 
-            {/* Pricing Pill */}
+            {/* Pricing + Get This Product Box */}
             <div
               style={{
-                padding: '16px 18px',
+                padding: '18px 20px',
                 borderRadius: 8,
-                background: 'rgba(17,17,22,0.85)',
-                border: '1px solid rgba(255,255,255,0.1)',
-                marginBottom: 22,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
+                background: '#0C0C11',
+                border: '1px solid rgba(255,23,79,0.28)',
+                marginBottom: 20,
               }}
             >
-              <div>
-                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: '#92929B', letterSpacing: '0.12em' }}>
-                  PRICING / LICENSING
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
+                <div>
+                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.66rem', color: '#92929B', letterSpacing: '0.12em' }}>
+                    {priceInfo.label.toUpperCase()}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
+                    <span style={{ fontSize: '1.75rem', fontWeight: 700, color: '#FFFFFF' }}>{priceInfo.main}</span>
+                    {priceInfo.compareAt && (
+                      <span style={{ fontSize: '1rem', color: '#787882', textDecoration: 'line-through' }}>
+                        {priceInfo.compareAt}
+                      </span>
+                    )}
+                    {priceInfo.cycle && <span style={{ fontSize: '0.82rem', color: '#92929B' }}>{priceInfo.cycle}</span>}
+                  </div>
+                  {priceInfo.gst && <div style={{ fontSize: '0.75rem', color: '#92929B', marginTop: 3 }}>{priceInfo.gst}</div>}
                 </div>
-                <div style={{ fontSize: '1.35rem', fontWeight: 700, color: '#fff', marginTop: 4 }}>
-                  {priceDisplay}
-                </div>
+
+                <MagneticButton
+                  variant="primary"
+                  onClick={() => {
+                    setSelectedPkgName('');
+                    setEnquiryOpen(true);
+                  }}
+                >
+                  <Sparkles size={15} />
+                  <span>{(product.enquiryButtonLabel || 'Get This Product').toUpperCase()}</span>
+                  <ArrowRight size={15} />
+                </MagneticButton>
               </div>
-              <MagneticButton
-                variant="primary"
-                onClick={() =>
-                  onStartProject &&
-                  onStartProject({
-                    division: product.division || 'software',
-                    type: product.category || '',
-                    title: `Enquiry: ${product.title}`,
-                  })
-                }
-              >
-                <Sparkles size={15} />
-                <span>REQUEST PURCHASE / DEMO</span>
-                <ArrowRight size={15} />
-              </MagneticButton>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.06)', color: '#92929B', fontSize: '0.78rem' }}>
+                <ShieldCheck size={14} color="#FF174F" />
+                <span>Custom-developed to your exact specifications. Enquiries generate an engineering proposal rather than generic downloads.</span>
+              </div>
             </div>
 
-            {/* External Store / Live URLs */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 24 }}>
-              {product.productUrl && (
-                <a
-                  href={product.productUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="aw-btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 7, textDecoration: 'none', padding: '10px 16px' }}
-                >
-                  <Globe size={15} /> Live Product <ExternalLink size={13} />
-                </a>
-              )}
-              {product.playStoreUrl && (
-                <a
-                  href={product.playStoreUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="aw-btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 7, textDecoration: 'none', padding: '10px 16px' }}
-                >
-                  <Smartphone size={15} /> Google Play <ExternalLink size={13} />
-                </a>
-              )}
-              {product.appStoreUrl && (
-                <a
-                  href={product.appStoreUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="aw-btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 7, textDecoration: 'none', padding: '10px 16px' }}
-                >
-                  <Smartphone size={15} /> App Store <ExternalLink size={13} />
-                </a>
-              )}
-              {product.docsUrl && (
-                <a
-                  href={product.docsUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="aw-btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 7, textDecoration: 'none', padding: '10px 16px' }}
-                >
-                  <FileText size={15} /> Technical Docs <ExternalLink size={13} />
-                </a>
-              )}
-            </div>
+            {/* External Links if set */}
+            {(product.productUrl || product.playStoreUrl || product.appStoreUrl || product.docsUrl) && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
+                {product.productUrl && (
+                  <a href={product.productUrl} target="_blank" rel="noreferrer" className="aw-btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none', padding: '9px 15px' }}>
+                    <Globe size={14} /> Live Link <ExternalLink size={12} />
+                  </a>
+                )}
+                {product.playStoreUrl && (
+                  <a href={product.playStoreUrl} target="_blank" rel="noreferrer" className="aw-btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none', padding: '9px 15px' }}>
+                    <Smartphone size={14} /> Play Store <ExternalLink size={12} />
+                  </a>
+                )}
+                {product.appStoreUrl && (
+                  <a href={product.appStoreUrl} target="_blank" rel="noreferrer" className="aw-btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none', padding: '9px 15px' }}>
+                    <Smartphone size={14} /> App Store <ExternalLink size={12} />
+                  </a>
+                )}
+                {product.docsUrl && (
+                  <a href={product.docsUrl} target="_blank" rel="noreferrer" className="aw-btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textDecoration: 'none', padding: '9px 15px' }}>
+                    <FileText size={14} /> Docs <ExternalLink size={12} />
+                  </a>
+                )}
+              </div>
+            )}
 
-            {/* Tech Stack */}
-            {Array.isArray(product.techStack) && product.techStack.length > 0 && (
+            {/* Technologies Used */}
+            {technologies.length > 0 && (
               <div>
                 <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: '#92929B', letterSpacing: '0.12em', marginBottom: 8 }}>
-                  TECHNOLOGY STACK
+                  TECHNOLOGIES USED
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {product.techStack.map((tech) => (
+                  {technologies.map((tech) => (
                     <span
                       key={tech}
                       style={{
@@ -383,24 +417,55 @@ export function ProductDetailPage({
           </div>
         </div>
 
-        {/* Features, Specifications & Plans */}
+        {/* Problem Solved + Timeline + Maintenance Strip */}
+        {(product.problemSolved || product.timeline || product.maintenance) && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 18, marginBottom: 32 }}>
+            {product.problemSolved && (
+              <ArchitecturalCard style={{ padding: 22 }}>
+                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: '#FF174F', letterSpacing: '0.12em', marginBottom: 8 }}>
+                  PROBLEM IT SOLVES
+                </div>
+                <p style={{ margin: 0, color: '#D4D4DC', fontSize: '0.92rem', lineHeight: 1.65 }}>{product.problemSolved}</p>
+              </ArchitecturalCard>
+            )}
+            {product.timeline && (
+              <ArchitecturalCard style={{ padding: 22 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: '#FF174F', letterSpacing: '0.12em', marginBottom: 8 }}>
+                  <Clock size={13} /> DELIVERY TIMELINE
+                </div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 700, color: '#FFFFFF', marginBottom: 6 }}>{product.timeline}</div>
+                <div style={{ fontSize: '0.82rem', color: '#92929B' }}>Measured from signed scope &amp; milestone kickoff</div>
+              </ArchitecturalCard>
+            )}
+            {product.maintenance && (
+              <ArchitecturalCard style={{ padding: 22 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'var(--aw-font-mono)', fontSize: '0.68rem', color: '#FF174F', letterSpacing: '0.12em', marginBottom: 8 }}>
+                  <Wrench size={13} /> MAINTENANCE &amp; SUPPORT
+                </div>
+                <p style={{ margin: 0, color: '#D4D4DC', fontSize: '0.9rem', lineHeight: 1.6 }}>{product.maintenance}</p>
+              </ArchitecturalCard>
+            )}
+          </div>
+        )}
+
+        {/* Features, What's Included & Specs */}
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-            gap: 24,
-            marginBottom: 60,
+            gap: 20,
+            marginBottom: 44,
           }}
         >
           {Array.isArray(product.features) && product.features.length > 0 && (
-            <ArchitecturalCard style={{ padding: 26 }}>
+            <ArchitecturalCard style={{ padding: 24 }}>
               <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.7rem', color: '#FF174F', letterSpacing: '0.14em', marginBottom: 14 }}>
-                KEY CAPABILITIES &amp; FEATURES
+                KEY FEATURES &amp; CAPABILITIES
               </div>
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 11 }}>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {product.features.map((f, i) => (
-                  <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, color: '#D4D4DC', fontSize: '0.92rem', lineHeight: 1.55 }}>
-                    <CheckCircle2 size={16} color="#FF174F" style={{ marginTop: 3, flexShrink: 0 }} />
+                  <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, color: '#D4D4DC', fontSize: '0.9rem', lineHeight: 1.55 }}>
+                    <CheckCircle2 size={15} color="#FF174F" style={{ marginTop: 3, flexShrink: 0 }} />
                     <span>{f}</span>
                   </li>
                 ))}
@@ -408,8 +473,24 @@ export function ProductDetailPage({
             </ArchitecturalCard>
           )}
 
+          {inclusions.length > 0 && (
+            <ArchitecturalCard style={{ padding: 24 }}>
+              <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.7rem', color: '#FF174F', letterSpacing: '0.14em', marginBottom: 14 }}>
+                WHAT&apos;S INCLUDED IN DELIVERY
+              </div>
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {inclusions.map((inc, i) => (
+                  <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, color: '#D4D4DC', fontSize: '0.9rem', lineHeight: 1.55 }}>
+                    <CheckCircle2 size={15} color="#34D399" style={{ marginTop: 3, flexShrink: 0 }} />
+                    <span>{inc}</span>
+                  </li>
+                ))}
+              </ul>
+            </ArchitecturalCard>
+          )}
+
           {Array.isArray(product.specs) && product.specs.length > 0 && (
-            <ArchitecturalCard style={{ padding: 26 }}>
+            <ArchitecturalCard style={{ padding: 24 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'var(--aw-font-mono)', fontSize: '0.7rem', color: '#FF174F', letterSpacing: '0.14em', marginBottom: 14 }}>
                 <Cpu size={14} /> TECHNICAL SPECIFICATIONS
               </div>
@@ -433,34 +514,117 @@ export function ProductDetailPage({
               </div>
             </ArchitecturalCard>
           )}
+        </div>
 
-          {Array.isArray(product.plans) && product.plans.length > 0 && (
-            <ArchitecturalCard style={{ padding: 26 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'var(--aw-font-mono)', fontSize: '0.7rem', color: '#FF174F', letterSpacing: '0.14em', marginBottom: 14 }}>
-                <Tag size={14} /> AVAILABLE EDITIONS / PLANS
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {product.plans.map((pl, i) => (
-                  <div
-                    key={i}
+        {/* Packages Comparison Grid */}
+        {packages.length > 0 && (
+          <div style={{ marginBottom: 52 }}>
+            <div style={{ marginBottom: 20 }}>
+              <TechnicalTag tone="red">PACKAGE TIERS</TechnicalTag>
+              <h2 className="aw-display-title" style={{ marginTop: 8, marginBottom: 0, fontSize: '1.95rem' }}>
+                CHOOSE A STARTING PACKAGE FOR {product.name?.toUpperCase()}
+              </h2>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 18 }}>
+              {packages.map((pk, idx) => (
+                <ArchitecturalCard
+                  key={pk.name + idx}
+                  style={{
+                    padding: 24,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    borderColor: idx === 1 ? 'rgba(255,23,79,0.45)' : 'rgba(255,255,255,0.1)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', color: '#FF174F' }}>TIER 0{idx + 1}</span>
+                    {idx === 1 && <TechnicalTag tone="red">RECOMMENDED</TechnicalTag>}
+                  </div>
+                  <h3 style={{ margin: '0 0 6px', fontSize: '1.35rem', color: '#fff' }}>{pk.name}</h3>
+                  <div style={{ fontSize: '1.65rem', fontWeight: 700, color: '#fff', marginBottom: 10 }}>{pk.price}</div>
+                  {pk.description && <p style={{ margin: '0 0 14px', color: '#92929B', fontSize: '0.86rem', lineHeight: 1.55 }}>{pk.description}</p>}
+                  {Array.isArray(pk.features) && pk.features.length > 0 && (
+                    <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 18px', display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                      {pk.features.map((pf, pIdx) => (
+                        <li key={pIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, color: '#D4D4DC', fontSize: '0.84rem' }}>
+                          <CheckCircle2 size={14} color="#FF174F" style={{ marginTop: 2, flexShrink: 0 }} />
+                          <span>{pf}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPkgName(pk.name);
+                      setEnquiryOpen(true);
+                    }}
                     style={{
-                      padding: 14,
-                      borderRadius: 8,
-                      background: 'rgba(255,255,255,0.03)',
-                      border: '1px solid rgba(255,255,255,0.08)',
+                      width: '100%',
+                      padding: '11px 14px',
+                      borderRadius: 6,
+                      border: idx === 1 ? 'none' : '1px solid rgba(255,23,79,0.45)',
+                      background: idx === 1 ? '#FF174F' : 'rgba(255,23,79,0.1)',
+                      color: '#fff',
+                      fontFamily: 'var(--aw-font-mono)',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700, color: '#fff' }}>
-                      <span>{pl.name}</span>
-                      <span style={{ color: '#FF174F' }}>{pl.price}</span>
-                    </div>
-                    {pl.summary && <div style={{ color: '#92929B', fontSize: '0.82rem', marginTop: 4 }}>{pl.summary}</div>}
-                  </div>
-                ))}
-              </div>
-            </ArchitecturalCard>
-          )}
-        </div>
+                    SELECT {pk.name?.toUpperCase()} &amp; ENQUIRE
+                  </button>
+                </ArchitecturalCard>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* FAQ Accordion */}
+        {faqs.length > 0 && (
+          <div style={{ marginBottom: 52 }}>
+            <TechnicalTag tone="red">FREQUENTLY ASKED QUESTIONS</TechnicalTag>
+            <h2 className="aw-display-title" style={{ marginTop: 8, marginBottom: 18, fontSize: '1.9rem' }}>
+              ENGINEERING &amp; DELIVERY FAQS
+            </h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {faqs.map((f, idx) => {
+                const isOpen = openFaqIdx === idx;
+                return (
+                  <ArchitecturalCard key={idx} style={{ padding: '16px 20px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqIdx(isOpen ? -1 : idx)}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        textAlign: 'left',
+                        color: '#fff',
+                        fontSize: '1rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span>{f.question}</span>
+                      {isOpen ? <ChevronUp size={16} color="#FF174F" /> : <ChevronDown size={16} color="#92929B" />}
+                    </button>
+                    {isOpen && (
+                      <p style={{ margin: '10px 0 0', color: '#B4B4BE', fontSize: '0.9rem', lineHeight: 1.65 }}>
+                        {f.answer}
+                      </p>
+                    )}
+                  </ArchitecturalCard>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Related Work */}
         {linkedWork.length > 0 && (
@@ -502,6 +666,19 @@ export function ProductDetailPage({
           </div>
         )}
       </div>
+
+      {/* Product Enquiry Modal */}
+      <ProductEnquiryModal
+        open={enquiryOpen}
+        product={product}
+        selectedPackage={selectedPkgName}
+        user={user}
+        onClose={() => setEnquiryOpen(false)}
+        onOpenPortal={() => {
+          setEnquiryOpen(false);
+          if (onOpenPortal) onOpenPortal();
+        }}
+      />
     </div>
   );
 }

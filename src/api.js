@@ -107,18 +107,31 @@ export const api = {
   deletePortfolio: (id) => request(`/api/portfolio/${id}`, { method: 'DELETE' }),
   getWork: (category = '') => request(`/api/work${category ? '?category=' + encodeURIComponent(category) : ''}`),
   getWorkDetail: (idOrSlug) => request(`/api/work/${encodeURIComponent(idOrSlug)}`),
-  getProducts: () => request('/api/products/public'),
-  getProductsByDivision: (division = '', all = false) => {
+  getProductCategories: (division = '', all = false) => {
     const qs = new URLSearchParams();
     if (division) qs.set('division', division);
     if (all) qs.set('all', 'true');
+    const q = qs.toString();
+    return request(`/api/product-categories${q ? `?${q}` : ''}`);
+  },
+  createProductCategory: (formDataOrJson) => request('/api/product-categories', { method: 'POST', body: formDataOrJson }),
+  updateProductCategory: (id, formDataOrJson) => request(`/api/product-categories/${encodeURIComponent(id)}`, { method: 'PUT', body: formDataOrJson }),
+  deleteProductCategory: (id) => request(`/api/product-categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getProducts: () => request('/api/products/public'),
+  getProductsByDivision: (division = '', all = false, category = '', publishStatus = '') => {
+    const qs = new URLSearchParams();
+    if (division) qs.set('division', division);
+    if (all) qs.set('all', 'true');
+    if (category && category !== 'all') qs.set('category', category);
+    if (publishStatus && publishStatus !== 'all') qs.set('publishStatus', publishStatus);
     const q = qs.toString();
     return request(`/api/products${q ? `?${q}` : ''}`);
   },
   getProductDetail: (idOrSlug) => request(`/api/products/${encodeURIComponent(idOrSlug)}`),
   createProduct: (formData) => request('/api/products', { method: 'POST', body: formData }),
   updateProduct: (id, formData) => request(`/api/products/${id}`, { method: 'PUT', body: formData }),
-  deleteProduct: (id) => request(`/api/products/${id}`, { method: 'DELETE' }),
+  updateProductStatus: (id, payload) => request(`/api/products/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: payload }),
+  deleteProduct: (id, force = false) => request(`/api/products/${encodeURIComponent(id)}${force ? '?force=true' : ''}`, { method: 'DELETE' }),
   getProjects: () => request('/api/projects'),
   getProject: (id) => request(`/api/projects/${id}`),
   createProject: (formData) => request('/api/projects', { method: 'POST', body: formData }),
@@ -293,7 +306,7 @@ export const api = {
             try {
               const errJson = await res.json()
               errorMsg = errJson.message || errorMsg
-            } catch {}
+            } catch { /* ignore JSON parse error */ }
             throw new Error(errorMsg)
           }
 

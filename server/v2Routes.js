@@ -34,7 +34,19 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const token = (authHeader && authHeader.startsWith('Bearer ')) ? authHeader.slice(7) : cookieToken
       if (!token || !jwt || !JWT_SECRET) return null
       const decoded = jwt.verify(token, JWT_SECRET)
-      return await repository.findUserById(decoded.sub || decoded.id)
+      const uid = decoded.sub || decoded.id
+      const dbUser = uid ? await repository.findUserById(uid) : null
+      if (dbUser) {
+        const email = (dbUser.email || '').toLowerCase().trim()
+        return email === ADMIN_EMAIL ? { ...dbUser, role: 'team' } : dbUser
+      }
+      const email = (decoded.email || '').toLowerCase().trim()
+      return {
+        id: uid,
+        email: decoded.email || null,
+        role: email === ADMIN_EMAIL ? 'team' : decoded.role,
+        name: decoded.name || 'User',
+      }
     } catch {
       return null
     }
@@ -425,13 +437,27 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
 
   app.get('/api/inquiries', requireAuth, async (req, res) => {
     if (req.user.role === 'team') {
-      return res.json({ inquiries: await v2.allInquiries({ division: req.query.division, status: req.query.status }) })
+      return res.json({
+        inquiries: await v2.allInquiries({
+          division: req.query.division,
+          status: req.query.status,
+          productId: req.query.productId,
+          source: req.query.source,
+        }),
+      })
     }
     return res.json({ inquiries: await v2.inquiriesForClient(req.user) })
   })
   app.get('/api/enquiries', requireAuth, async (req, res) => {
     if (req.user.role === 'team') {
-      return res.json({ enquiries: await v2.allInquiries({ division: req.query.division, status: req.query.status }) })
+      return res.json({
+        enquiries: await v2.allInquiries({
+          division: req.query.division,
+          status: req.query.status,
+          productId: req.query.productId,
+          source: req.query.source,
+        }),
+      })
     }
     return res.json({ enquiries: await v2.inquiriesForClient(req.user) })
   })
@@ -515,6 +541,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       status: req.body.status ?? (convertedProject ? 'Under Review' : undefined),
       assignedTo: req.body.assignedTo,
       additionalNotes: req.body.additionalNotes,
+      internalNotes: req.body.internalNotes,
       convertedProjectId: convertedProject ? convertedProject.id : undefined,
     })
 
@@ -527,14 +554,16 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       summary: `${existing.enquiryCode} updated`,
     }).catch(() => {})
 
-    res.json({ enquiry: updated, project: convertedProject })
+    res.json({ enquiry: updated, inquiry: updated, project: convertedProject })
   })
 
-  app.delete('/api/inquiries/:id', requireAuth, async (req, res) => {
+  const handleDeleteEnquiry = async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
     await v2.deleteInquiry(req.params.id)
     res.json({ ok: true })
-  })
+  }
+  app.delete('/api/inquiries/:id', requireAuth, handleDeleteEnquiry)
+  app.delete('/api/enquiries/:id', requireAuth, handleDeleteEnquiry)
 
   // ── Learner profile (with verified Completed Courses & Certificates) ──
   app.get('/api/learner/profile', requireAuth, async (req, res) => {
@@ -1663,18 +1692,115 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     return `https://${raw}`
   }
 
+  // ── Product Categories CMS & Public Retrieval ──
+  app.get('/api/product-categories', async (req, res) => {
+    const authUser = req.query.all === 'true' ? await optionalUserFromReq(req) : null
+    const isTeam = authUser?.role === 'team'
+    const activeOnly = !(req.query.all === 'true' && isTeam)
+    res.json({
+      categories: await repository.productCategories({
+        division: req.query.division,
+        activeOnly,
+      }),
+    })
+  })
+
+  app.post('/api/product-categories', requireAuth, upload.single('image'), async (req, res) => {
+    if (req.user.role !== 'team') {
+      return res.status(403).json({ message: 'Only team members can manage categories.' })
+    }
+    const name = String(req.body.name || '').trim()
+    if (!name) return res.status(400).json({ message: 'Category name is required.' })
+    try {
+      const uploadedImg = req.file ? await uploadFile(req.file, 'products/categories') : null
+      const category = await repository.createProductCategory({
+        name,
+        slug: req.body.slug,
+        division: normalizeDivision(req.body.division || 'software'),
+        description: req.body.description,
+        image: uploadedImg?.url || String(req.body.imageUrl || '').trim(),
+        status: req.body.status === 'inactive' ? 'inactive' : 'active',
+        displayOrder: req.body.displayOrder,
+      })
+      await repository.logAudit?.({
+        actorId: req.user.id,
+        actorRole: req.user.role,
+        action: 'create_category',
+        targetType: 'product_category',
+        targetId: category.id,
+        summary: `Created category "${category.name}"`,
+      }).catch(() => {})
+      res.status(201).json({ category })
+    } catch (err) {
+      if (err.code === 'DUPLICATE_SLUG') return res.status(409).json({ message: err.message })
+      res.status(500).json({ message: err.message || 'Could not create category.' })
+    }
+  })
+
+  app.put('/api/product-categories/:id', requireAuth, upload.single('image'), async (req, res) => {
+    if (req.user.role !== 'team') {
+      return res.status(403).json({ message: 'Only team members can update categories.' })
+    }
+    try {
+      const uploadedImg = req.file ? await uploadFile(req.file, 'products/categories') : null
+      const payload = { ...req.body }
+      if (uploadedImg?.url) payload.image = uploadedImg.url
+      else if (req.body.imageUrl !== undefined) payload.image = String(req.body.imageUrl || '').trim()
+      const category = await repository.updateProductCategory(req.params.id, payload)
+      if (!category) return res.status(404).json({ message: 'Category not found.' })
+      res.json({ category })
+    } catch (err) {
+      if (err.code === 'DUPLICATE_SLUG') return res.status(409).json({ message: err.message })
+      res.status(500).json({ message: err.message || 'Could not update category.' })
+    }
+  })
+
+  app.delete('/api/product-categories/:id', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') {
+      return res.status(403).json({ message: 'Only team members can delete categories.' })
+    }
+    const ok = await repository.deleteProductCategory(req.params.id)
+    if (!ok) return res.status(404).json({ message: 'Category not found.' })
+    res.json({ ok: true, deletedId: req.params.id })
+  })
+
+  // ── Products & Software Catalogue CMS ──
   app.get('/api/products', async (req, res) => {
-    const publishedOnly = req.query.all !== 'true'
-    res.json({ products: await repository.products({ division: req.query.division, publishedOnly }) })
+    const wantsAll = req.query.all === 'true' || (req.query.publishStatus && req.query.publishStatus !== 'published')
+    const authUser = wantsAll ? await optionalUserFromReq(req) : null
+    const isTeam = authUser?.role === 'team'
+    const publishedOnly = !isTeam
+    res.json({
+      products: await repository.products({
+        division: req.query.division,
+        category: req.query.category,
+        showOnHomepage: req.query.showOnHomepage === 'true',
+        publishStatus: isTeam ? req.query.publishStatus : 'published',
+        publishedOnly,
+      }),
+    })
   })
 
   app.get('/api/products/public', async (req, res) => {
-    res.json({ products: await repository.products({ division: req.query.division, publishedOnly: true }) })
+    res.json({
+      products: await repository.products({
+        division: req.query.division,
+        category: req.query.category,
+        showOnHomepage: req.query.showOnHomepage === 'true',
+        publishedOnly: true,
+      }),
+    })
   })
 
   app.get('/api/products/:id', async (req, res) => {
     const product = await repository.productById(req.params.id)
     if (!product) return res.status(404).json({ message: 'Product not found.' })
+    if (product.publishStatus !== 'published' || product.published === false) {
+      const authUser = await optionalUserFromReq(req)
+      if (authUser?.role !== 'team') {
+        return res.status(404).json({ message: 'Product not found.' })
+      }
+    }
     res.json({ product })
   })
 
@@ -1683,76 +1809,109 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     { name: 'thumbnail', maxCount: 1 },
     { name: 'logo', maxCount: 1 },
     { name: 'screenshots', maxCount: 8 },
+    { name: 'gallery', maxCount: 8 },
   ]), async (req, res) => {
     if (req.user.role !== 'team') {
       return res.status(403).json({ message: 'Only team members can manage products.' })
     }
 
-    const name = String(req.body.name || '').trim()
+    const name = String(req.body.name || req.body.title || '').trim()
     if (!name) {
       return res.status(400).json({ message: 'Product name is required.' })
     }
 
-    const videoFile = req.files?.video?.[0]
-    const thumbnailFile = req.files?.thumbnail?.[0]
-    const logoFile = req.files?.logo?.[0]
-    const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos') : null
-    const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
-    const uploadedLogo = logoFile ? await uploadFile(logoFile, 'products/logos') : null
-    const uploadedShots = req.files?.screenshots
-      ? await Promise.all(req.files.screenshots.map((f) => uploadFile(f, 'products/screenshots')))
-      : []
+    try {
+      const videoFile = req.files?.video?.[0]
+      const thumbnailFile = req.files?.thumbnail?.[0]
+      const logoFile = req.files?.logo?.[0]
+      const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos') : null
+      const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
+      const uploadedLogo = logoFile ? await uploadFile(logoFile, 'products/logos') : null
+      const shotFiles = [...(req.files?.screenshots || []), ...(req.files?.gallery || [])]
+      const uploadedShots = shotFiles.length > 0
+        ? await Promise.all(shotFiles.map((f) => uploadFile(f, 'products/screenshots')))
+        : []
 
-    const rawVideoUrl = String(req.body.videoUrl || req.body.driveLink || '').trim()
-    const driveId = !uploadedVideo && isGoogleDriveUrl(rawVideoUrl) ? extractGoogleDriveId(rawVideoUrl) : null
-    const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
+      const rawVideoUrl = String(req.body.videoUrl || req.body.driveLink || '').trim()
+      const driveId = !uploadedVideo && isGoogleDriveUrl(rawVideoUrl) ? extractGoogleDriveId(rawVideoUrl) : null
+      const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
 
-    const finalVideoUrl = uploadedVideo?.url || driveUrls?.previewUrl || rawVideoUrl || ''
-    const finalThumbnail = uploadedThumb?.url || uploadedVideo?.thumbnailUrl || driveUrls?.thumbnailUrl || String(req.body.thumbnailUrl || '').trim()
-    const mediaPublicId = uploadedVideo?.publicId || driveId || ''
+      const finalVideoUrl = uploadedVideo?.url || driveUrls?.previewUrl || rawVideoUrl || ''
+      const finalThumbnail = uploadedThumb?.url || uploadedVideo?.thumbnailUrl || driveUrls?.thumbnailUrl || String(req.body.thumbnailUrl || '').trim()
+      const mediaPublicId = uploadedVideo?.publicId || driveId || ''
 
-    const product = await repository.createProduct({
-      id: id('prod'),
-      name,
-      division: normalizeDivision(req.body.division),
-      subGroup: req.body.subGroup ? String(req.body.subGroup).trim() : null,
-      category: String(req.body.category || '').trim(),
-      status: String(req.body.status || 'Live').trim(),
-      published: req.body.published !== undefined ? (req.body.published === 'true' || req.body.published === true) : true,
-      tagline: String(req.body.tagline || '').trim(),
-      description: String(req.body.description || '').trim(),
-      features: parseJsonSafely(req.body.features, []),
-      techStack: parseJsonSafely(req.body.techStack, []),
-      specs: parseJsonSafely(req.body.specs, []),
-      plans: parseJsonSafely(req.body.plans, []),
-      pricingType: String(req.body.pricingType || 'custom').trim(),
-      price: String(req.body.price || '').trim(),
-      docsUrl: normalizeExternalUrl(req.body.docsUrl),
-      logo: uploadedLogo?.url || String(req.body.logoUrl || '').trim(),
-      screenshots: [...parseJsonSafely(req.body.screenshots, []), ...uploadedShots.map((s) => s.url)],
-      relatedWorkIds: parseJsonSafely(req.body.relatedWorkIds, []),
-      productUrl: normalizeExternalUrl(req.body.productUrl),
-      appStoreUrl: normalizeExternalUrl(req.body.appStoreUrl),
-      playStoreUrl: normalizeExternalUrl(req.body.playStoreUrl),
-      videoUrl: finalVideoUrl,
-      thumbnail: finalThumbnail,
-      mediaPublicId,
-      featured: req.body.featured === 'true' || req.body.featured === true,
-      createdBy: req.user.id || req.user.sub,
-      createdAt: now(),
-      updatedAt: now(),
-    })
+      const existingGalleryUrls = parseJsonSafely(req.body.gallery || req.body.screenshots, [])
+      const combinedGallery = [...existingGalleryUrls, ...uploadedShots.map((s) => s.url)]
 
-    await repository.logAudit?.({
-      actorId: req.user.id,
-      actorRole: req.user.role,
-      action: 'create_product',
-      targetType: 'product',
-      targetId: product.id,
-      summary: `Created ${product.division} product "${product.name}"`,
-    }).catch(() => {})
+      const parsedPricing = parseJsonSafely(req.body.pricing, null)
+      const parsedSeo = parseJsonSafely(req.body.seo, null)
 
-    res.status(201).json({ product })
+      const product = await repository.createProduct({
+        id: id('prod'),
+        name,
+        slug: req.body.slug ? String(req.body.slug).trim() : undefined,
+        subtitle: String(req.body.subtitle || req.body.tagline || '').trim(),
+        shortDescription: String(req.body.shortDescription || '').trim(),
+        description: String(req.body.description || '').trim(),
+        problemSolved: String(req.body.problemSolved || '').trim(),
+        division: normalizeDivision(req.body.division || 'software'),
+        subGroup: req.body.subGroup ? String(req.body.subGroup).trim() : null,
+        category: String(req.body.category || '').trim(),
+        categoryId: req.body.categoryId || null,
+        status: String(req.body.status || 'Custom Build to Order').trim(),
+        publishStatus: req.body.publishStatus,
+        published: req.body.published !== undefined ? (req.body.published === 'true' || req.body.published === true) : true,
+        tagline: String(req.body.tagline || req.body.subtitle || '').trim(),
+        features: parseJsonSafely(req.body.features, []),
+        inclusions: parseJsonSafely(req.body.inclusions, []),
+        technologies: parseJsonSafely(req.body.technologies || req.body.techStack, []),
+        timeline: String(req.body.timeline || '').trim(),
+        maintenance: String(req.body.maintenance || '').trim(),
+        faqs: parseJsonSafely(req.body.faqs, []),
+        seo: parsedSeo || {
+          title: String(req.body.seoTitle || name).trim(),
+          description: String(req.body.seoDescription || req.body.shortDescription || '').trim(),
+        },
+        pricing: parsedPricing,
+        specs: parseJsonSafely(req.body.specs, []),
+        plans: parseJsonSafely(req.body.plans, []),
+        pricingType: String(req.body.pricingType || parsedPricing?.type || 'starting_from').trim(),
+        price: String(req.body.price || parsedPricing?.currentPrice || '').trim(),
+        docsUrl: normalizeExternalUrl(req.body.docsUrl),
+        logo: uploadedLogo?.url || String(req.body.logoUrl || '').trim(),
+        gallery: combinedGallery,
+        screenshots: combinedGallery,
+        relatedWorkIds: parseJsonSafely(req.body.relatedWorkIds, []),
+        productUrl: normalizeExternalUrl(req.body.productUrl),
+        appStoreUrl: normalizeExternalUrl(req.body.appStoreUrl),
+        playStoreUrl: normalizeExternalUrl(req.body.playStoreUrl),
+        videoUrl: finalVideoUrl,
+        thumbnail: finalThumbnail,
+        mediaPublicId,
+        featured: req.body.featured === 'true' || req.body.featured === true,
+        showOnHomepage: req.body.showOnHomepage === 'true' || req.body.showOnHomepage === true,
+        displayOrder: req.body.displayOrder !== undefined ? Number(req.body.displayOrder) || 0 : 0,
+        availabilityStatus: String(req.body.availabilityStatus || 'Custom-Developed Solution (Built to Order)').trim(),
+        enquiryButtonLabel: String(req.body.enquiryButtonLabel || 'Get This Product').trim(),
+        createdBy: req.user.id || req.user.sub,
+        createdAt: now(),
+        updatedAt: now(),
+      })
+
+      await repository.logAudit?.({
+        actorId: req.user.id,
+        actorRole: req.user.role,
+        action: 'create_product',
+        targetType: 'product',
+        targetId: product.id,
+        summary: `Created ${product.division} product "${product.name}"`,
+      }).catch(() => {})
+
+      res.status(201).json({ product })
+    } catch (err) {
+      if (err.code === 'DUPLICATE_SLUG') return res.status(409).json({ message: err.message })
+      res.status(500).json({ message: err.message || 'Could not create product.' })
+    }
   })
 
   app.put('/api/products/:id', requireAuth, upload.fields([
@@ -1760,6 +1919,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     { name: 'thumbnail', maxCount: 1 },
     { name: 'logo', maxCount: 1 },
     { name: 'screenshots', maxCount: 8 },
+    { name: 'gallery', maxCount: 8 },
   ]), async (req, res) => {
     if (req.user.role !== 'team') {
       return res.status(403).json({ message: 'Only team members can update products.' })
@@ -1768,53 +1928,119 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     const existing = await repository.productById(req.params.id)
     if (!existing) return res.status(404).json({ message: 'Product not found.' })
 
-    const videoFile = req.files?.video?.[0]
-    const thumbnailFile = req.files?.thumbnail?.[0]
-    const logoFile = req.files?.logo?.[0]
-    const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos') : null
-    const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
-    const uploadedLogo = logoFile ? await uploadFile(logoFile, 'products/logos') : null
-    const uploadedShots = req.files?.screenshots
-      ? await Promise.all(req.files.screenshots.map((f) => uploadFile(f, 'products/screenshots')))
-      : []
+    try {
+      const videoFile = req.files?.video?.[0]
+      const thumbnailFile = req.files?.thumbnail?.[0]
+      const logoFile = req.files?.logo?.[0]
+      const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos') : null
+      const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
+      const uploadedLogo = logoFile ? await uploadFile(logoFile, 'products/logos') : null
+      const shotFiles = [...(req.files?.screenshots || []), ...(req.files?.gallery || [])]
+      const uploadedShots = shotFiles.length > 0
+        ? await Promise.all(shotFiles.map((f) => uploadFile(f, 'products/screenshots')))
+        : []
 
-    const hasVideoUrlField = req.body.videoUrl !== undefined || req.body.driveLink !== undefined
-    const rawVideoUrl = String(req.body.videoUrl ?? req.body.driveLink ?? '').trim()
-    const driveId = !uploadedVideo && rawVideoUrl && isGoogleDriveUrl(rawVideoUrl) ? extractGoogleDriveId(rawVideoUrl) : null
-    const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
+      const hasVideoUrlField = req.body.videoUrl !== undefined || req.body.driveLink !== undefined
+      const rawVideoUrl = String(req.body.videoUrl ?? req.body.driveLink ?? '').trim()
+      const driveId = !uploadedVideo && rawVideoUrl && isGoogleDriveUrl(rawVideoUrl) ? extractGoogleDriveId(rawVideoUrl) : null
+      const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
 
-    const finalVideoUrl = uploadedVideo?.url || (hasVideoUrlField ? (driveUrls?.previewUrl || rawVideoUrl) : existing.videoUrl)
-    const finalThumbnail = uploadedThumb?.url || uploadedVideo?.thumbnailUrl || driveUrls?.thumbnailUrl || (req.body.thumbnailUrl !== undefined ? String(req.body.thumbnailUrl || '').trim() : existing.thumbnail)
-    const mediaPublicId = uploadedVideo?.publicId || driveId || existing.mediaPublicId
+      const finalVideoUrl = uploadedVideo?.url || (hasVideoUrlField ? (driveUrls?.previewUrl || rawVideoUrl) : existing.videoUrl)
+      const finalThumbnail = uploadedThumb?.url || uploadedVideo?.thumbnailUrl || driveUrls?.thumbnailUrl || (req.body.thumbnailUrl !== undefined ? String(req.body.thumbnailUrl || '').trim() : existing.thumbnail)
+      const mediaPublicId = uploadedVideo?.publicId || driveId || existing.mediaPublicId
 
-    const updated = await repository.updateProduct(req.params.id, {
-      name: req.body.name !== undefined ? String(req.body.name).trim() : existing.name,
-      division: req.body.division !== undefined ? normalizeDivision(req.body.division) : existing.division,
-      subGroup: req.body.subGroup !== undefined ? String(req.body.subGroup || '').trim() || null : existing.subGroup,
-      category: req.body.category !== undefined ? String(req.body.category).trim() : existing.category,
-      status: req.body.status !== undefined ? String(req.body.status).trim() : existing.status,
-      published: req.body.published !== undefined ? (req.body.published === 'true' || req.body.published === true) : existing.published,
-      tagline: req.body.tagline !== undefined ? String(req.body.tagline).trim() : existing.tagline,
-      description: req.body.description !== undefined ? String(req.body.description).trim() : existing.description,
-      features: req.body.features !== undefined ? parseJsonSafely(req.body.features, []) : existing.features,
-      techStack: req.body.techStack !== undefined ? parseJsonSafely(req.body.techStack, []) : existing.techStack,
-      specs: req.body.specs !== undefined ? parseJsonSafely(req.body.specs, []) : existing.specs,
-      plans: req.body.plans !== undefined ? parseJsonSafely(req.body.plans, []) : existing.plans,
-      pricingType: req.body.pricingType !== undefined ? String(req.body.pricingType).trim() : existing.pricingType,
-      price: req.body.price !== undefined ? String(req.body.price).trim() : existing.price,
-      docsUrl: req.body.docsUrl !== undefined ? normalizeExternalUrl(req.body.docsUrl) : existing.docsUrl,
-      logo: uploadedLogo?.url || (req.body.logoUrl !== undefined ? String(req.body.logoUrl || '').trim() : existing.logo),
-      screenshots: uploadedShots.length > 0 ? [...(existing.screenshots || []), ...uploadedShots.map((s) => s.url)] : existing.screenshots,
-      relatedWorkIds: req.body.relatedWorkIds !== undefined ? parseJsonSafely(req.body.relatedWorkIds, []) : existing.relatedWorkIds,
-      productUrl: req.body.productUrl !== undefined ? normalizeExternalUrl(req.body.productUrl) : existing.productUrl,
-      appStoreUrl: req.body.appStoreUrl !== undefined ? normalizeExternalUrl(req.body.appStoreUrl) : existing.appStoreUrl,
-      playStoreUrl: req.body.playStoreUrl !== undefined ? normalizeExternalUrl(req.body.playStoreUrl) : existing.playStoreUrl,
-      videoUrl: finalVideoUrl,
-      thumbnail: finalThumbnail,
-      mediaPublicId,
-      featured: req.body.featured !== undefined ? (req.body.featured === 'true' || req.body.featured === true) : existing.featured,
-    })
+      const hasGalleryField = req.body.gallery !== undefined || req.body.screenshots !== undefined
+      const baseGallery = hasGalleryField
+        ? parseJsonSafely(req.body.gallery ?? req.body.screenshots, [])
+        : (existing.gallery || existing.screenshots || [])
+      const nextGallery = [...baseGallery, ...uploadedShots.map((s) => s.url)]
 
+      const parsedPricing = req.body.pricing !== undefined ? parseJsonSafely(req.body.pricing, existing.pricing) : undefined
+      const parsedSeo = req.body.seo !== undefined
+        ? parseJsonSafely(req.body.seo, existing.seo)
+        : (req.body.seoTitle !== undefined || req.body.seoDescription !== undefined
+            ? {
+                title: req.body.seoTitle !== undefined ? String(req.body.seoTitle).trim() : (existing.seo?.title || existing.name),
+                description: req.body.seoDescription !== undefined ? String(req.body.seoDescription).trim() : (existing.seo?.description || ''),
+              }
+            : undefined)
+
+      const updated = await repository.updateProduct(req.params.id, {
+        name: req.body.name !== undefined ? String(req.body.name).trim() : existing.name,
+        slug: req.body.slug !== undefined ? String(req.body.slug).trim() : undefined,
+        subtitle: req.body.subtitle !== undefined ? String(req.body.subtitle).trim() : existing.subtitle,
+        shortDescription: req.body.shortDescription !== undefined ? String(req.body.shortDescription).trim() : existing.shortDescription,
+        description: req.body.description !== undefined ? String(req.body.description).trim() : existing.description,
+        problemSolved: req.body.problemSolved !== undefined ? String(req.body.problemSolved).trim() : existing.problemSolved,
+        division: req.body.division !== undefined ? normalizeDivision(req.body.division) : existing.division,
+        subGroup: req.body.subGroup !== undefined ? String(req.body.subGroup || '').trim() || null : existing.subGroup,
+        category: req.body.category !== undefined ? String(req.body.category).trim() : existing.category,
+        categoryId: req.body.categoryId !== undefined ? (req.body.categoryId || null) : existing.categoryId,
+        status: req.body.status !== undefined ? String(req.body.status).trim() : existing.status,
+        publishStatus: req.body.publishStatus,
+        published: req.body.published !== undefined ? (req.body.published === 'true' || req.body.published === true) : existing.published,
+        tagline: req.body.subtitle !== undefined ? String(req.body.subtitle).trim() : (req.body.tagline !== undefined ? String(req.body.tagline).trim() : existing.tagline),
+        features: req.body.features !== undefined ? parseJsonSafely(req.body.features, []) : existing.features,
+        inclusions: req.body.inclusions !== undefined ? parseJsonSafely(req.body.inclusions, []) : existing.inclusions,
+        technologies: (req.body.technologies !== undefined || req.body.techStack !== undefined)
+          ? parseJsonSafely(req.body.technologies ?? req.body.techStack, [])
+          : existing.technologies,
+        timeline: req.body.timeline !== undefined ? String(req.body.timeline).trim() : existing.timeline,
+        maintenance: req.body.maintenance !== undefined ? String(req.body.maintenance).trim() : existing.maintenance,
+        faqs: req.body.faqs !== undefined ? parseJsonSafely(req.body.faqs, []) : existing.faqs,
+        seo: parsedSeo,
+        pricing: parsedPricing,
+        specs: req.body.specs !== undefined ? parseJsonSafely(req.body.specs, []) : existing.specs,
+        plans: req.body.plans !== undefined ? parseJsonSafely(req.body.plans, []) : existing.plans,
+        pricingType: req.body.pricingType !== undefined ? String(req.body.pricingType).trim() : undefined,
+        price: req.body.price !== undefined ? String(req.body.price).trim() : undefined,
+        docsUrl: req.body.docsUrl !== undefined ? normalizeExternalUrl(req.body.docsUrl) : existing.docsUrl,
+        logo: uploadedLogo?.url || (req.body.logoUrl !== undefined ? String(req.body.logoUrl || '').trim() : existing.logo),
+        gallery: nextGallery,
+        screenshots: nextGallery,
+        relatedWorkIds: req.body.relatedWorkIds !== undefined ? parseJsonSafely(req.body.relatedWorkIds, []) : existing.relatedWorkIds,
+        productUrl: req.body.productUrl !== undefined ? normalizeExternalUrl(req.body.productUrl) : existing.productUrl,
+        appStoreUrl: req.body.appStoreUrl !== undefined ? normalizeExternalUrl(req.body.appStoreUrl) : existing.appStoreUrl,
+        playStoreUrl: req.body.playStoreUrl !== undefined ? normalizeExternalUrl(req.body.playStoreUrl) : existing.playStoreUrl,
+        videoUrl: finalVideoUrl,
+        thumbnail: finalThumbnail,
+        mediaPublicId,
+        featured: req.body.featured !== undefined ? (req.body.featured === 'true' || req.body.featured === true) : existing.featured,
+        showOnHomepage: req.body.showOnHomepage !== undefined ? (req.body.showOnHomepage === 'true' || req.body.showOnHomepage === true) : existing.showOnHomepage,
+        displayOrder: req.body.displayOrder !== undefined ? Number(req.body.displayOrder) || 0 : existing.displayOrder,
+        availabilityStatus: req.body.availabilityStatus !== undefined ? String(req.body.availabilityStatus).trim() : existing.availabilityStatus,
+        enquiryButtonLabel: req.body.enquiryButtonLabel !== undefined ? String(req.body.enquiryButtonLabel).trim() : existing.enquiryButtonLabel,
+      })
+
+      await repository.logAudit?.({
+        actorId: req.user.id,
+        actorRole: req.user.role,
+        action: 'update_product',
+        targetType: 'product',
+        targetId: updated.id,
+        summary: `Updated product "${updated.name}" (${updated.publishStatus})`,
+      }).catch(() => {})
+
+      res.json({ product: updated })
+    } catch (err) {
+      if (err.code === 'DUPLICATE_SLUG') return res.status(409).json({ message: err.message })
+      res.status(500).json({ message: err.message || 'Could not update product.' })
+    }
+  })
+
+  app.patch('/api/products/:id/status', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') {
+      return res.status(403).json({ message: 'Only team members can change product status.' })
+    }
+    const existing = await repository.productById(req.params.id)
+    if (!existing) return res.status(404).json({ message: 'Product not found.' })
+    const patch = {}
+    if (req.body.publishStatus !== undefined) patch.publishStatus = req.body.publishStatus
+    if (req.body.published !== undefined) patch.published = Boolean(req.body.published)
+    if (req.body.featured !== undefined) patch.featured = Boolean(req.body.featured)
+    if (req.body.showOnHomepage !== undefined) patch.showOnHomepage = Boolean(req.body.showOnHomepage)
+    if (req.body.displayOrder !== undefined) patch.displayOrder = Number(req.body.displayOrder) || 0
+    const updated = await repository.updateProduct(req.params.id, patch)
     res.json({ product: updated })
   })
 
@@ -1825,6 +2051,16 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     const existing = await repository.productById(req.params.id)
     if (!existing) return res.status(404).json({ message: 'Product not found.' })
 
+    const force = req.query.force === 'true' || req.body?.force === true
+    const delResult = await repository.deleteProduct(req.params.id, { force })
+    if (delResult.requiresForce) {
+      return res.status(409).json({
+        requiresForce: true,
+        enquiryCount: delResult.enquiryCount,
+        message: `This product has ${delResult.enquiryCount} historical enquiry record(s). Confirm force deletion to archive historical references safely.`,
+      })
+    }
+
     if (existing.mediaPublicId) {
       if (isGoogleDriveUrl(existing.videoUrl)) {
         await deleteFromGoogleDrive(existing.mediaPublicId).catch(() => {})
@@ -1833,8 +2069,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       }
     }
 
-    await repository.deleteProduct(req.params.id)
-    res.json({ ok: true, deletedId: req.params.id })
+    res.json({ ok: true, deletedId: req.params.id, enquiryCount: delResult.enquiryCount || 0 })
   })
 
   // ── Work Portfolio Public Endpoints (Distinct from Products) ──
