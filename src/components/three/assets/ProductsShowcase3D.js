@@ -56,7 +56,7 @@ export function buildProductsShowcaseScene({ scene, isMobile, alignRight = true 
   winOS.rotation.set(0.12, -0.45, -0.04);
   root.add(winOS);
 
-  // Tertiary Weber AI Studio Window
+  // Tertiary Automation Window
   const winAI = makeWindow('software', 1.85, 1.18, 0x9164ff);
   winAI.position.set(-1.32, 1.05, -0.75);
   winAI.rotation.set(0.14, 0.28, 0.03);
@@ -104,29 +104,29 @@ export function buildProductsShowcaseScene({ scene, isMobile, alignRight = true 
 
   tagInteractivePart(winCRM, {
     partId: 'prod-crm',
-    label: 'AW CRM CLOUD',
-    spec: 'Pipeline & Tenant Isolation',
+    label: 'CORE PLATFORM UI',
+    spec: 'Modular Web & Cloud Interface',
     accent: '#3478F6',
     separateOffset: [0, 0.28, 0.75],
   });
   tagInteractivePart(winOS, {
     partId: 'prod-os',
-    label: 'STUDIO WORKBENCH OS',
-    spec: 'Project & Invoicing Engine',
+    label: 'TELEMETRY LAYER',
+    spec: 'Hardware & Runtime Controls',
     accent: '#45D483',
     separateOffset: [0.35, 0.22, 0.75],
   });
   tagInteractivePart(winAI, {
     partId: 'prod-ai',
-    label: 'AI COPILOT RUNTIME',
-    spec: 'Workflow Agent Console',
+    label: 'CREATIVE ENGINE',
+    spec: 'Media & Code Pipeline',
     accent: '#9164FF',
     separateOffset: [-0.35, 0.35, 0.75],
   });
   tagInteractivePart(mobileApp, {
     partId: 'prod-mobile',
-    label: 'MOBILE COMPANION',
-    spec: 'Real-Time Sync Client',
+    label: 'MOBILE BUILD',
+    spec: 'iOS & Android Client',
     accent: '#45D483',
     separateOffset: [-0.35, 0.18, 0.8],
   });
@@ -135,8 +135,8 @@ export function buildProductsShowcaseScene({ scene, isMobile, alignRight = true 
     {
       id: 'prod-ann-crm',
       partId: 'prod-crm',
-      label: 'AW CRM SUITE',
-      sublabel: 'PIPELINE // LEAD INTELLIGENCE',
+      label: 'WEB APPLICATION',
+      sublabel: 'LIVE // PRODUCT INTERFACE',
       target: winCRM,
       align: 'right',
       elbowX: 44,
@@ -147,8 +147,8 @@ export function buildProductsShowcaseScene({ scene, isMobile, alignRight = true 
     {
       id: 'prod-ann-os',
       partId: 'prod-os',
-      label: 'STUDIO OS',
-      sublabel: 'ANALYTICS // RUNTIME CONTROL',
+      label: 'SYSTEM TELEMETRY',
+      sublabel: 'RUNTIME // CONTROLS',
       target: winOS,
       align: 'right',
       elbowX: 42,
@@ -159,8 +159,8 @@ export function buildProductsShowcaseScene({ scene, isMobile, alignRight = true 
     {
       id: 'prod-ann-ai',
       partId: 'prod-ai',
-      label: 'COPILOT ENGINE',
-      sublabel: 'AUTONOMOUS WORKFLOWS',
+      label: 'AUTOMATION CORE',
+      sublabel: 'MULTI-DOMAIN STACK',
       target: winAI,
       align: 'left',
       elbowX: -40,

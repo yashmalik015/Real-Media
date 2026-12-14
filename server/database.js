@@ -57,6 +57,7 @@ export async function createDatabase() {
   const media = db.collection('media')
   const activities = db.collection('activities')
   const clientChatMessages = db.collection('client_chat_messages')
+  const products = db.collection('products')
 
   // Automatic migration for outdated team_id_1_role_1 index & data backfill
   try {
@@ -116,6 +117,8 @@ export async function createDatabase() {
     skills.createIndex({ category: 1 }),
     // Client Chat Index
     clientChatMessages.createIndex({ user_id: 1, created_at: 1 }),
+    // Products Index
+    products.createIndex({ division: 1, created_at: -1 }),
   ])
 
   await seedDefaultSettings(siteSettings)
@@ -148,6 +151,7 @@ export async function createDatabase() {
     media,
     activities,
     clientChatMessages,
+    products,
   })
 
   return {
@@ -268,6 +272,7 @@ function makeRepository(client, collections) {
     media,
     activities,
     clientChatMessages,
+    products,
   } = collections
 
   async function hydrateProject(row) {
@@ -1233,6 +1238,64 @@ function makeRepository(client, collections) {
       return true
     },
 
+    // ── Proprietary Products CRUD ──
+    products: async () => (await products.find().sort({ featured: -1, created_at: -1 }).toArray()).map(productRow),
+    productById: async (productId) => productRow(await products.findOne({ $or: [{ id: productId }, { _id: productId }] })),
+    createProduct: async (data) => {
+      const pid = data.id || id('prod')
+      const item = {
+        id: pid,
+        _id: pid,
+        name: data.name || '',
+        division: data.division || 'software',
+        category: data.category || '',
+        status: data.status || 'Live',
+        tagline: data.tagline || '',
+        description: data.description || '',
+        features: Array.isArray(data.features) ? data.features : [],
+        product_url: data.productUrl || '',
+        app_store_url: data.appStoreUrl || '',
+        play_store_url: data.playStoreUrl || '',
+        video_url: data.videoUrl || '',
+        thumbnail: data.thumbnail || '',
+        media_public_id: data.mediaPublicId || '',
+        featured: Boolean(data.featured),
+        created_by: data.createdBy || null,
+        created_at: data.createdAt || now(),
+        updated_at: data.updatedAt || now(),
+      }
+      await products.insertOne(item)
+      return productRow(item)
+    },
+    updateProduct: async (productId, data) => {
+      const existing = await products.findOne({ $or: [{ id: productId }, { _id: productId }] })
+      if (!existing) return null
+      const targetId = existing.id || existing._id
+      const payload = {
+        name: data.name !== undefined ? data.name : existing.name,
+        division: data.division !== undefined ? data.division : existing.division,
+        category: data.category !== undefined ? data.category : existing.category,
+        status: data.status !== undefined ? data.status : existing.status,
+        tagline: data.tagline !== undefined ? data.tagline : existing.tagline,
+        description: data.description !== undefined ? data.description : existing.description,
+        features: data.features !== undefined ? data.features : (existing.features || []),
+        product_url: data.productUrl !== undefined ? data.productUrl : existing.product_url,
+        app_store_url: data.appStoreUrl !== undefined ? data.appStoreUrl : existing.app_store_url,
+        play_store_url: data.playStoreUrl !== undefined ? data.playStoreUrl : existing.play_store_url,
+        video_url: data.videoUrl !== undefined ? data.videoUrl : existing.video_url,
+        thumbnail: data.thumbnail !== undefined ? data.thumbnail : existing.thumbnail,
+        media_public_id: data.mediaPublicId !== undefined ? data.mediaPublicId : existing.media_public_id,
+        featured: data.featured !== undefined ? Boolean(data.featured) : Boolean(existing.featured),
+        updated_at: now(),
+      }
+      await products.updateOne({ id: targetId }, { $set: payload })
+      return productRow(await products.findOne({ id: targetId }))
+    },
+    deleteProduct: async (productId) => {
+      await products.deleteOne({ $or: [{ id: productId }, { _id: productId }] })
+      return true
+    },
+
     // ── Media Library ──
     getMedia: async () => {
       const [directMedia, coursesList, portfolioList, testimonialsList] = await Promise.all([
@@ -1852,6 +1915,30 @@ function pricingRow(doc) {
     cta: doc.cta || '',
     best: doc.best || null,
     starting: Boolean(doc.starting),
+    createdAt: doc.created_at || null,
+    updatedAt: doc.updated_at || null,
+  }
+}
+
+function productRow(doc) {
+  if (!doc) return null
+  return {
+    id: doc.id || doc._id,
+    name: doc.name || '',
+    division: doc.division || 'software',
+    category: doc.category || '',
+    status: doc.status || 'Live',
+    tagline: doc.tagline || '',
+    description: doc.description || '',
+    features: doc.features || [],
+    productUrl: doc.product_url || '',
+    appStoreUrl: doc.app_store_url || '',
+    playStoreUrl: doc.play_store_url || '',
+    videoUrl: doc.video_url || '',
+    thumbnail: doc.thumbnail || '',
+    mediaPublicId: doc.media_public_id || '',
+    featured: Boolean(doc.featured),
+    createdBy: doc.created_by || null,
     createdAt: doc.created_at || null,
     updatedAt: doc.updated_at || null,
   }

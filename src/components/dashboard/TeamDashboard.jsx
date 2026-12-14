@@ -15,11 +15,13 @@ import {
   DollarSign,
   Wrench,
   Layers,
-  Send
+  Send,
+  Package
 } from 'lucide-react';
 
 import { DashboardOverview } from './pages/DashboardOverview.jsx';
 import { PortfolioManager } from './pages/PortfolioManager.jsx';
+import { ProductsManager } from './pages/ProductsManager.jsx';
 import { CourseManager } from './pages/CourseManager.jsx';
 import { TestimonialManager } from './pages/TestimonialManager.jsx';
 import { RequestCRM } from './pages/RequestCRM.jsx';
@@ -66,10 +68,11 @@ class DashboardErrorBoundary extends React.Component {
   }
 }
 
-export function TeamDashboard({ user, onBack, showToast, onPortfolioChanged }) {
+export function TeamDashboard({ user, onBack, showToast, onPortfolioChanged, onProductsChanged }) {
   const [activeNav, setActiveNav] = useState('dashboard');
   const [analytics, setAnalytics] = useState({});
   const [portfolio, setPortfolio] = useState([]);
+  const [products, setProducts] = useState([]);
   const [courses, setCourses] = useState([]);
   const [inquiries, setInquiries] = useState([]);
   const [testimonials, setTestimonials] = useState([]);
@@ -85,9 +88,10 @@ export function TeamDashboard({ user, onBack, showToast, onPortfolioChanged }) {
 
   const loadAllData = useCallback(async () => {
     try {
-      const [analyticsRes, portfolioRes, testimonialsRes, coursesRes, inquiriesRes, settingsRes, actRes, skillsRes, projectsRes] = await Promise.all([
+      const [analyticsRes, portfolioRes, productsRes, testimonialsRes, coursesRes, inquiriesRes, settingsRes, actRes, skillsRes, projectsRes] = await Promise.all([
         api.getAnalytics().catch(() => ({ analytics: {} })),
         api.getPublicPortfolio().catch(() => ({ portfolio: [] })),
+        api.getProducts().catch(() => ({ products: [] })),
         api.getAllTestimonials().catch(() => ({ testimonials: [] })),
         api.getAllCourses().catch(() => ({ courses: [] })),
         api.getInquiries().catch(() => ({ inquiries: [] })),
@@ -99,6 +103,7 @@ export function TeamDashboard({ user, onBack, showToast, onPortfolioChanged }) {
 
       setAnalytics(analyticsRes.analytics || {});
       setPortfolio(portfolioRes.portfolio || []);
+      setProducts(productsRes.products || []);
       setTestimonials(testimonialsRes.testimonials || []);
       setCourses(coursesRes.courses || []);
       setInquiries(inquiriesRes.inquiries || []);
@@ -160,6 +165,7 @@ export function TeamDashboard({ user, onBack, showToast, onPortfolioChanged }) {
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'products', label: 'Products CMS', icon: Package, badge: products.length },
     { id: 'portfolio', label: 'Portfolio CMS', icon: FolderGit2, badge: portfolio.length },
     { id: 'courses', label: 'Courses LMS', icon: BookOpen, badge: courses.length },
     { id: 'testimonials', label: 'Testimonials', icon: Star, badge: testimonials.length },
@@ -410,6 +416,17 @@ export function TeamDashboard({ user, onBack, showToast, onPortfolioChanged }) {
               activities={activities}
               onNavigateTab={(tab) => setActiveNav(tab)}
             />
+          )}
+
+          {activeNav === 'products' && (
+            <DashboardErrorBoundary title="PRODUCTS CMS">
+              <ProductsManager
+                products={products}
+                onLoad={loadAllData}
+                showToast={showToast}
+                onProductsChanged={onProductsChanged}
+              />
+            </DashboardErrorBoundary>
           )}
 
           {activeNav === 'portfolio' && (

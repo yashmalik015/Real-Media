@@ -195,8 +195,8 @@ export function createCodeScreenTexture(variant = 'hero') {
     software: 'CLOUD ARCHITECTURE // API + UI COMPILER',
     academy: 'ACADEMY LAB // fullstack-agent.tsx',
     timeline: 'CREATIVE STUDIO // NLE + VFX TIMELINE',
-    crm: 'ASSETS WEBER CRM // PIPELINE WORKSPACE',
-    analytics: 'UNIFIED BUSINESS OS // MODULAR CONTROL',
+    crm: 'ASSETS WEBER // APPLICATION INTERFACE',
+    analytics: 'ASSETS WEBER // SYSTEM TELEMETRY',
     'vfx-pass': 'VFX COMPOSITOR // ALPHA + DEPTH PASS',
   };
   ctx.fillText(titleMap[variant] || titleMap.hero, 80, 21);

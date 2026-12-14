@@ -59,7 +59,7 @@ export function ScrollShowcaseShell({
         if (introRef.current) {
           const introFade = Math.max(0, Math.min(1, 1 - (p - 0.06) / 0.16));
           introRef.current.style.opacity = String(introFade);
-          introRef.current.style.transform = `translate3d(0, ${((1 - introFade) * -18).toFixed(1)}px, 0)`;
+          introRef.current.style.transform = `translate3d(-50%, ${((1 - introFade) * -18).toFixed(1)}px, 0)`;
         }
 
         // Description slides & fades smoothly into place (`p = 0.16 -> 0.42`)

@@ -17,7 +17,6 @@ import { SoftwareProductsSection } from "./components/aw/SoftwareProductsSection
 import { CreativeTechnologySection } from "./components/aw/CreativeTechnologySection.jsx";
 import { AcademyShowcaseSection } from "./components/aw/AcademyShowcaseSection.jsx";
 import { CodeToAppShowcase } from "./components/aw/CodeToAppShowcase.jsx";
-import { IndustriesSection } from "./components/aw/IndustriesSection.jsx";
 import { FinalCTASection } from "./components/aw/FinalCTASection.jsx";
 import { SolutionsPage } from "./components/aw/pages/SolutionsPage.jsx";
 import { ProductsPage } from "./components/aw/pages/ProductsPage.jsx";
@@ -28,7 +27,6 @@ import { DivisionPage } from "./components/aw/pages/DivisionPage.jsx";
 import { divisionByPageKey } from "./data/divisions.js";
 import { LOGIN_PATH, normalizePageKey, pageKeyForPath, pageKeyForQuery, pathForPageKey } from "./routes.js";
 import { HolographicServices } from "./components/futuristic/HolographicServices.jsx";
-import { FuturisticPortfolio } from "./components/futuristic/FuturisticPortfolio.jsx";
 import { FuturisticPipeline } from "./components/futuristic/FuturisticPipeline.jsx";
 import { HolographicTestimonials } from "./components/futuristic/HolographicTestimonials.jsx";
 import { FuturisticPricing } from "./components/futuristic/FuturisticPricing.jsx";
@@ -2910,6 +2908,7 @@ export default function App() {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [notifications, setNotifications] = useState([]);
   const [portfolio, setPortfolio] = useState([]);
+  const [products, setProducts] = useState([]);
   const [portfolioFilter, setPortfolioFilter] = useState("All");
   const [testimonials, setTestimonials] = useState([]);
   const [pricing, setPricing] = useState([]);
@@ -2926,6 +2925,13 @@ export default function App() {
     const newestFirst = [...(result.portfolio || [])].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
     setPortfolio(newestFirst);
     return newestFirst;
+  }, []);
+
+  const refreshProducts = useCallback(async () => {
+    const result = await api.getProducts();
+    const list = [...(result.products || [])];
+    setProducts(list);
+    return list;
   }, []);
 
   const showToast = useCallback((msg) => {
@@ -2995,8 +3001,9 @@ export default function App() {
     const loadPublicData = async () => {
       setDataLoading(true);
       try {
-        const [portRes, testiRes, settingsRes, pricingRes, coursesRes, skillsRes] = await Promise.all([
+        const [portRes, prodRes, testiRes, settingsRes, pricingRes, coursesRes, skillsRes] = await Promise.all([
           api.getPublicPortfolio().catch(() => ({ portfolio: [] })),
+          api.getProducts().catch(() => ({ products: [] })),
           api.getTestimonials().catch(() => ({ testimonials: [] })),
           api.getSettings().catch(() => ({ settings: {} })),
           api.getPricing().catch(() => ({ pricing: [] })),
@@ -3004,6 +3011,7 @@ export default function App() {
           api.getSkills().catch(() => ({ skills: [] })),
         ]);
         setPortfolio([...(portRes.portfolio || [])].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)));
+        setProducts(prodRes.products || []);
         setTestimonials(testiRes.testimonials || []);
         setPricing(pricingRes.pricing || pricingRes || []);
         setHomeCourses(coursesRes.courses || []);
@@ -3020,13 +3028,21 @@ export default function App() {
     loadPublicData();
   }, []);
 
-  // Keep public portfolio views current after an upload in another dashboard tab.
+  // Keep public portfolio and products views current after an upload in another dashboard tab.
   useEffect(() => {
-    const refresh = () => refreshPortfolio().catch(() => {});
+    const refresh = () => {
+      refreshPortfolio().catch(() => {});
+      refreshProducts().catch(() => {});
+    };
     window.addEventListener("focus", refresh);
     window.addEventListener("portfolio:changed", refresh);
-    return () => { window.removeEventListener("focus", refresh); window.removeEventListener("portfolio:changed", refresh); };
-  }, [refreshPortfolio]);
+    window.addEventListener("products:changed", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("portfolio:changed", refresh);
+      window.removeEventListener("products:changed", refresh);
+    };
+  }, [refreshPortfolio, refreshProducts]);
 
   // Keep skills current when updated in the admin CMS
   useEffect(() => {
@@ -3290,7 +3306,13 @@ export default function App() {
         {/* Pages */}
         {session?.role === "team" && page === "team" ? (
           <div className="page" style={{ paddingTop: 100 }}>
-            <TeamDashboard user={session} onBack={() => setPage("home")} showToast={showToast} onPortfolioChanged={async () => { await refreshPortfolio(); window.dispatchEvent(new Event("portfolio:changed")); }} />
+            <TeamDashboard
+              user={session}
+              onBack={() => setPage("home")}
+              showToast={showToast}
+              onPortfolioChanged={async () => { await refreshPortfolio(); window.dispatchEvent(new Event("portfolio:changed")); }}
+              onProductsChanged={async () => { await refreshProducts(); window.dispatchEvent(new Event("products:changed")); }}
+            />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
         ) : page === "learning" ? (
@@ -3379,10 +3401,11 @@ export default function App() {
         ) : page === "products" ? (
           <div className="page" style={{ paddingTop: 0 }}>
             <ProductsPage
+              products={products}
               onRequestEarlyAccess={(product) => {
                 setSelectedPlan({
-                  plan: product?.name || 'Software Product Early Access',
-                  service: 'Proprietary Product Early Access',
+                  plan: product?.name || 'Custom Product Inquiry',
+                  service: 'Custom Digital Solutions',
                 });
                 setShowInquiry(true);
               }}
@@ -3443,8 +3466,9 @@ export default function App() {
               onOpenSolutions={() => requestPage("solutions", "/solutions")}
             />
 
-            {/* 04. PRODUCTS: Proprietary Assets Weber Software Suite */}
+            {/* 04. PRODUCTS: Proprietary Assets Weber Products */}
             <SoftwareProductsSection
+              products={products}
               onOpenProductsPage={() => requestPage("products", "/products")}
             />
 
@@ -3462,20 +3486,6 @@ export default function App() {
 
             {/* 07. ENGINEERING PROCESS: Pinned GSAP ScrollTrigger Transformation */}
             <CodeToAppShowcase />
-
-            {/* 08. INDUSTRIES: Domain Systems Per Sector */}
-            <IndustriesSection
-              onStartProjectForIndustry={(industryName) => {
-                setSelectedPlan({
-                  plan: `${industryName || 'Custom'} Engineering Track`,
-                  service: 'Custom Digital Solutions',
-                });
-                setShowInquiry(true);
-              }}
-            />
-
-            {/* 09. SELECTED WORK: Real Client Portfolio Projects */}
-            <FuturisticPortfolio portfolio={portfolio} isStandalone={false} onNavigate={requestPage} />
 
             {/* Verified Client Feedback (only when DB reviews exist) */}
             {testimonials.length > 0 && <HolographicTestimonials testimonials={testimonials} />}

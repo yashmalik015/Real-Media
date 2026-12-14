@@ -1476,4 +1476,140 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       res.status(500).json({ success: false, message: err.message })
     }
   })
+
+  // ── Proprietary Products CMS (Software / Hardware / Creative) ──
+  const normalizeDivision = (val) => {
+    const clean = String(val || 'software').trim().toLowerCase()
+    if (clean === 'hardware' || clean === 'creative' || clean === 'software') return clean
+    return 'software'
+  }
+
+  const normalizeExternalUrl = (val) => {
+    const raw = String(val || '').trim()
+    if (!raw) return ''
+    if (/^https?:\/\//i.test(raw) || raw.startsWith('/')) return raw
+    return `https://${raw}`
+  }
+
+  app.get('/api/products', async (_req, res) => {
+    res.json({ products: await repository.products() })
+  })
+
+  app.get('/api/products/public', async (_req, res) => {
+    res.json({ products: await repository.products() })
+  })
+
+  app.post('/api/products', requireAuth, upload.fields([
+    { name: 'video', maxCount: 1 },
+    { name: 'thumbnail', maxCount: 1 },
+  ]), async (req, res) => {
+    if (req.user.role !== 'team') {
+      return res.status(403).json({ message: 'Only team members can manage products.' })
+    }
+
+    const name = String(req.body.name || '').trim()
+    if (!name) {
+      return res.status(400).json({ message: 'Product name is required.' })
+    }
+
+    const videoFile = req.files?.video?.[0]
+    const thumbnailFile = req.files?.thumbnail?.[0]
+    const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos') : null
+    const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
+
+    const rawVideoUrl = String(req.body.videoUrl || req.body.driveLink || '').trim()
+    const driveId = !uploadedVideo && isGoogleDriveUrl(rawVideoUrl) ? extractGoogleDriveId(rawVideoUrl) : null
+    const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
+
+    const finalVideoUrl = uploadedVideo?.url || driveUrls?.previewUrl || rawVideoUrl || ''
+    const finalThumbnail = uploadedThumb?.url || uploadedVideo?.thumbnailUrl || driveUrls?.thumbnailUrl || String(req.body.thumbnailUrl || '').trim()
+    const mediaPublicId = uploadedVideo?.publicId || driveId || ''
+
+    const product = await repository.createProduct({
+      id: id('prod'),
+      name,
+      division: normalizeDivision(req.body.division),
+      category: String(req.body.category || '').trim(),
+      status: String(req.body.status || 'Live').trim(),
+      tagline: String(req.body.tagline || '').trim(),
+      description: String(req.body.description || '').trim(),
+      features: parseJsonSafely(req.body.features, []),
+      productUrl: normalizeExternalUrl(req.body.productUrl),
+      appStoreUrl: normalizeExternalUrl(req.body.appStoreUrl),
+      playStoreUrl: normalizeExternalUrl(req.body.playStoreUrl),
+      videoUrl: finalVideoUrl,
+      thumbnail: finalThumbnail,
+      mediaPublicId,
+      featured: req.body.featured === 'true' || req.body.featured === true,
+      createdBy: req.user.id || req.user.sub,
+      createdAt: now(),
+      updatedAt: now(),
+    })
+
+    res.status(201).json({ product })
+  })
+
+  app.put('/api/products/:id', requireAuth, upload.fields([
+    { name: 'video', maxCount: 1 },
+    { name: 'thumbnail', maxCount: 1 },
+  ]), async (req, res) => {
+    if (req.user.role !== 'team') {
+      return res.status(403).json({ message: 'Only team members can update products.' })
+    }
+
+    const existing = await repository.productById(req.params.id)
+    if (!existing) return res.status(404).json({ message: 'Product not found.' })
+
+    const videoFile = req.files?.video?.[0]
+    const thumbnailFile = req.files?.thumbnail?.[0]
+    const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos') : null
+    const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
+
+    const hasVideoUrlField = req.body.videoUrl !== undefined || req.body.driveLink !== undefined
+    const rawVideoUrl = String(req.body.videoUrl ?? req.body.driveLink ?? '').trim()
+    const driveId = !uploadedVideo && rawVideoUrl && isGoogleDriveUrl(rawVideoUrl) ? extractGoogleDriveId(rawVideoUrl) : null
+    const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
+
+    const finalVideoUrl = uploadedVideo?.url || (hasVideoUrlField ? (driveUrls?.previewUrl || rawVideoUrl) : existing.videoUrl)
+    const finalThumbnail = uploadedThumb?.url || uploadedVideo?.thumbnailUrl || driveUrls?.thumbnailUrl || (req.body.thumbnailUrl !== undefined ? String(req.body.thumbnailUrl || '').trim() : existing.thumbnail)
+    const mediaPublicId = uploadedVideo?.publicId || driveId || existing.mediaPublicId
+
+    const updated = await repository.updateProduct(req.params.id, {
+      name: req.body.name !== undefined ? String(req.body.name).trim() : existing.name,
+      division: req.body.division !== undefined ? normalizeDivision(req.body.division) : existing.division,
+      category: req.body.category !== undefined ? String(req.body.category).trim() : existing.category,
+      status: req.body.status !== undefined ? String(req.body.status).trim() : existing.status,
+      tagline: req.body.tagline !== undefined ? String(req.body.tagline).trim() : existing.tagline,
+      description: req.body.description !== undefined ? String(req.body.description).trim() : existing.description,
+      features: req.body.features !== undefined ? parseJsonSafely(req.body.features, []) : existing.features,
+      productUrl: req.body.productUrl !== undefined ? normalizeExternalUrl(req.body.productUrl) : existing.productUrl,
+      appStoreUrl: req.body.appStoreUrl !== undefined ? normalizeExternalUrl(req.body.appStoreUrl) : existing.appStoreUrl,
+      playStoreUrl: req.body.playStoreUrl !== undefined ? normalizeExternalUrl(req.body.playStoreUrl) : existing.playStoreUrl,
+      videoUrl: finalVideoUrl,
+      thumbnail: finalThumbnail,
+      mediaPublicId,
+      featured: req.body.featured !== undefined ? (req.body.featured === 'true' || req.body.featured === true) : existing.featured,
+    })
+
+    res.json({ product: updated })
+  })
+
+  app.delete('/api/products/:id', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') {
+      return res.status(403).json({ message: 'Only team members can delete products.' })
+    }
+    const existing = await repository.productById(req.params.id)
+    if (!existing) return res.status(404).json({ message: 'Product not found.' })
+
+    if (existing.mediaPublicId) {
+      if (isGoogleDriveUrl(existing.videoUrl)) {
+        await deleteFromGoogleDrive(existing.mediaPublicId).catch(() => {})
+      } else if (isCloudinaryConfigured() && (existing.videoUrl || '').includes('res.cloudinary.com')) {
+        await deleteFromCloudinary(existing.mediaPublicId, 'video').catch(() => {})
+      }
+    }
+
+    await repository.deleteProduct(req.params.id)
+    res.json({ ok: true, deletedId: req.params.id })
+  })
 }

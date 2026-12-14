@@ -32,15 +32,7 @@ export const SERVICES = [
   {icon:"🎨",title:"Branding",desc:"Identity systems, visual direction, and brand assets that make businesses look established and memorable.",details:["Logo direction, brand kits, and visual guidelines.","Clean, premium identity systems built for consistency.","Designed to support web, content, and marketing use cases."]},
   {icon:"⚙️",title:"Automation",desc:"Simple automation systems for lead flow, operations, and recurring business tasks.",details:["Notifications, follow-ups, and internal workflow support.","Less manual work, fewer repetitive mistakes.","Built to help small teams operate like larger ones."]},
 ];
-export const VIDEO_FILE_META = {
-  "BATCH 2.0.mp4": { title:"BATCH 2.0 – Cinematic Cut", client:"Assets Weber", desc:"Full cinematic production with premium transitions and color grading.", outcome:"Viral reach across multiple platforms" },
-  "BRONZE TO HEROIC Journey Begins! _ Free Fire Ranked Push Series Day 1.mp4": { title:"Bronze to Heroic Journey", client:"Free Fire Gaming", desc:"Gaming highlight reel with dynamic editing, speed ramps, and motion graphics.", outcome:"10K+ views in first 48 hours" },
-  "CORECT DR SABRINA.mp4": { title:"Dr. Sabrina – Official", client:"Assets Weber", desc:"Professionally edited music video with color correction and effects.", outcome:"Premium brand content delivered" },
-  "GAME CHANGE OFFICIAL SONG (MUSIC VIDEO).mp4": { title:"Game Change – Music Video", client:"Assets Weber Productions", desc:"Full music video production with cinematic visuals and professional editing.", outcome:"Official release content" },
-  "MINE OFFICIAl TRAILER .mp4": { title:"Mine – Official Trailer", client:"Assets Weber", desc:"High-impact trailer cut with dramatic pacing, SFX, and visual storytelling.", outcome:"Theatrical trailer quality achieved" },
-  "Tech and policy Sybercecurity project .mp4": { title:"Tech & Cybersecurity Project", client:"Corporate Client", desc:"Professional explainer video with motion graphics and clean editing.", outcome:"Corporate presentation delivered" },
-  "I Moved at the WRONG Time in Roblox Squid Game… 😰.mp4": { title:"Roblox Squid Game Edit", client:"Gaming Client", desc:"Fast-paced gaming edit with retention-focused cuts.", outcome:"High engagement content" },
-};
+export const VIDEO_FILE_META = {};
 // Portfolio content is intentionally API-only. Keep this empty export temporarily
 // for legacy component compatibility; no public view may use local demo projects.
 export const VIDEO_ASSETS = [];
@@ -161,9 +153,4 @@ export const PUBLIC_SERVICES = [
   { icon: "🎮", title: "Game Development", desc: "Memorable interactive experiences for brands, publishers, and products.", details: ["2D and 3D production from concept through launch.", "Engaging mechanics and polished player-facing design.", "Built for the right platform and audience."] },
   { icon: "🌌", title: "VFX", desc: "High-impact visual effects and compositing for content that stands out.", details: ["Clean compositing, tracking, and effects integration.", "Visual polish for ads, music videos, and film.", "Production-minded delivery from shot to final."] },
 ];
-// Demo data for workspace
-export const DEMO_PROJECTS = [
-  {id:"1",title:"Brand Growth Content Plan",service:"Marketing",clientId:"c1",clientName:"Arjun Mehta",status:"In production",messages:[{id:"1",role:"system",text:"Project created and handler assigned."},{id:"2",role:"team",name:"Rahul (Handler)",text:"Hey! Got your brief. Let's start with the first batch of 8 reels."},{id:"3",role:"client",name:"Arjun Mehta",text:"Sounds great, excited to get started!"}],timeline:[{label:"Brief Submitted",done:true},{label:"Handler Assigned",done:true},{label:"Content Plan Shared",done:true},{label:"First Batch Production",active:true},{label:"Review & Delivery",done:false}]},
-  {id:"2",title:"Business Website Redesign",service:"Web Development",clientId:"c2",clientName:"Priya Sharma",status:"First draft shared",messages:[{id:"1",role:"system",text:"Project created."},{id:"2",role:"team",name:"Priya (Developer)",text:"Your website draft is live on the staging link I sent. Please review and list your feedback."}],timeline:[{label:"Brief Submitted",done:true},{label:"Design Mockup",done:true},{label:"Development",done:true},{label:"Draft Review",active:true},{label:"Launch",done:false}]},
-  {id:"3",title:"Game Development – Promo",service:"Game Development",clientId:"c3",clientName:"Ravi Kapoor",status:"New brief submitted",messages:[{id:"1",role:"system",text:"Project brief received. A project handler will review it shortly."}],timeline:[{label:"Brief Submitted",done:true},{label:"Handler Assigned",done:false},{label:"Design Phase",done:false},{label:"Development",done:false},{label:"Launch",done:false}]},
-];
+export const DEMO_PROJECTS = [];

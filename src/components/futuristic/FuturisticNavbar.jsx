@@ -53,9 +53,19 @@ export function FuturisticNavbar({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  const DIVISION_NAV_LABELS = {
+    software: 'Software Tech',
+    hardware: 'Hardware Tech',
+    creative: 'Creative Tech',
+  };
+
   const navItems = [
     { label: 'Home', pageKey: 'home', path: '/' },
-    ...SOLUTION_DIVISIONS.map((d) => ({ label: d.name, pageKey: d.pageKey, path: d.path })),
+    ...SOLUTION_DIVISIONS.map((d) => ({
+      label: DIVISION_NAV_LABELS[d.id] || d.name,
+      pageKey: d.pageKey,
+      path: d.path,
+    })),
     { label: 'Products', pageKey: 'products', path: '/products' },
     { label: 'Academy', pageKey: 'learning', path: '/academy' },
     { label: 'About', pageKey: 'about', path: '/about' },

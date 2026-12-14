@@ -80,11 +80,6 @@ export const SOLUTION_DIVISIONS = [
         'AI-Orchestrated Production',
       ],
     },
-    product: {
-      name: 'Assets Weber Creative Workspace',
-      status: 'In Development',
-      text: 'A browser-based workspace where an AI agent operates professional creative software running in our cloud and returns an editable native project file. No working version is available yet.',
-    },
     inquiryLabel: 'DISCUSS A CREATIVE PROJECT',
   },
 ];
