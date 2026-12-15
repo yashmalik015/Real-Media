@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ExternalLink, Play, Globe, Smartphone,
-  FileText, CheckCircle2, Layers, Cpu, Sparkles, Clock, Wrench,
+  FileText, CheckCircle2, Cpu, Sparkles, Clock, Wrench,
   ChevronDown, ChevronUp, ShieldCheck,
 } from 'lucide-react';
 import { api, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ProductEnquiryModal } from '../ProductEnquiryModal.jsx';
+import { ProductMockupCover } from '../ProductMockupCover.jsx';
 import { formatProductPriceDisplay } from '../../../utils/productPricing.js';
 
 export function ProductDetailPage({
@@ -20,6 +21,7 @@ export function ProductDetailPage({
 }) {
   const [product, setProduct] = useState(initialProduct);
   const [workItems, setWorkItems] = useState(relatedWork || []);
+  const [relatedProducts, setRelatedProducts] = useState([]);
   const [loading, setLoading] = useState(!initialProduct);
   const [error, setError] = useState('');
   const [activeMedia, setActiveMedia] = useState(0); // 'video' | number index
@@ -49,6 +51,15 @@ export function ProductDetailPage({
         } catch {
           // ignore secondary fetch failure
         }
+      }
+      try {
+        const divName = initialProduct?.division || 'software';
+        const sibRes = await api.getProductsByDivision(divName);
+        if (active && Array.isArray(sibRes?.products)) {
+          setRelatedProducts(sibRes.products);
+        }
+      } catch {
+        // ignore secondary fetch failure
       }
     };
     load();
@@ -221,14 +232,8 @@ export function ProductDetailPage({
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
               ) : (
-                <div style={{ textAlign: 'center', padding: 32, color: '#92929B' }}>
-                  <Layers size={42} color="#FF174F" style={{ opacity: 0.72, margin: '0 auto 12px' }} />
-                  <div style={{ fontFamily: 'var(--aw-font-display)', fontSize: '2.2rem', color: '#fff', letterSpacing: '0.06em' }}>
-                    {product.name || product.title}
-                  </div>
-                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', marginTop: 6 }}>
-                    CUSTOM-DEVELOPED BY ASSETS WEBER
-                  </div>
+                <div style={{ width: '100%', height: '100%' }}>
+                  <ProductMockupCover product={product} height="100%" />
                 </div>
               )}
             </div>
@@ -417,6 +422,9 @@ export function ProductDetailPage({
           </div>
         </div>
 
+        {/* Sticky Enquiry Split Layout: Specifications + Packages Left, Sticky Project Engagement Panel Right */}
+        <div className="aw-detail-split" style={{ marginBottom: 56 }}>
+          <div style={{ minWidth: 0 }}>
         {/* Problem Solved + Timeline + Maintenance Strip */}
         {(product.problemSolved || product.timeline || product.maintenance) && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 18, marginBottom: 32 }}>
@@ -625,6 +633,138 @@ export function ProductDetailPage({
             </div>
           </div>
         )}
+          </div>
+
+          {/* Sticky Purchase / Project Engagement Sidebar */}
+          <aside className="aw-detail-sticky">
+            <ArchitecturalCard
+              style={{
+                padding: 24,
+                borderColor: 'rgba(255, 23, 79, 0.34)',
+                background: 'linear-gradient(170deg, #0D0D13 0%, #07070A 100%)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.64rem', color: '#FF7096', letterSpacing: '0.11em' }}>
+                  PROJECT ENGAGEMENT
+                </span>
+                <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.62rem', color: '#34D399' }}>
+                  CUSTOM BUILT
+                </span>
+              </div>
+
+              <h3 style={{ margin: '0 0 6px', fontSize: '1.22rem', color: '#fff' }}>{product.name || product.title}</h3>
+              <p style={{ margin: '0 0 16px', fontSize: '0.82rem', color: '#92929B', lineHeight: 1.5 }}>
+                This is a dedicated engineering engagement—tailored architecture, setup, and support, not a generic file download.
+              </p>
+
+              <div style={{ padding: '14px 16px', borderRadius: 8, background: '#050507', border: '1px solid rgba(255,255,255,0.08)', marginBottom: 18 }}>
+                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.62rem', color: '#92929B', letterSpacing: '0.1em' }}>
+                  {priceInfo.label.toUpperCase()}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '1.7rem', color: '#fff' }}>{priceInfo.main}</strong>
+                  {priceInfo.compareAt && (
+                    <span style={{ fontSize: '0.9rem', color: '#787882', textDecoration: 'line-through' }}>
+                      {priceInfo.compareAt}
+                    </span>
+                  )}
+                  {priceInfo.cycle && <span style={{ fontSize: '0.78rem', color: '#92929B' }}>{priceInfo.cycle}</span>}
+                </div>
+                {priceInfo.gst && (
+                  <div style={{ fontSize: '0.74rem', color: '#92929B', marginTop: 4 }}>{priceInfo.gst}</div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginBottom: 18, fontSize: '0.82rem', color: '#D4D4DC' }}>
+                {product.timeline && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ color: '#92929B' }}>Delivery Timeline</span>
+                    <strong style={{ color: '#fff' }}>{product.timeline}</strong>
+                  </div>
+                )}
+                {packages.length > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ color: '#92929B' }}>Available Tiers</span>
+                    <strong style={{ color: '#FF7096' }}>{packages.length} Packages</strong>
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span style={{ color: '#92929B' }}>Portal Tracking</span>
+                  <strong style={{ color: '#fff' }}>Client Portal + Enquiry ID</strong>
+                </div>
+              </div>
+
+              <MagneticButton
+                variant="primary"
+                onClick={() => {
+                  setSelectedPkgName('');
+                  setEnquiryOpen(true);
+                }}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                <Sparkles size={15} />
+                <span>{(product.enquiryButtonLabel || 'Get This Product').toUpperCase()}</span>
+                <ArrowRight size={15} />
+              </MagneticButton>
+            </ArchitecturalCard>
+          </aside>
+        </div>
+
+        {/* Related Software / Division Products */}
+        {(() => {
+          const sibs = relatedProducts
+            .filter((rp) => rp.id !== product.id && rp.slug !== product.slug && rp.showInMarketplace !== false)
+            .sort((a, b) => Number(b.category === product.category) - Number(a.category === product.category))
+            .slice(0, 3);
+          if (sibs.length === 0) return null;
+          return (
+            <div style={{ marginBottom: 52 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
+                <div>
+                  <TechnicalTag tone="red">RELATED SOLUTIONS</TechnicalTag>
+                  <h2 className="aw-display-title" style={{ marginTop: 8, marginBottom: 0, fontSize: '1.9rem' }}>
+                    EXPLORE SIMILAR PRODUCTS
+                  </h2>
+                </div>
+                <MagneticButton variant="secondary" onClick={() => onNavigate(divisionBack.key, divisionBack.path)}>
+                  <span>ALL SOLUTIONS</span>
+                  <ArrowRight size={14} />
+                </MagneticButton>
+              </div>
+              <div className="aw-marketplace-grid">
+                {sibs.map((rp) => {
+                  const rpPrice = formatProductPriceDisplay(rp);
+                  return (
+                    <ArchitecturalCard
+                      key={rp.id}
+                      className="aw-mkt-card"
+                      style={{ overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column' }}
+                      onClick={() => onNavigate('product-detail', `/products/${rp.slug || rp.id}`, rp)}
+                    >
+                      <ProductMockupCover product={rp} height={176} />
+                      <div style={{ padding: 18, display: 'flex', flexDirection: 'column', flex: 1 }}>
+                        <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.64rem', color: '#FF7096', letterSpacing: '0.1em', marginBottom: 6 }}>
+                          {(rp.category || '').toUpperCase()}
+                        </span>
+                        <h3 style={{ margin: '0 0 6px', fontSize: '1.08rem', color: '#fff' }}>{rp.name}</h3>
+                        <p style={{ margin: '0 0 12px', color: '#92929B', fontSize: '0.82rem', lineHeight: 1.5, flex: 1 }}>
+                          {rp.shortDescription || rp.subtitle || rp.description?.slice(0, 95)}
+                        </p>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                          <strong style={{ color: '#fff', fontSize: '1.05rem' }}>{rpPrice.main}</strong>
+                          <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.7rem', color: '#FF174F' }}>
+                            VIEW DETAILS →
+                          </span>
+                        </div>
+                      </div>
+                    </ArchitecturalCard>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Related Work */}
         {linkedWork.length > 0 && (

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Plus, Search, Edit3, Trash2, Archive, RotateCcw, Eye, EyeOff, Save, X,
   Layers, FolderTree, Inbox, BarChart3, Upload, ChevronLeft, ChevronRight,
-  Star, Home, ExternalLink, AlertTriangle,
+  Star, Home, Store, ExternalLink, AlertTriangle,
 } from 'lucide-react';
 import { api, mediaUrl } from '../../../api.js';
 
@@ -50,6 +50,7 @@ const EMPTY_PRODUCT_FORM = {
   publishStatus: 'draft',
   featured: false,
   showOnHomepage: false,
+  showInMarketplace: true,
   displayOrder: 0,
   availabilityStatus: 'Custom-Developed Solution (Built to Order)',
   enquiryButtonLabel: 'Get This Product',
@@ -259,6 +260,7 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
       publishStatus: p.publishStatus || 'draft',
       featured: Boolean(p.featured),
       showOnHomepage: Boolean(p.showOnHomepage),
+      showInMarketplace: p.showInMarketplace !== false,
       displayOrder: Number(p.displayOrder) || 0,
       availabilityStatus: p.availabilityStatus || 'Custom-Developed Solution (Built to Order)',
       enquiryButtonLabel: p.enquiryButtonLabel || 'Get This Product',
@@ -335,6 +337,7 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
       fd.append('published', String(nextStatus === 'published'));
       fd.append('featured', String(Boolean(form.featured)));
       fd.append('showOnHomepage', String(Boolean(form.showOnHomepage)));
+      fd.append('showInMarketplace', String(form.showInMarketplace !== false));
       fd.append('displayOrder', String(Number(form.displayOrder) || 0));
       fd.append('availabilityStatus', form.availabilityStatus.trim());
       fd.append('enquiryButtonLabel', form.enquiryButtonLabel.trim() || 'Get This Product');
@@ -376,7 +379,8 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
 
   const handleToggleFlag = async (p, key) => {
     try {
-      await api.updateProductStatus(p.id, { [key]: !p[key] });
+      const currentVal = key === 'showInMarketplace' ? p.showInMarketplace !== false : Boolean(p[key]);
+      await api.updateProductStatus(p.id, { [key]: !currentVal });
       await loadAll();
       if (onProductsChanged) await onProductsChanged();
     } catch (err) {
@@ -660,6 +664,12 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
                           ? 'Custom Quote'
                           : `₹${Number(p.pricing.currentPrice).toLocaleString('en-IN')}${p.pricing.plusSuffix ? '+' : ''}`}{' '}
                         • Order #{p.displayOrder ?? 0}
+                        {p.enquiryCount > 0 ? (
+                          <span style={{ color: '#FF7096' }}> • {p.enquiryCount} enquiry{p.enquiryCount > 1 ? 's' : ''}</span>
+                        ) : null}
+                        {p.showInMarketplace === false ? (
+                          <span style={{ color: '#FBBF24' }}> • Hidden from Marketplace</span>
+                        ) : null}
                       </div>
                     </div>
                   </div>
@@ -670,6 +680,9 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
                     </button>
                     <button type="button" onClick={() => handleToggleFlag(p, 'showOnHomepage')} title="Toggle Show on Homepage" style={{ padding: '6px 9px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.12)', background: p.showOnHomepage ? 'rgba(52,211,153,0.18)' : '#111116', color: p.showOnHomepage ? '#34D399' : '#92929B', cursor: 'pointer' }}>
                       <Home size={14} />
+                    </button>
+                    <button type="button" onClick={() => handleToggleFlag(p, 'showInMarketplace')} title="Toggle Display in Marketplace" style={{ padding: '6px 9px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.12)', background: p.showInMarketplace !== false ? 'rgba(56,189,248,0.16)' : '#111116', color: p.showInMarketplace !== false ? '#38BDF8' : '#92929B', cursor: 'pointer' }}>
+                      <Store size={14} />
                     </button>
                     {p.publishStatus === 'published' ? (
                       <button type="button" onClick={() => handleQuickStatus(p, 'draft')} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '6px 10px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.12)', background: '#111116', color: '#FBBF24', fontSize: '0.75rem', cursor: 'pointer' }}>
@@ -972,6 +985,10 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: '0.84rem', color: '#D4D4DC', cursor: 'pointer' }}>
                 <input type="checkbox" checked={form.showOnHomepage} onChange={(e) => setForm((f) => ({ ...f, showOnHomepage: e.target.checked }))} />
                 Display on Homepage
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: '0.84rem', color: '#D4D4DC', cursor: 'pointer' }}>
+                <input type="checkbox" checked={form.showInMarketplace !== false} onChange={(e) => setForm((f) => ({ ...f, showInMarketplace: e.target.checked }))} />
+                Display in Software Marketplace
               </label>
             </div>
 

@@ -1532,6 +1532,7 @@ function makeRepository(client, collections) {
       if (query.division && query.division !== 'all') filter.division = query.division
       if (query.category && query.category !== 'all') filter.category = query.category
       if (query.showOnHomepage) filter.show_on_homepage = true
+      if (query.marketplaceOnly) filter.show_in_marketplace = { $ne: false }
       if (query.publishedOnly) {
         filter.$and = [
           { published: { $ne: false } },
@@ -1544,9 +1545,25 @@ function makeRepository(client, collections) {
           filter.publish_status = query.publishStatus
         }
       }
-      return (await products.find(filter).sort({ display_order: 1, featured: -1, created_at: -1 }).toArray()).map(productRow)
+      const [docs, enqCountsAgg] = await Promise.all([
+        products.find(filter).sort({ display_order: 1, featured: -1, created_at: -1 }).toArray(),
+        inquiries.aggregate([
+          { $match: { product_id: { $ne: null } } },
+          { $group: { _id: '$product_id', count: { $sum: 1 } } },
+        ]).toArray().catch(() => []),
+      ])
+      const countMap = {}
+      for (const row of enqCountsAgg) {
+        if (row._id) countMap[row._id] = row.count
+      }
+      return docs.map((d) => productRow(d, countMap[d.id || d._id] || 0))
     },
-    productById: async (productId) => productRow(await products.findOne({ $or: [{ id: productId }, { _id: productId }, { slug: productId }] })),
+    productById: async (productId) => {
+      const doc = await products.findOne({ $or: [{ id: productId }, { _id: productId }, { slug: productId }] })
+      if (!doc) return null
+      const cnt = await inquiries.countDocuments({ product_id: doc.id || doc._id })
+      return productRow(doc, cnt)
+    },
     createProduct: async (data) => {
       const pid = data.id || id('prod')
       const rawSlug = String(data.slug || data.name || pid).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
@@ -1614,6 +1631,7 @@ function makeRepository(client, collections) {
         media_public_id: data.mediaPublicId || '',
         featured: Boolean(data.featured || data.isFeatured),
         show_on_homepage: Boolean(data.showOnHomepage),
+        show_in_marketplace: data.showInMarketplace !== undefined ? Boolean(data.showInMarketplace) : true,
         display_order: Number.isFinite(Number(data.displayOrder)) ? Number(data.displayOrder) : 0,
         availability_status: data.availabilityStatus || 'Custom-Developed Solution (Built to Order)',
         enquiry_button_label: data.enquiryButtonLabel || 'Get This Product',
@@ -1709,6 +1727,7 @@ function makeRepository(client, collections) {
         media_public_id: data.mediaPublicId !== undefined ? data.mediaPublicId : existing.media_public_id,
         featured: data.featured !== undefined ? Boolean(data.featured) : Boolean(existing.featured),
         show_on_homepage: data.showOnHomepage !== undefined ? Boolean(data.showOnHomepage) : Boolean(existing.show_on_homepage),
+        show_in_marketplace: data.showInMarketplace !== undefined ? Boolean(data.showInMarketplace) : (existing.show_in_marketplace !== false),
         display_order: data.displayOrder !== undefined ? Number(data.displayOrder) || 0 : (existing.display_order || 0),
         availability_status: data.availabilityStatus !== undefined ? data.availabilityStatus : (existing.availability_status || 'Custom-Developed Solution (Built to Order)'),
         enquiry_button_label: data.enquiryButtonLabel !== undefined ? data.enquiryButtonLabel : (existing.enquiry_button_label || 'Get This Product'),
@@ -2897,7 +2916,7 @@ function productCategoryRow(doc) {
   }
 }
 
-function productRow(doc) {
+function productRow(doc, enquiryCount = 0) {
   if (!doc) return null
   const pStatus = doc.publish_status || (doc.published === false ? 'draft' : 'published')
   const defaultPricing = {
@@ -2959,6 +2978,8 @@ function productRow(doc) {
     featured: Boolean(doc.featured),
     isFeatured: Boolean(doc.featured),
     showOnHomepage: Boolean(doc.show_on_homepage),
+    showInMarketplace: doc.show_in_marketplace !== false,
+    enquiryCount: Number(enquiryCount) || 0,
     displayOrder: Number(doc.display_order) || 0,
     availabilityStatus: doc.availability_status || 'Custom-Developed Solution (Built to Order)',
     enquiryButtonLabel: doc.enquiry_button_label || 'Get This Product',

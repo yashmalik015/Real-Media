@@ -1775,6 +1775,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         division: req.query.division,
         category: req.query.category,
         showOnHomepage: req.query.showOnHomepage === 'true',
+        marketplaceOnly: !isTeam && req.query.marketplace !== 'false',
         publishStatus: isTeam ? req.query.publishStatus : 'published',
         publishedOnly,
       }),
@@ -1890,6 +1891,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         mediaPublicId,
         featured: req.body.featured === 'true' || req.body.featured === true,
         showOnHomepage: req.body.showOnHomepage === 'true' || req.body.showOnHomepage === true,
+        showInMarketplace: req.body.showInMarketplace !== undefined ? (req.body.showInMarketplace === 'true' || req.body.showInMarketplace === true) : true,
         displayOrder: req.body.displayOrder !== undefined ? Number(req.body.displayOrder) || 0 : 0,
         availabilityStatus: String(req.body.availabilityStatus || 'Custom-Developed Solution (Built to Order)').trim(),
         enquiryButtonLabel: String(req.body.enquiryButtonLabel || 'Get This Product').trim(),
@@ -2007,6 +2009,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         mediaPublicId,
         featured: req.body.featured !== undefined ? (req.body.featured === 'true' || req.body.featured === true) : existing.featured,
         showOnHomepage: req.body.showOnHomepage !== undefined ? (req.body.showOnHomepage === 'true' || req.body.showOnHomepage === true) : existing.showOnHomepage,
+        showInMarketplace: req.body.showInMarketplace !== undefined ? (req.body.showInMarketplace === 'true' || req.body.showInMarketplace === true) : existing.showInMarketplace,
         displayOrder: req.body.displayOrder !== undefined ? Number(req.body.displayOrder) || 0 : existing.displayOrder,
         availabilityStatus: req.body.availabilityStatus !== undefined ? String(req.body.availabilityStatus).trim() : existing.availabilityStatus,
         enquiryButtonLabel: req.body.enquiryButtonLabel !== undefined ? String(req.body.enquiryButtonLabel).trim() : existing.enquiryButtonLabel,
@@ -2039,6 +2042,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     if (req.body.published !== undefined) patch.published = Boolean(req.body.published)
     if (req.body.featured !== undefined) patch.featured = Boolean(req.body.featured)
     if (req.body.showOnHomepage !== undefined) patch.showOnHomepage = Boolean(req.body.showOnHomepage)
+    if (req.body.showInMarketplace !== undefined) patch.showInMarketplace = Boolean(req.body.showInMarketplace)
     if (req.body.displayOrder !== undefined) patch.displayOrder = Number(req.body.displayOrder) || 0
     const updated = await repository.updateProduct(req.params.id, patch)
     res.json({ product: updated })
