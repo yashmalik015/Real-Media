@@ -1,15 +1,158 @@
 import { useState } from 'react';
-import { getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../api.js';
+import { Play, X } from 'lucide-react';
+import {
+  getGoogleDrivePreviewUrl,
+  getGoogleDriveThumbnailUrl,
+  isGoogleDriveUrl,
+  mediaUrl,
+} from '../../api.js';
 
 /**
- * ProductMockupCover — Renders either the admin-uploaded cover image or a bespoke
- * architectural interface mockup tailored to the product's category and type.
- * Avoids blank dark rectangles and never overlays duplicate title/category pills.
+ * ProductMockupCover — Renders either the product's UI demo video (inline Drive/MP4 playback),
+ * admin-uploaded cover image, or a bespoke architectural interface mockup tailored to its category.
+ * Never overlays duplicate title/category pills.
  */
-export function ProductMockupCover({ product, height = 210 }) {
+export function ProductMockupCover({ product, height = 210, enableVideo = true }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const rawThumb = product?.thumbnailUrl || product?.thumbnail || product?.logo || '';
+  const [playingVideo, setPlayingVideo] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  const rawVideo = String(product?.videoUrl || '').trim();
+  const hasVideo = enableVideo && Boolean(rawVideo) && !videoFailed;
+  const isDriveVideo = hasVideo && isGoogleDriveUrl(rawVideo);
+  const isYouTube = hasVideo && (rawVideo.includes('youtube.com') || rawVideo.includes('youtu.be'));
+  const isDirectVideo = hasVideo && !isDriveVideo && !isYouTube;
+
+  const rawThumb = product?.thumbnailUrl || product?.thumbnail || product?.logo || (isDriveVideo ? rawVideo : '');
   const hasRealImage = Boolean(rawThumb) && !imgFailed;
+
+  if (playingVideo && hasVideo) {
+    return (
+      <div
+        className="aw-mockup-stage"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          position: 'relative',
+          width: '100%',
+          height,
+          overflow: 'hidden',
+          background: '#050508',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+        }}
+      >
+        {isDriveVideo ? (
+          <iframe
+            src={getGoogleDrivePreviewUrl(rawVideo)}
+            title={`${product?.name || 'Product'} UI Demo Video`}
+            allow="autoplay; fullscreen"
+            allowFullScreen
+            style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
+          />
+        ) : (
+          <video
+            src={mediaUrl(rawVideo)}
+            controls
+            autoPlay
+            muted
+            playsInline
+            onError={() => {
+              setVideoFailed(true);
+              setPlayingVideo(false);
+            }}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
+        )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPlayingVideo(false);
+          }}
+          aria-label="Close video preview"
+          style={{
+            position: 'absolute',
+            top: 8,
+            right: 8,
+            zIndex: 4,
+            width: 28,
+            height: 28,
+            borderRadius: '50%',
+            border: '1px solid rgba(255,255,255,0.22)',
+            background: 'rgba(8,8,12,0.86)',
+            color: '#fff',
+            display: 'grid',
+            placeItems: 'center',
+            cursor: 'pointer',
+          }}
+        >
+          <X size={13} />
+        </button>
+      </div>
+    );
+  }
+
+  if (isDirectVideo) {
+    return (
+      <div
+        className="aw-mockup-stage"
+        style={{
+          position: 'relative',
+          width: '100%',
+          height,
+          overflow: 'hidden',
+          background: '#050508',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+        }}
+      >
+        <video
+          src={mediaUrl(rawVideo)}
+          poster={hasRealImage ? (isGoogleDriveUrl(rawThumb) ? getGoogleDriveThumbnailUrl(rawThumb, 'w1280') : mediaUrl(rawThumb)) : undefined}
+          autoPlay
+          muted
+          loop
+          playsInline
+          onError={() => setVideoFailed(true)}
+          className="aw-mockup-zoom"
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block',
+            transition: 'transform 0.45s cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
+        />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPlayingVideo(true);
+          }}
+          aria-label={`Play ${product?.name || 'product'} demo video with controls`}
+          style={{
+            position: 'absolute',
+            bottom: 10,
+            right: 10,
+            zIndex: 3,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            padding: '5px 10px',
+            borderRadius: 999,
+            border: '1px solid rgba(255,23,79,0.55)',
+            background: 'rgba(10,10,14,0.88)',
+            color: '#fff',
+            fontFamily: 'var(--aw-font-mono)',
+            fontSize: '0.62rem',
+            letterSpacing: '0.08em',
+            cursor: 'pointer',
+          }}
+        >
+          <Play size={10} fill="#FF174F" color="#FF174F" />
+          UI DEMO
+        </button>
+      </div>
+    );
+  }
 
   if (hasRealImage) {
     const src = isGoogleDriveUrl(rawThumb)
@@ -41,6 +184,39 @@ export function ProductMockupCover({ product, height = 210 }) {
             transition: 'transform 0.45s cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         />
+        {hasVideo && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setPlayingVideo(true);
+            }}
+            aria-label={`Play ${product?.name || 'product'} UI demo video`}
+            style={{
+              position: 'absolute',
+              bottom: 10,
+              right: 10,
+              zIndex: 3,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              borderRadius: 999,
+              border: '1px solid rgba(255,255,255,0.2)',
+              background: '#FF174F',
+              color: '#fff',
+              fontFamily: 'var(--aw-font-mono)',
+              fontSize: '0.64rem',
+              fontWeight: 700,
+              letterSpacing: '0.08em',
+              cursor: 'pointer',
+              boxShadow: '0 6px 18px rgba(255,23,79,0.4)',
+            }}
+          >
+            <Play size={11} fill="currentColor" />
+            PLAY UI DEMO
+          </button>
+        )}
       </div>
     );
   }
@@ -86,6 +262,40 @@ export function ProductMockupCover({ product, height = 210 }) {
           pointerEvents: 'none',
         }}
       />
+
+      {hasVideo && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPlayingVideo(true);
+          }}
+          aria-label={`Play ${product?.name || 'product'} UI demo video`}
+          style={{
+            position: 'absolute',
+            bottom: 10,
+            right: 10,
+            zIndex: 4,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '6px 12px',
+            borderRadius: 999,
+            border: '1px solid rgba(255,255,255,0.2)',
+            background: '#FF174F',
+            color: '#fff',
+            fontFamily: 'var(--aw-font-mono)',
+            fontSize: '0.64rem',
+            fontWeight: 700,
+            letterSpacing: '0.08em',
+            cursor: 'pointer',
+            boxShadow: '0 6px 18px rgba(255,23,79,0.4)',
+          }}
+        >
+          <Play size={11} fill="currentColor" />
+          PLAY UI DEMO
+        </button>
+      )}
 
       <div
         className="aw-mockup-zoom"

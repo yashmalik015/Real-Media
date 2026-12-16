@@ -264,7 +264,7 @@ export const api = {
    * Upload large files (up to 3GB) by slicing into 5MB chunks.
    * Completely bypasses Nginx/Cloudflare/Hostinger HTTP 413 "Request Entity Too Large" errors!
    */
-  uploadFileInChunks: async (file, { folder = 'courses/videos', chunkSize = 5 * 1024 * 1024, onProgress } = {}) => {
+  uploadFileInChunks: async (file, { folder = 'courses/videos', chunkSize = 5 * 1024 * 1024, requireDrive = false, onProgress } = {}) => {
     const totalSize = file.size
     const totalChunks = Math.ceil(totalSize / chunkSize)
     const uploadId = `up_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
@@ -284,6 +284,9 @@ export const api = {
       fd.append('totalChunks', String(totalChunks))
       fd.append('filename', file.name)
       fd.append('folder', folder)
+      if (requireDrive && chunkIndex === totalChunks - 1) {
+        fd.append('requireDrive', 'true')
+      }
 
       let retries = 3
       let chunkSuccess = false
@@ -508,6 +511,12 @@ export const api = {
   getClientChat: (userId) => request(`/api/client-chat${userId ? `?userId=${userId}` : ''}`),
   sendClientChatMessage: (payload) => request('/api/client-chat', { method: 'POST', body: payload }),
   uploadClientChatFile: (formData) => request('/api/client-chat/upload', { method: 'POST', body: formData }),
+
+  // ── Cloud / Google Drive Storage Integrations ──
+  saveGoogleDriveConfig: (payload) => request('/api/storage/gdrive/config', { method: 'POST', body: payload }),
+  clearGoogleDriveConfig: () => request('/api/storage/gdrive/config', { method: 'DELETE' }),
+  getGoogleDriveAuthUrl: () => request('/api/storage/gdrive/auth-url'),
+  testGoogleDriveConnection: () => request('/api/storage/gdrive/test', { method: 'POST' }),
 }
 
 export function isGoogleDriveUrl(url) {
@@ -519,6 +528,9 @@ export function isGoogleDriveUrl(url) {
 export function extractGoogleDriveId(url) {
   if (!url) return null
   const val = String(url).trim()
+  if (/\/drive\/.*\/folders\//i.test(val) || /\/folders\/[a-zA-Z0-9_-]+/i.test(val)) {
+    return null
+  }
   const dMatch = val.match(/\/(?:file\/)?d\/([a-zA-Z0-9_-]{15,})/)
   if (dMatch?.[1]) return dMatch[1]
   const idMatch = val.match(/[?&]id=([a-zA-Z0-9_-]{15,})/)

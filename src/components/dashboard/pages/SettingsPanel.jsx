@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Save, ShieldCheck, Users, Activity } from 'lucide-react';
 import { api } from '../../../api.js';
+import { GoogleDriveConnectCard } from '../ui/GoogleDriveConnectCard.jsx';
 
 export function SettingsPanel({ settings = {}, onLoad, showToast }) {
   const [subTab, setSubTab] = useState('company'); // 'company' | 'team' | 'audit'
@@ -93,35 +94,44 @@ export function SettingsPanel({ settings = {}, onLoad, showToast }) {
       </div>
 
       {subTab === 'company' && (
-        <form onSubmit={handleSave} style={{ padding: 24, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-            {[
-              { k: 'companyName', label: 'Company Name' },
-              { k: 'email', label: 'Primary Support Email' },
-              { k: 'phone', label: 'Contact Phone' },
-              { k: 'whatsappNumber', label: 'WhatsApp Number' },
-              { k: 'website', label: 'Website URL' },
-              { k: 'address', label: 'Location / Studio' },
-            ].map((f) => (
-              <div key={f.k}>
-                <label style={{ display: 'block', marginBottom: 4, fontSize: '0.68rem', fontFamily: 'monospace', color: '#92929B' }}>{f.label.toUpperCase()}</label>
-                <input
-                  value={form[f.k]}
-                  onChange={(e) => setForm((prev) => ({ ...prev, [f.k]: e.target.value }))}
-                  style={{ width: '100%', padding: 10, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff', boxSizing: 'border-box' }}
-                />
-              </div>
-            ))}
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#34D399', fontSize: '0.84rem' }}>
-              <ShieldCheck size={16} /> Razorpay Server-Side Signature Enforcement Active
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <form onSubmit={handleSave} style={{ padding: 24, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              {[
+                { k: 'companyName', label: 'Company Name' },
+                { k: 'email', label: 'Primary Support Email' },
+                { k: 'phone', label: 'Contact Phone' },
+                { k: 'whatsappNumber', label: 'WhatsApp Number' },
+                { k: 'website', label: 'Website URL' },
+                { k: 'address', label: 'Location / Studio' },
+              ].map((f) => (
+                <div key={f.k}>
+                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.68rem', fontFamily: 'monospace', color: '#92929B' }}>{f.label.toUpperCase()}</label>
+                  <input
+                    value={form[f.k]}
+                    onChange={(e) => setForm((prev) => ({ ...prev, [f.k]: e.target.value }))}
+                    style={{ width: '100%', padding: 10, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff', boxSizing: 'border-box' }}
+                  />
+                </div>
+              ))}
             </div>
-            <button type="submit" disabled={loading} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 18px', borderRadius: 6, border: 'none', background: '#FF174F', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
-              <Save size={14} /> {loading ? 'Saving...' : 'Save Settings'}
-            </button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#34D399', fontSize: '0.84rem' }}>
+                <ShieldCheck size={16} /> Razorpay Server-Side Signature Enforcement Active
+              </div>
+              <button type="submit" disabled={loading} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 18px', borderRadius: 6, border: 'none', background: '#FF174F', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                <Save size={14} /> {loading ? 'Saving...' : 'Save Settings'}
+              </button>
+            </div>
+          </form>
+
+          <div>
+            <div style={{ fontFamily: 'monospace', fontSize: '0.7rem', color: '#FF174F', letterSpacing: '0.14em', marginBottom: 8 }}>
+              CLOUD MEDIA STORAGE // GOOGLE DRIVE
+            </div>
+            <GoogleDriveConnectCard />
           </div>
-        </form>
+        </div>
       )}
 
       {subTab === 'team' && (

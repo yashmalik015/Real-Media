@@ -3,15 +3,97 @@ import path from 'node:path'
 
 const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files'
 const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files'
+const DRIVE_ABOUT_URL = 'https://www.googleapis.com/drive/v3/about'
+const OAUTH_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token'
+const OAUTH_USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo'
+
+let runtimeDriveConfig = null
+
+export function setDriveRuntimeConfig(cfg) {
+  if (!cfg || typeof cfg !== 'object') {
+    runtimeDriveConfig = null
+    return
+  }
+  runtimeDriveConfig = {
+    clientId: String(cfg.clientId || '').trim(),
+    clientSecret: String(cfg.clientSecret || '').trim(),
+    refreshToken: String(cfg.refreshToken || '').trim(),
+    folderId: String(cfg.folderId || '').trim(),
+    rootName: String(cfg.rootName || '').trim() || 'AssetsWeber',
+    connectedEmail: String(cfg.connectedEmail || '').trim(),
+    updatedAt: cfg.updatedAt || null,
+  }
+}
+
+export function getDriveConfig() {
+  const clientId = runtimeDriveConfig?.clientId || process.env.GOOGLE_DRIVE_CLIENT_ID || ''
+  const clientSecret = runtimeDriveConfig?.clientSecret || process.env.GOOGLE_DRIVE_CLIENT_SECRET || ''
+  const refreshToken = runtimeDriveConfig?.refreshToken || process.env.GOOGLE_DRIVE_REFRESH_TOKEN || ''
+  const folderId = runtimeDriveConfig?.folderId || process.env.GOOGLE_DRIVE_FOLDER_ID || ''
+  const rootName = runtimeDriveConfig?.rootName || process.env.GOOGLE_DRIVE_ROOT_NAME || 'AssetsWeber'
+  const connectedEmail = runtimeDriveConfig?.connectedEmail || ''
+
+  const fromEnv = Boolean(
+    process.env.GOOGLE_DRIVE_CLIENT_ID &&
+    process.env.GOOGLE_DRIVE_CLIENT_SECRET &&
+    process.env.GOOGLE_DRIVE_REFRESH_TOKEN
+  )
+  const fromDb = Boolean(
+    runtimeDriveConfig?.clientId &&
+    runtimeDriveConfig?.clientSecret &&
+    runtimeDriveConfig?.refreshToken
+  )
+
+  return {
+    clientId: String(clientId).trim(),
+    clientSecret: String(clientSecret).trim(),
+    refreshToken: String(refreshToken).trim(),
+    folderId: String(folderId).trim(),
+    rootName: String(rootName).trim() || 'AssetsWeber',
+    connectedEmail: String(connectedEmail).trim(),
+    source: fromDb ? 'admin' : (fromEnv ? 'env' : 'none'),
+  }
+}
+
+export function getDrivePublicStatus() {
+  const cfg = getDriveConfig()
+  return {
+    gdriveConfigured: Boolean(cfg.clientId && cfg.clientSecret && cfg.refreshToken),
+    oauthReady: Boolean(cfg.clientId && cfg.clientSecret),
+    hasClientId: Boolean(cfg.clientId),
+    clientIdPreview: cfg.clientId ? `${cfg.clientId.slice(0, 12)}...${cfg.clientId.slice(-16)}` : '',
+    hasClientSecret: Boolean(cfg.clientSecret),
+    hasRefreshToken: Boolean(cfg.refreshToken),
+    folderId: cfg.folderId || '',
+    rootName: cfg.rootName || 'AssetsWeber',
+    connectedEmail: cfg.connectedEmail || '',
+    source: cfg.source,
+  }
+}
 
 /**
- * Extract a Google Drive file ID from common Drive URLs or return null.
- * Supports /file/d/<id>/..., /d/<id>/..., ?id=<id>, and raw 25-60 char IDs.
+ * Extract a Google Drive folder ID from a Drive folder URL or raw ID.
+ */
+export function extractGoogleDriveFolderId(input = '') {
+  const val = String(input || '').trim()
+  if (!val) return ''
+  const fMatch = val.match(/\/folders\/([a-zA-Z0-9_-]{10,})/)
+  if (fMatch?.[1]) return fMatch[1]
+  if (/^[a-zA-Z0-9_-]{15,80}$/.test(val)) return val
+  return ''
+}
+
+/**
+ * Extract a Google Drive file ID from common Drive file URLs or return null.
+ * Supports /file/d/<id>/..., /d/<id>/..., ?id=<id>. Ignores folder URLs.
  */
 export function extractGoogleDriveId(input = '') {
   const val = String(input || '').trim()
   if (!val) return null
+  if (/\/drive\/.*\/folders\//i.test(val) || /\/folders\/[a-zA-Z0-9_-]+/i.test(val)) {
+    return null
+  }
   const dMatch = val.match(/\/(?:file\/)?d\/([a-zA-Z0-9_-]{15,})/)
   if (dMatch?.[1]) return dMatch[1]
   const idMatch = val.match(/[?&]id=([a-zA-Z0-9_-]{15,})/)
@@ -35,25 +117,81 @@ export function buildGoogleDriveUrls(fileId) {
 }
 
 export function isGoogleDriveConfigured() {
-  return Boolean(
-    process.env.GOOGLE_DRIVE_CLIENT_ID &&
-    process.env.GOOGLE_DRIVE_CLIENT_SECRET &&
-    process.env.GOOGLE_DRIVE_REFRESH_TOKEN
-  )
+  const cfg = getDriveConfig()
+  return Boolean(cfg.clientId && cfg.clientSecret && cfg.refreshToken)
+}
+
+export function buildGoogleDriveOAuthUrl({ redirectUri, state }) {
+  const cfg = getDriveConfig()
+  if (!cfg.clientId || !cfg.clientSecret) {
+    throw new Error('Save Google OAuth Client ID and Client Secret first before connecting your Drive account.')
+  }
+  const params = new URLSearchParams({
+    client_id: cfg.clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
+    access_type: 'offline',
+    prompt: 'consent',
+    include_granted_scopes: 'true',
+    state,
+  })
+  return `${OAUTH_AUTH_URL}?${params.toString()}`
+}
+
+export async function exchangeGoogleDriveAuthCode({ code, redirectUri }) {
+  const cfg = getDriveConfig()
+  if (!cfg.clientId || !cfg.clientSecret) {
+    throw new Error('Google OAuth Client ID or Client Secret missing.')
+  }
+  const body = new URLSearchParams({
+    code,
+    client_id: cfg.clientId,
+    client_secret: cfg.clientSecret,
+    redirect_uri: redirectUri,
+    grant_type: 'authorization_code',
+  })
+
+  const res = await fetch(OAUTH_TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !data.access_token) {
+    throw new Error(data.error_description || data.error || `OAuth code exchange failed (${res.status})`)
+  }
+
+  let connectedEmail = cfg.connectedEmail || ''
+  try {
+    const uRes = await fetch(OAUTH_USERINFO_URL, {
+      headers: { Authorization: `Bearer ${data.access_token}` },
+    })
+    if (uRes.ok) {
+      const uData = await uRes.json()
+      if (uData.email) connectedEmail = uData.email
+    }
+  } catch {
+    // non-fatal
+  }
+
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token || cfg.refreshToken || '',
+    connectedEmail,
+  }
 }
 
 async function getAccessToken() {
-  const clientId = process.env.GOOGLE_DRIVE_CLIENT_ID
-  const clientSecret = process.env.GOOGLE_DRIVE_CLIENT_SECRET
-  const refreshToken = process.env.GOOGLE_DRIVE_REFRESH_TOKEN
-  if (!clientId || !clientSecret || !refreshToken) {
-    throw new Error('Google Drive OAuth2 credentials are not configured in environment.')
+  const cfg = getDriveConfig()
+  if (!cfg.clientId || !cfg.clientSecret || !cfg.refreshToken) {
+    throw new Error('Google Drive OAuth2 credentials are not configured yet.')
   }
 
   const body = new URLSearchParams({
-    client_id: clientId,
-    client_secret: clientSecret,
-    refresh_token: refreshToken,
+    client_id: cfg.clientId,
+    client_secret: cfg.clientSecret,
+    refresh_token: cfg.refreshToken,
     grant_type: 'refresh_token',
   })
 
@@ -109,15 +247,15 @@ async function findOrCreateFolder(accessToken, folderName, parentId) {
 }
 
 async function ensureFolderHierarchy(accessToken, folderPath) {
-  let parentId = process.env.GOOGLE_DRIVE_FOLDER_ID || null
+  const cfg = getDriveConfig()
+  let parentId = cfg.folderId || null
   const segments = String(folderPath || '')
     .split('/')
     .map((s) => s.trim())
     .filter(Boolean)
 
-  const rootFolder = process.env.GOOGLE_DRIVE_ROOT_NAME || 'AssetsWeber'
   if (!parentId) {
-    parentId = await findOrCreateFolder(accessToken, rootFolder, null)
+    parentId = await findOrCreateFolder(accessToken, cfg.rootName || 'AssetsWeber', null)
   }
 
   for (const seg of segments) {
@@ -138,6 +276,24 @@ async function makeFilePublicReadable(accessToken, fileId) {
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     console.warn(`[GoogleDrive] Could not set anyone-reader permission on ${fileId}:`, err.error?.message || res.status)
+  }
+}
+
+export async function verifyGoogleDriveConnection() {
+  const accessToken = await getAccessToken()
+  const aboutRes = await fetch(`${DRIVE_ABOUT_URL}?fields=user(emailAddress,displayName)`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  const about = await aboutRes.json().catch(() => ({}))
+  if (!aboutRes.ok) {
+    throw new Error(about.error?.message || `Google Drive verification failed (${aboutRes.status})`)
+  }
+  const folderId = await ensureFolderHierarchy(accessToken, 'products/videos')
+  return {
+    ok: true,
+    email: about.user?.emailAddress || getDriveConfig().connectedEmail || '',
+    displayName: about.user?.displayName || '',
+    folderId,
   }
 }
 
@@ -165,7 +321,6 @@ export async function uploadToGoogleDrive(file, folder = 'uploads') {
     ...(parentId ? { parents: [parentId] } : {}),
   }
 
-  // 1. Initiate resumable upload session
   const initRes = await fetch(`${DRIVE_UPLOAD_URL}?uploadType=resumable&fields=id,name,mimeType,size`, {
     method: 'POST',
     headers: {
@@ -187,7 +342,6 @@ export async function uploadToGoogleDrive(file, folder = 'uploads') {
     throw new Error('Google Drive did not return a resumable upload location header.')
   }
 
-  // 2. Stream file content in 8MB chunks (safe for up to 3GB videos without high RAM usage)
   const chunkSize = 8 * 1024 * 1024 // multiple of 256 KiB required by Drive resumable API
   let uploadedFile = null
 

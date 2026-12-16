@@ -15,7 +15,7 @@ import Razorpay from 'razorpay'
 import jwt from 'jsonwebtoken'
 import { createDatabase, id, now } from './database.js'
 import { deleteFromCloudinary } from './cloudinary.js'
-import { buildGoogleDriveUrls, deleteFromGoogleDrive, extractGoogleDriveId, isGoogleDriveConfigured, isGoogleDriveUrl } from './googleDrive.js'
+import { buildGoogleDriveUrls, deleteFromGoogleDrive, extractGoogleDriveId, isGoogleDriveConfigured, isGoogleDriveUrl, setDriveRuntimeConfig } from './googleDrive.js'
 import { isCloudinaryConfigured, uploadFile, uploadsDirectory } from './fileStorage.js'
 import { registerV2Routes } from './v2Routes.js';
 import { registerAiRoutes } from './aiChat.js';
@@ -1163,6 +1163,10 @@ async function startServer() {
     if (process.env.FRONTEND_ONLY !== 'true') {
       repository = await createDatabase()
       dbAvailable = true
+      const driveCfg = await repository.getDriveIntegration?.().catch(() => null)
+      if (driveCfg) {
+        setDriveRuntimeConfig(driveCfg)
+      }
       console.log('✓ Database connected')
       console.log('✓ Database selected')
       console.log('✓ Repository initialized')

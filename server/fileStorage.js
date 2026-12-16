@@ -53,7 +53,8 @@ export function isCloudinaryConfigured() {
   )
 }
 
-export async function uploadFile(file, folder) {
+export async function uploadFile(file, folder, options = {}) {
+  const { requireDrive = false } = options
   const isVideo = file.mimetype?.startsWith('video/')
   const defaultResourceType = isVideo ? 'video' : 'image'
 
@@ -106,8 +107,19 @@ export async function uploadFile(file, folder) {
         storageProvider: 'gdrive',
       }
     } catch (driveErr) {
-      console.warn('[Google Drive Fallback] Upload to Google Drive failed:', driveErr.message || driveErr)
+      console.warn('[Google Drive Upload Error]:', driveErr.message || driveErr)
+      if (requireDrive) {
+        if (file.path && fs.existsSync(file.path)) {
+          await fs.promises.unlink(file.path).catch(() => {})
+        }
+        throw new Error(`Google Drive upload failed: ${driveErr.message || 'Check Drive credentials'}`)
+      }
     }
+  } else if (requireDrive) {
+    if (file.path && fs.existsSync(file.path)) {
+      await fs.promises.unlink(file.path).catch(() => {})
+    }
+    throw new Error('Google Drive is not connected yet. Connect your Google Drive account in Settings or Products CMS, or paste a Google Drive video link.')
   }
 
   if (isCloudinaryConfigured()) {
@@ -158,6 +170,7 @@ export async function uploadFile(file, folder) {
   return {
     ...localRes,
     mediaType: isVideo ? 'video' : 'image',
+    storageProvider: 'local',
   }
 }
 

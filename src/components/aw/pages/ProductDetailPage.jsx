@@ -4,7 +4,7 @@ import {
   FileText, CheckCircle2, Cpu, Sparkles, Clock, Wrench,
   ChevronDown, ChevronUp, ShieldCheck,
 } from 'lucide-react';
-import { api, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
+import { api, getGoogleDrivePreviewUrl, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ProductEnquiryModal } from '../ProductEnquiryModal.jsx';
@@ -24,7 +24,7 @@ export function ProductDetailPage({
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [loading, setLoading] = useState(!initialProduct);
   const [error, setError] = useState('');
-  const [activeMedia, setActiveMedia] = useState(0); // 'video' | number index
+  const [activeMedia, setActiveMedia] = useState(null); // null -> auto video if present, else 'video' | number index
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
   const [enquiryOpen, setEnquiryOpen] = useState(false);
   const [selectedPkgName, setSelectedPkgName] = useState('');
@@ -135,10 +135,11 @@ export function ProductDetailPage({
   ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
 
   const hasVideo = Boolean(product.videoUrl);
-  const showingVideo = activeMedia === 'video' && hasVideo;
+  const resolvedMedia = activeMedia === null ? (hasVideo ? 'video' : 0) : activeMedia;
+  const showingVideo = resolvedMedia === 'video' && hasVideo;
   const activeImg =
-    typeof activeMedia === 'number' && galleryImages[activeMedia]
-      ? galleryImages[activeMedia]
+    typeof resolvedMedia === 'number' && galleryImages[resolvedMedia]
+      ? galleryImages[resolvedMedia]
       : galleryImages[0] || '';
 
   const priceInfo = formatProductPriceDisplay(product);
@@ -217,13 +218,14 @@ export function ProductDetailPage({
               {showingVideo ? (
                 isGoogleDriveUrl(product.videoUrl) ? (
                   <iframe
-                    src={product.videoUrl.includes('/preview') ? product.videoUrl : product.videoUrl.replace('/view', '/preview')}
+                    src={getGoogleDrivePreviewUrl(product.videoUrl)}
                     title={product.name || product.title}
                     style={{ width: '100%', height: '100%', border: 'none' }}
-                    allow="autoplay"
+                    allow="autoplay; fullscreen"
+                    allowFullScreen
                   />
                 ) : (
-                  <FuturisticVideoPlayer src={mediaUrl(product.videoUrl)} title={product.name || product.title} />
+                  <FuturisticVideoPlayer src={mediaUrl(product.videoUrl)} title={product.name || product.title} autoPlay />
                 )
               ) : activeImg ? (
                 <img
@@ -233,7 +235,7 @@ export function ProductDetailPage({
                 />
               ) : (
                 <div style={{ width: '100%', height: '100%' }}>
-                  <ProductMockupCover product={product} height="100%" />
+                  <ProductMockupCover product={product} height="100%" enableVideo={false} />
                 </div>
               )}
             </div>

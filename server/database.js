@@ -928,6 +928,46 @@ function makeRepository(client, collections) {
       await siteSettings.updateOne({ id: 'default' }, { $set: payload }, { upsert: true })
       return settingsRow(await siteSettings.findOne({ id: 'default' }))
     },
+    getDriveIntegration: async () => {
+      const doc = await siteSettings.findOne({ id: 'gdrive_integration' })
+      if (!doc) return null
+      return {
+        clientId: doc.client_id || '',
+        clientSecret: doc.client_secret || '',
+        refreshToken: doc.refresh_token || '',
+        folderId: doc.folder_id || '',
+        rootName: doc.root_name || 'AssetsWeber',
+        connectedEmail: doc.connected_email || '',
+        updatedAt: doc.updated_at || null,
+      }
+    },
+    saveDriveIntegration: async (data) => {
+      const existing = await siteSettings.findOne({ id: 'gdrive_integration' })
+      const payload = {
+        id: 'gdrive_integration',
+        client_id: data.clientId !== undefined ? String(data.clientId || '').trim() : (existing?.client_id || ''),
+        client_secret: data.clientSecret !== undefined ? String(data.clientSecret || '').trim() : (existing?.client_secret || ''),
+        refresh_token: data.refreshToken !== undefined ? String(data.refreshToken || '').trim() : (existing?.refresh_token || ''),
+        folder_id: data.folderId !== undefined ? String(data.folderId || '').trim() : (existing?.folder_id || ''),
+        root_name: data.rootName !== undefined ? (String(data.rootName || '').trim() || 'AssetsWeber') : (existing?.root_name || 'AssetsWeber'),
+        connected_email: data.connectedEmail !== undefined ? String(data.connectedEmail || '').trim() : (existing?.connected_email || ''),
+        updated_at: now(),
+      }
+      await siteSettings.updateOne({ id: 'gdrive_integration' }, { $set: payload }, { upsert: true })
+      return {
+        clientId: payload.client_id,
+        clientSecret: payload.client_secret,
+        refreshToken: payload.refresh_token,
+        folderId: payload.folder_id,
+        rootName: payload.root_name,
+        connectedEmail: payload.connected_email,
+        updatedAt: payload.updated_at,
+      }
+    },
+    clearDriveIntegration: async () => {
+      await siteSettings.deleteOne({ id: 'gdrive_integration' })
+      return true
+    },
 
     // ── Learner Profiles (V2) ──
     getLearnerProfile: async (userId) => profileRow(await learnerProfiles.findOne({ user_id: userId })),
