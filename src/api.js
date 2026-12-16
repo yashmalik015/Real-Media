@@ -518,16 +518,18 @@ export const api = {
   getGoogleDriveAuthUrl: () => request('/api/storage/gdrive/auth-url'),
   testGoogleDriveConnection: () => request('/api/storage/gdrive/test', { method: 'POST' }),
 
-  // ── Creative Workspace (Local DaVinci Resolve + Paired Connector + Claude Agent) ──
+  // ── AW Creative Agent Workspace (Local Agent Pairing + Gemini Orchestration) ──
   getWorkspaceCatalog: () => request('/api/workspace/catalog'),
   getWorkspaceOverview: () => request('/api/workspace/overview'),
   createWorkspacePairingCode: (payload = {}) =>
     request('/api/workspace/connector/pairing-code', { method: 'POST', body: payload }),
   createWorkspaceConnectorToken: (payload = {}) =>
     request('/api/workspace/connector/token', { method: 'POST', body: payload }),
-  listWorkspaceConnectors: () => request('/api/workspace/connector/list'),
   revokeWorkspaceConnector: (id) =>
     request(`/api/workspace/connector/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getWorkspaceProjects: () => request('/api/workspace/projects'),
+  syncWorkspaceProject: (payload) => request('/api/workspace/projects/sync', { method: 'POST', body: payload }),
+  deleteWorkspaceProject: (id) => request(`/api/workspace/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   sendCreativeAgentMessage: (payload) => request('/api/workspace/agent/message', { method: 'POST', body: payload }),
   confirmCreativeAgentExecution: (payload) => request('/api/workspace/agent/confirm', { method: 'POST', body: payload }),
   getCreativeAgentLogs: () => request('/api/workspace/agent/logs'),

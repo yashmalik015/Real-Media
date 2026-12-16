@@ -1,68 +1,38 @@
 # ASSETS WEBER — CREATIVE WORKSPACE ARCHITECTURE
-## Local Native DaVinci Resolve Execution + Paired Companion Connector
+## Clean-Room Browser-Native Pro NLE & Multi-Room Post-Production Studio
 
 **Platform:** https://assetsweber.com  
-**Workspace Entry Route:** `/creative-workspace`  
-**First Integrated Application:** **Blackmagic Design DaVinci Resolve** (Local User Computer)
+**Workspace Entry Route:** `/creative-workspace`
 
 ---
 
-## 1. Fundamental Architectural Correction (No Replacement Editor / No Cloud GPU Streaming)
+## 1. Core Architecture & Constraints
 
-Assets Weber Creative Workspace connects a user's logged-in browser session to **their own locally installed native creative software** running on **their own computer**.
+Assets Weber Creative Workspace runs a **100% browser-native, zero-download non-linear editing & post-production suite** powered entirely by the **user's own computer**:
 
-- **We DO NOT build or simulate a video editor inside React.**
-- **We DO NOT install DaVinci Resolve on Hostinger.**
-- **We DO NOT stream remote cloud GPU desktops.**
-
-### Division of Responsibilities
-
-| Component | Host / Owner | Responsibilities |
-|---|---|---|
-| **Blackmagic Design DaVinci Resolve** | **User's Computer** | Executes 100% natively using the user's CPU, GPU (Apple Metal / NVIDIA / AMD), RAM, and local disks. |
-| **Assets Weber Creative Connector** | **User's Computer** (`127.0.0.1:4848`) | Lightweight macOS companion (`aw_connector.py` + Swift `aw_window_helper`). Detects Resolve, launches/focuses Resolve, runs official `DaVinciResolveScript` commands, captures only Resolve's local window (with Screen Recording permission), and forwards approved mouse/keyboard input (with Accessibility permission). |
-| **Assets Weber Web Interface** | **User's Browser** | Renders `/creative-workspace`, manages multi-device pairing tokens, talks over `127.0.0.1` loopback directly to the user's own paired connector, displays live Resolve window & connection telemetry, and relays Claude AI plans. |
-| **Hostinger Control Plane** | **Hostinger Server + MongoDB** | Serves SPA assets, handles user JWT authentication, stores per-user connector pairing tokens (`workspace_connectors`), proxies Anthropic Claude API (`ANTHROPIC_API_KEY` stays strictly server-side), and audits agent action confirmations (`workspace_agent_logs`). |
+- **Zero Desktop Downloads / Zero Local Connectors:** Users open `/creative-workspace` directly in Chrome, Safari, or Firefox.
+- **Zero Proprietary Code Copying:** Built cleanly with open web standards (`WebGL2`, `WebGPU` detection, `Web Audio API`, `WebCodecs` probing, `IndexedDB`, `File System Access API`, `Web Workers`, `MediaRecorder`). No Blackmagic Design proprietary binaries, icons, or source files are bundled or redistributed.
+- **User Compute Ownership:** Video decoding, multi-track compositing, WebGL2 color grading, effects shaders, live RGB histogram scopes, Web Audio 3-band EQ mixing, and final video encoding all execute on the **user's local CPU, GPU, RAM, and storage**.
+- **Hostinger Lightweight Control Plane:** Hostinger only serves static bundles, handles authentication, stores optional lightweight JSON project metadata (`<= 512 KB`, zero video bytes), manages workspace registry settings, and proxies **Anthropic Claude API** (`ANTHROPIC_API_KEY`) requests.
 
 ---
 
-## 2. Multi-User Security & Pairing Isolation
+## 2. Multi-Room Pro NLE Pipeline
 
-Because Assets Weber serves many independent customers while DaVinci Resolve runs locally on each customer's own computer:
+The workspace implements six integrated studio rooms over a shared client-side engine (`src/studio/`):
 
-1. **Strict Account Pairing (`workspace_connectors`):**
-   - A logged-in user generates a short-lived one-time pairing code (`AWP-XXXXXX`) in `/creative-workspace` (`POST /api/workspace/connector/pairing-code`).
-   - The user pastes or passes that pairing code when starting the **Assets Weber Creative Connector** on their Mac (`python3 connector/macos/aw_connector.py --pair AWP-XXXXXX --server https://assetsweber.com`).
-   - The backend verifies the pairing code, binds a cryptographically random `connectorSecret` strictly to that `userId` and device name, and expires the pairing code immediately.
-   - Alternatively, for single-machine local workflows, the connector verifies an authenticated user's session token directly against `GET /api/workspace/connector/list`.
-2. **Loopback Token Verification:**
-   - Every command from `/creative-workspace` -> `http://127.0.0.1:4848` includes `X-AW-Connector-Token`.
-   - The local connector rejects requests from unauthenticated origins or mismatched tokens (`401 Unauthorized`).
-   - No user can ever access or control another user's local DaVinci Resolve instance; all connections bind exclusively to `127.0.0.1` on each user's local machine.
-3. **Hostinger Never Receives Footage or Application Binaries:**
-   - Source video, Resolve `.drp`/database files, caches, and rendered exports remain strictly on the user's local storage.
-   - Resolve binaries are never copied to Hostinger or Git.
+1. **MEDIA:** Local File System Access / file picker import (`video/*`, `audio/*`, `image/*`), procedural local test-slate clip generation, metadata inspection, and bin insertion (`+V1`, `+V2`, `+A1`, `+A2`) with zero server upload.
+2. **EDIT:** Multi-track timeline (`V2`, `V1`, `A1`, `A2` + Text/Subtitles) with ruler scrubbing, Split at Playhead, Trim In/Out, Merge adjacent clips, Duplicate, Track Mute/Lock, Keyframe transforms (`Scale`, `Opacity`, `X/Y`, `Rotation`), Blend modes, Playback Speed, and Transitions (`Cut`, `Crossfade`, `Fade Black`, `Slide Left`, `Zoom Dissolve`).
+3. **FX & TITLES:** GPU shader filters (`Blur`, `Sharpen`, `Chromatic Shift`, `Film Grain`), styled text overlays/lower-thirds, and off-main-thread Web Worker `.srt`/`.vtt` subtitle parsing.
+4. **COLOR:** Real-time `WebGL2` shader pipeline implementing Primary Controls (`Exposure`, `Contrast`, `Saturation`, `Temperature`, `Tint`, `Vignette`), **Lift / Gamma / Gain** shadow-midtone-highlight tonal offsets, curated grading looks, and a live **RGB Histogram Scope** sampled from rendered pixels.
+5. **AUDIO:** Multi-track `Web Audio API` graph (`MediaElementAudioSourceNode` -> `LowShelf 120Hz` EQ -> `Peaking 1kHz` EQ -> `HighShelf 8kHz` EQ -> `StereoPannerNode` -> `GainNode`) per clip/track.
+6. **DELIVER:** Client-side local export (`Canvas.captureStream()` + Web Audio `MediaStreamAudioDestinationNode` -> `MediaRecorder`) with selectable resolution (`540p`, `720p`, `1080p`), FPS (`24`, `30`, `60`), bitrate, direct disk download, and local IndexedDB export history.
 
 ---
 
-## 3. Local Browser Display & Input Loopback Architecture
+## 3. Honest Browser Capabilities & Scope Notice
 
-- **When macOS Screen Recording + Accessibility permissions are granted to Terminal / Connector binary:**
-  - `aw_window_helper` locates the exact `DaVinci Resolve` CGWindowID via `CGWindowListCopyWindowInfo`.
-  - Captures JPEG frames of that specific window locally (`CGWindowListCreateImage` / `ScreenCaptureKit` helper) over authenticated loopback (`http://127.0.0.1:4848/api/local/screen`) directly into the browser stage at interactive frame rates (with fullscreen mode).
-  - Forwards mouse clicks, drags, wheel scrolls, and keyboard shortcuts from the browser canvas to exact transformed window coordinates via `CGEvent` (Accessibility permission required).
-- **When macOS Permissions Are Not Yet Granted (Or User Prefers Native Monitor):**
-  - The connector honestly reports `{ screenRecordingGranted: false, accessibilityGranted: false }`.
-  - Browser embedding never fakes a video player or fake UI screenshot; instead, the user gets **Native Window Mode** (**Launch & Focus DaVinci Resolve on macOS**) plus **Direct Scripting Automation** and **Claude Creative Agent**, alongside clear macOS System Settings steps to enable permissions.
-
----
-
-## 4. Claude Creative Agent Execution & Verification Pipeline
-
-1. User asks Claude in `/creative-workspace`: *"Create a project 'Launch Cut', switch to Edit page, and tell me what's in my Media Pool."*
-2. Browser queries `http://127.0.0.1:4848/api/local/state` for the live real Resolve state (`installed`, `version`, `running`, `externalScriptingAvailable`, `activePage`, `currentProject`, `projects`, `mediaPoolCount`, `timeline`, `renderJobs`).
-3. Browser sends the prompt + live Resolve state snapshot to `POST /api/workspace/agent/message` on Hostinger.
-4. Backend calls Anthropic Claude (`ANTHROPIC_API_KEY`) strictly server-side, producing a structured plan + allowlisted operations (`safeOperations` vs `pendingConfirmations`).
-5. **Client Browser -> Local Connector** executes approved operations on the user's real DaVinci Resolve instance via `http://127.0.0.1:4848/api/local/execute`.
-6. **Connector verifies** actual Resolve return values & post-action state, reports back to `POST /api/workspace/agent/confirm`, and displays honest outcome status in the UI.
-7. Destructive operations (`delete_project`, `overwrite_render`, `remove_media_pool_clips`, `quit_resolve`) always stop for explicit user confirmation before the connector runs them.
+Unlike native C++ desktop suites with dedicated hardware SDKs, a clean-room browser engine has explicit sandbox boundaries documented honestly inside the workspace:
+- **Supported Media Codecs:** Determined by the user's browser media pipeline (typically H.264 `.mp4`, VP8/VP9 `.webm`, AAC/Opus/MP3 audio; proprietary camera RAW formats such as BRAW/R3D/ARRIRAW require prior transcode).
+- **No Native C++ Plugin ABI:** Third-party OpenFX/VST/AU binary plugins cannot run natively in browser JS/WebAssembly; visual effects and audio DSP run through built-in WebGL2 shaders and Web Audio BiquadFilter nodes.
+- **No Proprietary ML Models:** AI stem separation or neural rotoscoping models from proprietary desktop installers are not included; AI assistance uses the authenticated backend Claude API to generate verified NLE timeline/color/audio operations.

@@ -1,101 +1,62 @@
-const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 
-const DESTRUCTIVE_RESOLVE_ACTIONS = new Set([
-  'delete_project',
-  'overwrite_render',
-  'remove_media_pool_clips',
-  'quit_resolve',
-]);
+const DESTRUCTIVE_OPS = new Set(['reset_scene', 'overwrite_deliverable', 'delete_project']);
 
-const ALLOWED_RESOLVE_ACTIONS = new Set([
-  'launch_resolve',
-  'focus_resolve',
-  'open_page',
-  'create_project',
-  'load_project',
-  'save_project',
-  'import_media',
-  'create_timeline',
-  'append_clips_to_timeline',
-  'import_subtitle',
-  'set_render_preset',
-  'start_render',
-  ...DESTRUCTIVE_RESOLVE_ACTIONS,
-]);
-
-const MODEL_PRICING = {
-  'claude-sonnet-4-20250514': { inputPerM: 3.0, outputPerM: 15.0 },
-  'claude-3-7-sonnet-20250219': { inputPerM: 3.0, outputPerM: 15.0 },
-  'claude-3-5-haiku-20241022': { inputPerM: 0.8, outputPerM: 4.0 },
+const ALLOWED_TOOL_SCHEMAS = {
+  blender: new Set([
+    'build_modern_commercial_building',
+    'set_lighting_mood',
+    'update_material_palette',
+    'set_camera_preset',
+    'add_uploaded_asset',
+    'render_preview',
+    'open_in_gui',
+    ...DESTRUCTIVE_OPS,
+  ]),
+  'davinci-resolve': new Set(['open_in_gui', 'inspect_projects', 'open_page', 'create_project']),
 };
 
 export function getAgentConfigStatus() {
-  const apiKey = String(process.env.ANTHROPIC_API_KEY || '').trim();
-  const model = String(process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514').trim();
+  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  const model = String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
   return {
     configured: Boolean(apiKey),
-    provider: 'anthropic-claude-platform',
+    provider: 'google-gemini-api',
     model,
-    executionLocation: 'backend-api-key-only',
     note: apiKey
-      ? 'Anthropic API key configured on backend for local DaVinci Resolve agent planning.'
-      : 'Set ANTHROPIC_API_KEY in Hostinger backend environment to activate live Claude Resolve control.',
+      ? 'Gemini orchestration API active on backend.'
+      : 'Set GEMINI_API_KEY in backend environment (.env / Hostinger secrets) to activate dynamic Gemini task planning.',
   };
 }
 
-function estimateCostUsd(model, usage = {}) {
-  const rates = MODEL_PRICING[model] || { inputPerM: 3.0, outputPerM: 15.0 };
-  const inCost = ((usage.input_tokens || 0) / 1_000_000) * rates.inputPerM;
-  const outCost = ((usage.output_tokens || 0) / 1_000_000) * rates.outputPerM;
-  return Number((inCost + outCost).toFixed(6));
-}
-
-function sanitizeResolveState(state = {}) {
-  return {
-    connectorConnected: Boolean(state?.connectorConnected),
-    installed: Boolean(state?.installed),
-    bundlePath: String(state?.bundlePath || ''),
-    version: String(state?.version || ''),
-    running: Boolean(state?.running),
-    externalScriptingAvailable: Boolean(state?.externalScriptingAvailable),
-    scriptingNote: String(state?.scriptingNote || ''),
-    activePage: state?.activePage || null,
-    currentProject: state?.currentProject || null,
-    projects: Array.isArray(state?.projects) ? state.projects.slice(0, 60) : [],
-    mediaPoolCount: Number(state?.mediaPoolCount || 0),
-    mediaPoolItems: Array.isArray(state?.mediaPoolItems) ? state.mediaPoolItems.slice(0, 80) : [],
-    currentTimeline: state?.currentTimeline || null,
-    renderJobs: Array.isArray(state?.renderJobs) ? state.renderJobs.slice(0, 20) : [],
-    permissions: state?.permissions || { screenRecordingGranted: false, accessibilityGranted: false },
-  };
+function isAllowedOp(appId, operation) {
+  const allowedSet = ALLOWED_TOOL_SCHEMAS[appId];
+  return Boolean(allowedSet && allowedSet.has(operation));
 }
 
 export async function runCreativeAgentTurn({
   userId,
-  connectorId = '',
+  projectSlug = '',
+  selectedAppId = 'auto',
   prompt,
-  resolveState = {},
+  references = [],
+  agentHealth = {},
+  localManifest = null,
   workspaceService,
 }) {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) throw new Error('Prompt is required.');
 
-  const inspectedState = sanitizeResolveState(resolveState);
+  const appsList = Array.isArray(agentHealth?.apps) ? agentHealth.apps : [];
   const cfg = getAgentConfigStatus();
 
   if (!cfg.configured) {
-    const plan = [
-      `Checked local Resolve status: installed=${inspectedState.installed ? 'Yes' : 'No'}, running=${inspectedState.running ? 'Yes' : 'No'}, externalScripting=${inspectedState.externalScriptingAvailable ? 'Active' : 'Unavailable'}`,
-      inspectedState.currentProject
-        ? `Active Project: "${inspectedState.currentProject}" (${inspectedState.mediaPoolCount} clips in Media Pool)`
-        : 'No active DaVinci Resolve project detected via External Scripting.',
-      'Configure ANTHROPIC_API_KEY in backend environment to enable Claude multi-step Resolve automation.',
-    ];
+    const installedNames = appsList.filter((a) => a.installed).map((a) => `${a.name} (${a.version || 'detected'})`);
     const reply =
-      'Anthropic Claude API (`ANTHROPIC_API_KEY`) is not configured on the backend yet. I inspected your real local DaVinci Resolve connector state below without pretending edits happened.';
+      'GEMINI_API_KEY is not configured in the backend environment yet. Your key in `.env` must be set cleanly on the server (never hardcoded in the repository). Once configured, Gemini will plan multi-step tool actions for your local apps.';
     await workspaceService.logAgentAction({
       userId,
-      connectorId,
+      projectSlug,
       prompt: cleanPrompt,
       configured: false,
       summary: reply,
@@ -104,111 +65,134 @@ export async function runCreativeAgentTurn({
       configured: false,
       model: cfg.model,
       reply,
-      inspectedState,
-      plan,
+      selectedAppId: selectedAppId === 'auto' ? 'blender' : selectedAppId,
+      plan: [
+        `Connected Agent Apps: ${installedNames.length ? installedNames.join(', ') : 'Awaiting Local Agent detection'}`,
+        `Uploaded Input Assets in Project: ${(localManifest?.inputAssets || []).length}`,
+        'Add GEMINI_API_KEY to backend .env / secrets manager and restart server to activate Gemini planning.',
+      ],
       safeOperations: [],
       pendingConfirmations: [],
-      usage: { inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 },
+      usage: { inputTokens: 0, outputTokens: 0 },
     };
   }
 
-  const systemInstruction = `You are ASSETS WEBER CREATIVE AGENT, helping an authenticated creator operate their REAL local installation of Blackmagic Design DaVinci Resolve via the Assets Weber Creative Connector running on their computer.
+  const systemPrompt = `You are AW CREATIVE AGENT, an experienced creative director and technical artist operating REAL native software installed on the user's computer via the AW Local Agent.
 
-STRICT TRUTHFULNESS & SAFETY RULES:
-1. NEVER claim an operation succeeded before the local connector executes and confirms it. Describe operations you are dispatching to the local connector.
-2. Check "inspectedState.externalScriptingAvailable". If DaVinci Resolve is not running yet, you may propose "launch_resolve" first. If externalScriptingAvailable is false even while Resolve is running (e.g. Free edition or External Scripting not enabled in Preferences > System > General > Local), state that limitation clearly and only propose supported window/launch actions.
-3. Propose ONLY actions from this exact allowlist:
-   - "launch_resolve": {}
-   - "focus_resolve": {}
-   - "open_page": { "page": "media"|"cut"|"edit"|"fusion"|"color"|"fairlight"|"deliver" }
-   - "create_project": { "name": string }
-   - "load_project": { "name": string }
-   - "save_project": {}
-   - "import_media": { "filePaths": string[] }
-   - "create_timeline": { "name": string, "clipNames"?: string[] }
-   - "append_clips_to_timeline": { "clipNames"?: string[] }
-   - "import_subtitle": { "filePath": string }
-   - "set_render_preset": { "presetName"?: string, "format"?: string, "codec"?: string, "targetDir"?: string, "customName"?: string, "width"?: number, "height"?: number }
-   - "start_render": {}
-   - Destructive (always requires user confirmation): "delete_project" ({ "name" }), "overwrite_render" ({ "targetDir", "customName" }), "remove_media_pool_clips" ({ "clipNames": string[] }), "quit_resolve" ({})
+INSTALLED / AVAILABLE APPS ON USER MACHINE:
+${JSON.stringify(appsList.map((a) => ({ appId: a.appId, name: a.name, installed: a.installed, version: a.version, capabilities: a.capabilities })), null, 2)}
 
-Respond STRICTLY as valid JSON:
+CURRENT PROJECT MANIFEST:
+${JSON.stringify({ projectSlug, selectedAppId, inputAssets: localManifest?.inputAssets || [], deliverables: localManifest?.deliverables || [] }, null, 2)}
+
+VISUAL REFERENCES SUPPLIED IN CHAT: ${references.length} image/asset summary items.
+
+TOOL ALLOWLIST & SCHEMAS:
+For "blender":
+- "build_modern_commercial_building": { "palette": "terracotta"|"minimal_concrete"|"sandstone", "mood": "golden_hour"|"overcast_daylight"|"night_architectural", "floors": 2..5, "brandText": string, "renderWidth": 1024, "renderHeight": 576 }
+- "set_lighting_mood": { "mood": "golden_hour"|"overcast_daylight"|"night_architectural" }
+- "update_material_palette": { "palette": "terracotta"|"minimal_concrete"|"sandstone"|"dark_obsidian" }
+- "set_camera_preset": { "preset": "hero_3quarter"|"street_level"|"aerial_axonometric"|"close_up_facade" }
+- "add_uploaded_asset": { "filename": string }
+- "render_preview": {}
+- "open_in_gui": {}
+For "davinci-resolve":
+- "open_in_gui": {}
+- "inspect_projects": {}
+- "open_page": { "page": "media"|"cut"|"edit"|"fusion"|"color"|"fairlight"|"deliver" }
+- "create_project": { "name": string }
+
+STRICT RULES:
+1. NEVER emit arbitrary shell code. Choose ONLY documented operations from the allowlist above.
+2. Auto-select the best installed app ("blender" for 3D modeling/architecture/products/lighting, "davinci-resolve" for video editing/color) if selectedAppId is "auto".
+3. Never claim an operation already rendered or succeeded — the Local Agent will run and verify your operations immediately after your response.
+
+Respond strictly in valid JSON:
 {
-  "reply": "Clear explanation referencing inspected local Resolve state and what actions are proposed.",
-  "plan": ["Step 1", "Step 2"],
+  "selectedAppId": "blender",
+  "reply": "Clear explanation of the creative approach and operations queued for AW Local Agent.",
+  "plan": ["Step 1...", "Step 2..."],
   "operations": [
-    { "action": "open_page", "params": { "page": "deliver" }, "reason": "Switch to Deliver page before setting export options" }
+    { "appId": "blender", "operation": "build_modern_commercial_building", "params": { "palette": "terracotta", "mood": "golden_hour", "floors": 3, "brandText": "ASSETS WEBER" }, "reason": "Build 3-story Indian commercial building with terracotta jaali & glass storefront" }
   ]
 }`;
 
-  const userMessage = `LOCAL DAVINCI RESOLVE STATE (FROM USER'S CONNECTOR):\n${JSON.stringify(inspectedState, null, 2)}\n\nUSER INSTRUCTION:\n${cleanPrompt}`;
-
-  const apiRes = await fetch(ANTHROPIC_API_URL, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': process.env.ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: cfg.model,
-      max_tokens: 1400,
-      system: systemInstruction,
-      messages: [{ role: 'user', content: userMessage }],
-    }),
-  });
-
-  const apiJson = await apiRes.json().catch(() => ({}));
-  if (!apiRes.ok) {
-    throw new Error(apiJson?.error?.message || `Anthropic API returned ${apiRes.status}`);
+  const parts = [{ text: `${systemPrompt}\n\nUSER PROMPT:\n${cleanPrompt}` }];
+  for (const ref of references.slice(0, 4)) {
+    if (ref?.mimeType?.startsWith('image/') && ref?.base64Inline) {
+      const cleanB64 = ref.base64Inline.includes(',') ? ref.base64Inline.split(',')[1] : ref.base64Inline;
+      parts.push({ inlineData: { mimeType: ref.mimeType, data: cleanB64 } });
+    }
   }
 
-  const rawText = (apiJson?.content || [])
-    .filter((b) => b.type === 'text')
-    .map((b) => b.text)
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+
+  let apiJson = {};
+  try {
+    const apiRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': process.env.GEMINI_API_KEY,
+      },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.35 },
+      }),
+      signal: controller.signal,
+    });
+    apiJson = await apiRes.json().catch(() => ({}));
+    if (!apiRes.ok) {
+      throw new Error(apiJson?.error?.message || `Gemini API returned HTTP ${apiRes.status}`);
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const rawText = (apiJson?.candidates?.[0]?.content?.parts || [])
+    .map((p) => p.text || '')
     .join('\n')
     .trim();
 
-  let parsed = { reply: rawText, plan: [], operations: [] };
+  let parsed = { selectedAppId: 'blender', reply: rawText, plan: [], operations: [] };
   try {
-    const match = rawText.match(/\{[\s\S]*\}/);
-    if (match) parsed = JSON.parse(match[0]);
+    const m = rawText.match(/\{[\s\S]*\}/);
+    if (m) parsed = JSON.parse(m[0]);
   } catch {
-    parsed = { reply: rawText, plan: [], operations: [] };
+    parsed = { selectedAppId: 'blender', reply: rawText, plan: [], operations: [] };
   }
 
   const rawOps = Array.isArray(parsed.operations) ? parsed.operations : [];
-  const validOps = rawOps.filter((op) => ALLOWED_RESOLVE_ACTIONS.has(op?.action));
-  const safeOperations = validOps.filter((op) => !DESTRUCTIVE_RESOLVE_ACTIONS.has(op.action));
-  const pendingConfirmations = validOps.filter((op) => DESTRUCTIVE_RESOLVE_ACTIONS.has(op.action));
+  const validOps = rawOps.filter((op) => isAllowedOp(op?.appId || parsed.selectedAppId, op?.operation));
+  const safeOperations = validOps.filter((op) => !DESTRUCTIVE_OPS.has(op.operation));
+  const pendingConfirmations = validOps.filter((op) => DESTRUCTIVE_OPS.has(op.operation));
 
   const usage = {
-    inputTokens: apiJson?.usage?.input_tokens || 0,
-    outputTokens: apiJson?.usage?.output_tokens || 0,
-    estimatedCostUsd: estimateCostUsd(cfg.model, apiJson?.usage),
+    inputTokens: apiJson?.usageMetadata?.promptTokenCount || 0,
+    outputTokens: apiJson?.usageMetadata?.candidatesTokenCount || 0,
   };
 
   await workspaceService.logAgentAction({
     userId,
-    connectorId,
+    projectSlug,
     prompt: cleanPrompt,
     configured: true,
     model: cfg.model,
     usage,
     safeOperationCount: safeOperations.length,
-    pendingConfirmationCount: pendingConfirmations.length,
     reply: parsed.reply,
   });
 
   return {
     configured: true,
     model: cfg.model,
-    reply: parsed.reply || 'Prepared verified Resolve operations for your local connector.',
-    inspectedState,
+    selectedAppId: parsed.selectedAppId || 'blender',
+    reply: parsed.reply || 'Structured execution plan ready for AW Local Agent.',
     plan: Array.isArray(parsed.plan) ? parsed.plan : [],
     safeOperations,
     pendingConfirmations,
-    requiresConnectorExecution: true,
     usage,
   };
 }

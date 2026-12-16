@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
-exec python3 "$DIR/aw_connector.py" "$@"
+exec python3 "$DIR/aw_local_agent.py" "$@"

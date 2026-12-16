@@ -1,1151 +1,870 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import '../../../styles/creativeWorkspace.css';
 import {
-  Activity,
   AlertTriangle,
   Bot,
+  Box,
   CheckCircle2,
-  Copy,
   Download,
   ExternalLink,
-  Film,
-  FolderPlus,
   KeyRound,
   Laptop,
-  Maximize2,
-  Minimize2,
-  Monitor,
+  Pause,
   Play,
+  Plus,
   RefreshCw,
-  Save,
-  ShieldCheck,
-  Terminal,
-  Trash2,
+  Send,
+  Settings,
+  Square,
+  Upload,
 } from 'lucide-react';
 import { api } from '../../../api.js';
 
-const DEFAULT_CONNECTOR_URL = 'http://127.0.0.1:4848';
-const LOCAL_TOKEN_STORAGE_KEY = 'aw_local_connector_token';
+const DEFAULT_AGENT_URL = 'http://127.0.0.1:4949';
+const TOKEN_STORAGE_KEY = 'aw_creative_agent_token';
 
-const RESOLVE_PAGES = ['media', 'cut', 'edit', 'fusion', 'color', 'fairlight', 'deliver'];
+const BUILDING_TEST_PROMPT =
+  'Create a realistic small modern Indian commercial building with materials, lighting and a camera. Save the editable Blender project and render a preview.';
 
 export function CreativeWorkspacePage({ user, onOpenAuth }) {
-  const [connectorUrl, setConnectorUrl] = useState(DEFAULT_CONNECTOR_URL);
-  const [connectorToken, setConnectorToken] = useState(() => {
+  const [agentUrl, setAgentUrl] = useState(DEFAULT_AGENT_URL);
+  const [agentToken, setAgentToken] = useState(() => {
     try {
-      return sessionStorage.getItem(LOCAL_TOKEN_STORAGE_KEY) || '';
+      return sessionStorage.getItem(TOKEN_STORAGE_KEY) || '';
     } catch {
       return '';
     }
   });
 
-  const [catalogApp, setCatalogApp] = useState(null);
-  const [health, setHealth] = useState(null);
-  const [resolveState, setResolveState] = useState(null);
+  const [catalogApps, setCatalogApps] = useState([]);
+  const [agentHealth, setAgentHealth] = useState(null);
   const [pairedDevices, setPairedDevices] = useState([]);
-  const [pairingChallenge, setPairingChallenge] = useState(null);
-  const [agentConfig, setAgentConfig] = useState({ configured: false, model: 'claude-sonnet-4-20250514' });
+  const [localProjects, setLocalProjects] = useState([]);
+  const [agentConfig, setAgentConfig] = useState({ configured: false, model: 'gemini-2.5-flash' });
+  const [pairingInfo, setPairingInfo] = useState(null);
 
-  const [activeTab, setActiveTab] = useState('control'); // control | pairing
-  const [displayMode, setDisplayMode] = useState('auto'); // auto | stream | native
-  const [streamActive, setStreamActive] = useState(true);
-  const [frameTick, setFrameTick] = useState(0);
-  const [frameError, setFrameError] = useState('');
-  const [showAgentPanel, setShowAgentPanel] = useState(true);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [selectedAppId, setSelectedAppId] = useState('auto');
+  const [projectName, setProjectName] = useState('Indian_Commercial_Building');
+  const [projectSlug, setProjectSlug] = useState('Indian_Commercial_Building');
+  const [manifest, setManifest] = useState(null);
 
-  const [busyAction, setBusyAction] = useState('');
-  const [statusMessage, setStatusMessage] = useState('');
+  const [uploadedRefs, setUploadedRefs] = useState([]); // { filename, mimeType, sizeBytes, base64Inline? }
+  const [promptInput, setPromptInput] = useState('');
+  const [messages, setMessages] = useState([]);
+  const [taskPlan, setTaskPlan] = useState([]);
+  const [completedOps, setCompletedOps] = useState([]);
+  const [failedOps, setFailedOps] = useState([]);
+  const [pendingApprovals, setPendingApprovals] = useState([]);
+  const [activePreviewPath, setActivePreviewPath] = useState('');
+  const [previewNonce, setPreviewNonce] = useState(0);
 
-  // Quick Scripting Inputs
-  const [newProjectName, setNewProjectName] = useState('');
-  const [importMediaPath, setImportMediaPath] = useState('');
-  const [timelineName, setTimelineName] = useState('AW_Master_Sequence');
+  const [isDragging, setIsDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [statusNote, setStatusNote] = useState('');
 
-  // Claude Creative Agent State
-  const [agentPrompt, setAgentPrompt] = useState('');
-  const [agentBusy, setAgentBusy] = useState(false);
-  const [agentMessages, setAgentMessages] = useState([]);
-  const [pendingDestructiveOps, setPendingDestructiveOps] = useState([]);
+  const fileInputRef = useRef(null);
 
-  const stageContainerRef = useRef(null);
-  const frameBoxRef = useRef(null);
-
-  const persistLocalToken = (tok) => {
-    setConnectorToken(tok);
+  const saveToken = (tok) => {
+    setAgentToken(tok);
     try {
-      if (tok) sessionStorage.setItem(LOCAL_TOKEN_STORAGE_KEY, tok);
-      else sessionStorage.removeItem(LOCAL_TOKEN_STORAGE_KEY);
+      if (tok) sessionStorage.setItem(TOKEN_STORAGE_KEY, tok);
+      else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
     } catch {
       // Ignore restricted storage mode
     }
   };
 
-  // Call authenticated endpoint on the user's OWN local connector (127.0.0.1:4848)
-  const localFetch = useCallback(
-    async (path, options = {}, overrideToken = null) => {
-      const tok = overrideToken !== null ? overrideToken : connectorToken;
+  const agentFetch = useCallback(
+    async (path, options = {}, tokenOverride = null) => {
+      const tok = tokenOverride !== null ? tokenOverride : agentToken;
       const headers = { ...(options.headers || {}) };
-      if (tok) headers['X-AW-Connector-Token'] = tok;
+      if (tok) headers['X-AW-Agent-Token'] = tok;
       if (options.body && typeof options.body === 'object') {
         headers['Content-Type'] = 'application/json';
       }
-      const res = await fetch(`${connectorUrl.replace(/\/$/, '')}${path}`, {
+      const res = await fetch(`${agentUrl.replace(/\/$/, '')}${path}`, {
         ...options,
         headers,
         body: options.body && typeof options.body === 'object' ? JSON.stringify(options.body) : options.body,
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = new Error(json.error || `Connector returned ${res.status}`);
+        const err = new Error(json.error || `AW Local Agent error (${res.status})`);
         err.status = res.status;
         err.payload = json;
         throw err;
       }
       return json;
     },
-    [connectorUrl, connectorToken]
+    [agentUrl, agentToken]
   );
 
-  // Poll backend overview + local connector health + authenticated local Resolve state
-  const refreshAll = useCallback(async () => {
+  const refreshState = useCallback(async () => {
     try {
       const cat = await api.getWorkspaceCatalog();
-      if (cat?.apps?.[0]) setCatalogApp(cat.apps[0]);
+      if (cat?.apps) setCatalogApps(cat.apps);
     } catch {
-      // Ignore transient catalog load failure
+      // Ignore catalog failure
     }
 
     if (user) {
       try {
         const ov = await api.getWorkspaceOverview();
-        if (ov?.apps?.[0]) setCatalogApp(ov.apps[0]);
+        if (ov?.apps) setCatalogApps(ov.apps);
         if (ov?.connectors) setPairedDevices(ov.connectors);
         if (ov?.agentConfig) setAgentConfig(ov.agentConfig);
       } catch {
-        // Ignore if token refreshing
+        // Ignore if session expiring
       }
     }
 
     try {
-      const hRes = await fetch(`${connectorUrl.replace(/\/$/, '')}/api/local/health`);
-      const hJson = await hRes.json();
-      setHealth(hJson);
+      const h = await fetch(`${agentUrl.replace(/\/$/, '')}/api/agent/health`).then((r) => r.json());
+      setAgentHealth(h);
 
-      if (user && connectorToken) {
+      if (user && agentToken) {
         try {
-          const st = await localFetch('/api/local/state');
-          setResolveState(st);
-        } catch (err) {
-          if (err.status === 401) {
-            setResolveState(null);
+          const pr = await agentFetch('/api/agent/projects');
+          setLocalProjects(pr.projects || []);
+          const current = (pr.projects || []).find((p) => p.slug === projectSlug || p.name === projectName);
+          if (current) {
+            setManifest(current);
+            const prevDeliv = (current.deliverables || []).find((d) => d.kind === 'render_preview');
+            if (prevDeliv?.relativePath) setActivePreviewPath(prevDeliv.relativePath);
           }
+        } catch {
+          // Ignore 401 before pairing
         }
-      } else {
-        setResolveState(null);
       }
     } catch {
-      setHealth(null);
-      setResolveState(null);
+      setAgentHealth(null);
     }
-  }, [user, connectorUrl, connectorToken, localFetch]);
+  }, [user, agentUrl, agentToken, projectSlug, projectName, agentFetch]);
 
   useEffect(() => {
-    refreshAll();
-    const iv = setInterval(refreshAll, 5000);
+    refreshState();
+    const iv = setInterval(refreshState, 5000);
     return () => clearInterval(iv);
-  }, [refreshAll]);
+  }, [refreshState]);
 
-  // Live Local Window Frame Polling (only when an actual Resolve window is on screen + Screen Recording granted)
-  const canStreamWindow = Boolean(
-    user &&
-    connectorToken &&
-    resolveState?.running &&
-    resolveState?.window?.found &&
-    resolveState?.permissions?.screenRecordingGranted &&
-    (displayMode === 'auto' || displayMode === 'stream')
-  );
-
-  useEffect(() => {
-    if (!canStreamWindow || !streamActive) return undefined;
-    const iv = setInterval(() => {
-      setFrameTick((t) => (t + 1) % 100000);
-    }, 450);
-    return () => clearInterval(iv);
-  }, [canStreamWindow, streamActive]);
-
-  // ── Pairing Flow ──
-  const handlePairThisMac = async () => {
-    setBusyAction('pair');
+  // Pairing flow
+  const handlePairComputer = async () => {
     try {
       const minted = await api.createWorkspaceConnectorToken({
-        deviceName: health?.deviceName || 'Local Mac Workstation',
-        platform: health?.hostOS || 'macOS',
+        deviceName: agentHealth?.deviceName || 'macOS Workstation',
+        platform: agentHealth?.platform || 'macOS',
       });
-      if (!minted?.connectorToken) throw new Error('Backend failed to mint connector token.');
+      if (!minted?.connectorToken) throw new Error('Token mint failed.');
 
-      // Bind directly to user's running 127.0.0.1:4848 connector
       try {
-        await fetch(`${connectorUrl.replace(/\/$/, '')}/api/local/bind-token`, {
+        await fetch(`${agentUrl.replace(/\/$/, '')}/api/agent/bind-token`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            ...(connectorToken ? { 'X-AW-Connector-Token': connectorToken } : {}),
+            ...(agentToken ? { 'X-AW-Agent-Token': agentToken } : {}),
           },
-          body: JSON.stringify({
-            connectorId: minted.connectorId,
-            deviceName: minted.deviceName,
-            connectorToken: minted.connectorToken,
-            pairedAt: minted.pairedAt,
-          }),
+          body: JSON.stringify(minted),
         }).then(async (r) => {
           const d = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(d.error || 'Could not bind token to local connector.');
+          if (!r.ok) throw new Error(d.error || 'Could not bind token to AW Local Agent.');
         });
-        persistLocalToken(minted.connectorToken);
-        setStatusMessage('Workstation paired cleanly to your account! Loading DaVinci Resolve state...');
-        await refreshAll();
-      } catch (connErr) {
-        // Connector might not be running yet — keep token handy so user can start with --token
-        persistLocalToken(minted.connectorToken);
-        setPairingChallenge({
-          cliCommand: `python3 connector/macos/aw_connector.py --token ${minted.connectorToken}`,
-          connectorToken: minted.connectorToken,
+        saveToken(minted.connectorToken);
+        setStatusNote('AW Local Agent paired cleanly to your Assets Weber account.');
+        await refreshState();
+      } catch (err) {
+        saveToken(minted.connectorToken);
+        setPairingInfo({
+          cliCommand: `python3 local_agent/aw_local_agent.py --token ${minted.connectorToken}`,
         });
-        setStatusMessage(connErr.message || 'Start the Assets Weber Creative Connector on your Mac using the command in the Pairing tab.');
-        setActiveTab('pairing');
+        setStatusNote(err.message || 'Start ./local_agent/start-agent.sh on your Mac and pair.');
       }
     } catch (err) {
-      setStatusMessage(err.message || 'Pairing failed.');
-    } finally {
-      setBusyAction('');
+      setStatusNote(err.message || 'Pairing failed.');
     }
   };
 
   const handleGeneratePairingCode = async () => {
-    setBusyAction('code');
     try {
-      const res = await api.createWorkspacePairingCode({ deviceName: health?.deviceName || 'My Mac' });
-      const origin = window.location.origin;
-      setPairingChallenge({
-        ...res,
-        cliCommand: `python3 connector/macos/aw_connector.py --pair ${res.pairingCode} --server ${origin}`,
+      const res = await api.createWorkspacePairingCode({ deviceName: agentHealth?.deviceName || 'Mac' });
+      setPairingInfo({
+        code: res.pairingCode,
+        cliCommand: `python3 local_agent/aw_local_agent.py --pair ${res.pairingCode} --server ${window.location.origin}`,
       });
-      setStatusMessage(`Generated one-time pairing code ${res.pairingCode} (valid 15 min).`);
     } catch (err) {
-      setStatusMessage(err.message || 'Failed to generate pairing code.');
-    } finally {
-      setBusyAction('');
+      setStatusNote(err.message || 'Could not generate pairing code.');
     }
   };
 
-  const handleDownloadConnectorBundle = async () => {
-    try {
-      const res = await fetch('/api/workspace/connector/macos-files');
-      const data = await res.json();
-      if (!data?.files) throw new Error('Connector source files unavailable.');
-      const text = Object.entries(data.files)
-        .map(([fname, content]) => `# ===== FILE: connector/macos/${fname} =====\n${content}`)
-        .join('\n\n');
-      const blob = new Blob([text], { type: 'text/plain' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'assets-weber-connector-macos-sources.txt';
-      a.click();
-      URL.revokeObjectURL(url);
-      setStatusMessage('Downloaded Assets Weber macOS Connector source bundle.');
-    } catch (err) {
-      setStatusMessage(err.message || 'Download failed.');
+  // New / Select Project
+  const handleCreateOrSwitchProject = async (customName) => {
+    const clean = String(customName || '').trim();
+    if (!clean) return;
+    setProjectName(clean);
+    if (!agentToken || !agentHealth?.agentRunning) {
+      setProjectSlug(clean.replace(/[^a-zA-Z0-9_-]+/g, '_'));
+      setStatusNote(`Selected project "${clean}". Pair AW Local Agent to initialize ~/AW_Creative_Projects folder.`);
+      return;
     }
-  };
-
-  // ── DaVinci Resolve Execution Helpers ──
-  const handleLaunchResolve = async () => {
-    setBusyAction('launch');
     try {
-      const res = await localFetch('/api/local/launch', { method: 'POST', body: { focus: true } });
-      setStatusMessage(
-        res.alreadyRunning
-          ? `Brought running DaVinci Resolve (PID ${res.pid || 'active'}) to foreground on your Mac.`
-          : `Launched DaVinci Resolve v${res.version || ''} locally using your Mac's GPU/CPU.`
-      );
-      setTimeout(refreshAll, 1500);
-      setTimeout(refreshAll, 4500);
-    } catch (err) {
-      setStatusMessage(err.message || 'Failed to launch DaVinci Resolve.');
-    } finally {
-      setBusyAction('');
-    }
-  };
-
-  const handleRunResolveAction = async (action, params = {}, confirmed = false) => {
-    setBusyAction(action);
-    try {
-      const res = await localFetch('/api/local/execute', {
+      const appToUse = selectedAppId === 'auto' ? 'blender' : selectedAppId;
+      const res = await agentFetch('/api/agent/projects/ensure', {
         method: 'POST',
-        body: { action, params, confirmed },
+        body: { name: clean, appId: appToUse },
       });
-      setStatusMessage(`Resolve confirmed "${action}": ${JSON.stringify(res)}`);
-      await refreshAll();
-      return res;
+      if (res?.manifest) {
+        setProjectSlug(res.manifest.slug);
+        setManifest(res.manifest);
+        setActivePreviewPath('');
+        await api.syncWorkspaceProject({
+          id: res.manifest.slug,
+          slug: res.manifest.slug,
+          name: clean,
+          appId: appToUse,
+          localManifest: res.manifest,
+          deliverables: res.manifest.deliverables || [],
+        }).catch(() => {});
+        await refreshState();
+        setStatusNote(`Initialized project folder: ${res.projectDir}`);
+      }
     } catch (err) {
-      setStatusMessage(err.message || `Action "${action}" failed.`);
-      return { ok: false, action, error: err.message };
-    } finally {
-      setBusyAction('');
+      setStatusNote(err.message || 'Could not initialize local project.');
     }
   };
 
-  const handleRequestPermissions = async () => {
-    setBusyAction('perms');
-    try {
-      const res = await localFetch('/api/local/request-permissions', { method: 'POST', body: {} });
-      setStatusMessage(
-        `macOS permissions checked — Screen Recording: ${res.screenRecordingGranted ? 'Granted' : 'Enable in System Settings'}, Accessibility: ${res.accessibilityGranted ? 'Granted' : 'Enable in System Settings'}.`
-      );
-      await refreshAll();
-    } catch (err) {
-      setStatusMessage(err.message || 'Permission request failed.');
-    } finally {
-      setBusyAction('');
-    }
-  };
-
-  // ── Forward Mouse / Wheel / Keyboard to DaVinci Resolve Window (when Accessibility granted) ──
-  const sendWindowInput = async (payload) => {
-    if (!canStreamWindow || !resolveState?.permissions?.accessibilityGranted) return;
-    try {
-      await localFetch('/api/local/input', { method: 'POST', body: payload });
-    } catch {
-      // Ignore transient dropped input
-    }
-  };
-
-  const computeNormalizedCoords = (e) => {
-    const el = frameBoxRef.current;
-    if (!el) return { nx: 0.5, ny: 0.5 };
-    const rect = el.getBoundingClientRect();
-    return {
-      nx: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
-      ny: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height))),
-    };
-  };
-
-  // ── Claude Creative Agent Turn -> Local Connector Execution -> Verification ──
-  const handleSendAgentPrompt = async (e) => {
-    e?.preventDefault();
-    const prompt = agentPrompt.trim();
-    if (!prompt || agentBusy) return;
-    setAgentBusy(true);
-    setAgentMessages((prev) => [...prev, { role: 'user', text: prompt }]);
-    setAgentPrompt('');
-
-    try {
-      const stateForAgent = {
-        connectorConnected: Boolean(resolveState),
-        ...(resolveState || {}),
-      };
-      const res = await api.sendCreativeAgentMessage({
-        connectorId: resolveState?.connectorId || '',
-        prompt,
-        resolveState: stateForAgent,
+  // Upload assets -> saved strictly inside project's local Input_Assets/ directory!
+  const handleUploadFiles = async (fileList) => {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const newRefs = [];
+    for (const file of files) {
+      const dataUrl = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.readAsDataURL(file);
       });
-
-      const executedResults = [];
-      if (res?.safeOperations?.length && resolveState) {
-        for (const op of res.safeOperations) {
-          const out = await localFetch('/api/local/execute', {
+      let stored = { filename: file.name, relativePath: file.name, sizeBytes: file.size };
+      if (agentToken && agentHealth?.agentRunning) {
+        try {
+          const res = await agentFetch('/api/agent/projects/upload-asset', {
             method: 'POST',
-            body: { action: op.action, params: op.params || {}, confirmed: false },
-          }).catch((err) => ({ ok: false, action: op.action, error: err.message }));
-          executedResults.push(out);
+            body: { projectSlug, filename: file.name, base64Data: dataUrl },
+          });
+          if (res?.asset) stored = res.asset;
+        } catch {
+          // Keep ref in chat even if local agent not connected yet
         }
-        await api
-          .confirmCreativeAgentExecution({
-            connectorId: resolveState?.connectorId || '',
-            executedResults,
-          })
-          .catch(() => {});
-        await refreshAll();
+      }
+      newRefs.push({
+        ...stored,
+        mimeType: file.type || 'application/octet-stream',
+        base64Inline: file.type?.startsWith('image/') && file.size < 2 * 1024 * 1024 ? dataUrl : null,
+      });
+    }
+    setUploadedRefs((prev) => [...prev, ...newRefs]);
+    setStatusNote(`Attached ${newRefs.length} file(s) to project Input_Assets.`);
+    await refreshState();
+  };
+
+  // Execute array of typed adapter operations on AW Local Agent
+  const executeOperationsOnLocalAgent = async (ops) => {
+    const stepResults = [];
+    for (const op of ops) {
+      const res = await agentFetch('/api/agent/execute', {
+        method: 'POST',
+        body: {
+          appId: op.appId || (selectedAppId === 'auto' ? 'blender' : selectedAppId),
+          operation: op.operation,
+          params: op.params || {},
+          projectSlug,
+          confirmed: Boolean(op.confirmed),
+        },
+      }).catch((err) => ({ ok: false, operation: op.operation, error: err.message }));
+
+      stepResults.push({ operation: op.operation, appId: op.appId, ...res });
+      if (res.ok) {
+        setCompletedOps((prev) => [...prev, { operation: op.operation, detail: res.previewRelPath || 'Verified' }]);
+        if (res.manifest) setManifest(res.manifest);
+        if (res.previewRelPath) {
+          setActivePreviewPath(res.previewRelPath);
+          setPreviewNonce((n) => n + 1);
+        }
+      } else {
+        setFailedOps((prev) => [...prev, { operation: op.operation, error: res.error || 'Failed' }]);
+      }
+    }
+    await api.confirmCreativeAgentExecution({ projectSlug, executedResults: stepResults }).catch(() => {});
+    await refreshState();
+    return stepResults;
+  };
+
+  // Send natural language task -> Gemini Orchestrator -> AW Local Agent
+  const handleSendTask = async (e, overridePrompt = null) => {
+    e?.preventDefault();
+    const prompt = String(overridePrompt !== null ? overridePrompt : promptInput).trim();
+    if (!prompt || busy) return;
+    setBusy(true);
+    setPromptInput('');
+    setMessages((prev) => [...prev, { role: 'user', text: prompt, refs: uploadedRefs.map((r) => r.filename) }]);
+
+    try {
+      const planRes = await api.sendCreativeAgentMessage({
+        projectSlug,
+        selectedAppId,
+        prompt,
+        references: uploadedRefs,
+        agentHealth,
+        localManifest: manifest,
+      });
+
+      if (planRes.plan?.length) setTaskPlan(planRes.plan);
+
+      let executed = [];
+      if (planRes.safeOperations?.length && agentHealth?.agentRunning && agentToken) {
+        executed = await executeOperationsOnLocalAgent(planRes.safeOperations);
       }
 
-      if (res?.pendingConfirmations?.length) {
-        setPendingDestructiveOps(res.pendingConfirmations);
+      if (planRes.pendingConfirmations?.length) {
+        setPendingApprovals(planRes.pendingConfirmations);
       }
 
-      setAgentMessages((prev) => [
+      setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          text: res.reply,
-          plan: res.plan || [],
-          executedResults,
-          configured: res.configured,
+          text: planRes.reply,
+          plan: planRes.plan || [],
+          executed,
+          configured: planRes.configured,
         },
       ]);
     } catch (err) {
-      setAgentMessages((prev) => [
+      setMessages((prev) => [...prev, { role: 'assistant', text: err?.message || 'Task orchestration failed.' }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Direct verified Blender execution button (works cleanly even while setting up GEMINI_API_KEY!)
+  const handleRunDirectBlenderBuild = async () => {
+    if (!agentHealth?.agentRunning || !agentToken || busy) return;
+    setBusy(true);
+    setMessages((prev) => [...prev, { role: 'user', text: BUILDING_TEST_PROMPT }]);
+    setTaskPlan([
+      '1. Initialize project folder ~/AW_Creative_Projects/' + projectSlug,
+      '2. Execute Blender 5.x bpy architectural scene generator (Indian Commercial Building)',
+      '3. Save editable Native_Projects/*.blend & render Previews/*_preview.png',
+    ]);
+    try {
+      const executed = await executeOperationsOnLocalAgent([
+        {
+          appId: 'blender',
+          operation: 'build_modern_commercial_building',
+          params: { palette: 'terracotta', mood: 'golden_hour', floors: 3, brandText: 'ASSETS WEBER' },
+        },
+      ]);
+      setMessages((prev) => [
         ...prev,
-        { role: 'assistant', text: err?.message || 'Creative Agent error.' },
+        {
+          role: 'assistant',
+          text: executed[0]?.ok
+            ? `Blender ${executed[0].blenderVersion} built ${executed[0].objectCount} objects & ${executed[0].materialCount} PBR materials using ${executed[0].renderEngine}, saved the editable .blend file, and rendered the preview image.`
+            : `Blender task failed: ${executed[0]?.error}`,
+          executed,
+        },
       ]);
     } finally {
-      setAgentBusy(false);
+      setBusy(false);
     }
   };
 
-  const handleConfirmDestructiveOps = async () => {
-    if (!pendingDestructiveOps.length || !resolveState) return;
-    const executedResults = [];
-    for (const op of pendingDestructiveOps) {
-      const out = await localFetch('/api/local/execute', {
-        method: 'POST',
-        body: { action: op.action, params: op.params || {}, confirmed: true },
-      }).catch((err) => ({ ok: false, action: op.action, error: err.message }));
-      executedResults.push(out);
-    }
-    setPendingDestructiveOps([]);
-    await api
-      .confirmCreativeAgentExecution({
-        connectorId: resolveState?.connectorId || '',
-        confirmedDestructive: true,
-        executedResults,
-      })
-      .catch(() => {});
-    await refreshAll();
-    setStatusMessage(`Executed ${executedResults.filter((r) => r.ok).length} confirmed action(s) on local Resolve.`);
-  };
-
-  const toggleFullscreen = () => {
-    const el = stageContainerRef.current;
-    if (!el) return;
-    if (!document.fullscreenElement) {
-      el.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => {});
-    } else {
-      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
+  const handleControl = async (command) => {
+    if (!agentToken) return;
+    try {
+      const res = await agentFetch('/api/agent/control', { method: 'POST', body: { command } });
+      setStatusNote(`Execution control: ${res.executionState?.status || command}`);
+      await refreshState();
+    } catch (err) {
+      setStatusNote(err.message);
     }
   };
 
-  // ── Logged-Out Architecture & Local Connector Overview ──
+  const detectedApps = agentHealth?.apps || catalogApps;
+  const activeAppObj =
+    detectedApps.find((a) => a.appId === (selectedAppId === 'auto' ? 'blender' : selectedAppId)) || detectedApps[0];
+  const isPaired = Boolean(agentHealth?.agentRunning && agentToken);
+
+  // ── Logged-Out Landing Overview ──
   if (!user) {
     return (
-      <section className="aw-cw-page">
-        <div className="aw-cw-container">
-          <div className="aw-cw-card">
-            <span className="aw-cw-eyebrow">
-              ASSETS WEBER CREATIVE WORKSPACE // LOCAL WORKSTATION INTEGRATION
-            </span>
-            <h1 className="aw-cw-h1">
-              BLACKMAGIC DESIGN DAVINCI RESOLVE
-            </h1>
-            <p className="aw-cw-lead">
-              Run your real, locally installed <strong>DaVinci Resolve</strong> on your own Mac or workstation — using your own CPU, GPU, RAM, and disk storage — while Assets Weber provides authenticated workspace orchestration, Resolve scripting automation, and Claude AI creative planning.
+      <section className="aw-ca-page">
+        <div className="aw-ca-container" style={{ maxWidth: 1240, gap: 18 }}>
+          <div className="aw-ca-card">
+            <span className="aw-ca-eyebrow">ASSETS WEBER CREATIVE WORKSPACE // AW CREATIVE AGENT</span>
+            <h1 className="aw-ca-h1">AI AGENT FOR REAL CREATIVE SOFTWARE</h1>
+            <p className="aw-ca-lead">
+              Control real native applications installed on your computer — <strong>Blender</strong>, <strong>DaVinci Resolve</strong>, <strong>Adobe Premiere Pro</strong>, <strong>After Effects</strong>, and <strong>SideFX Houdini</strong> — via Gemini AI planning and the paired AW Local Agent. Produces real editable project files (`.blend`, `.drp`, `.aep`, `.prproj`, `.hip`) alongside rendered deliverables.
             </p>
             <div style={{ marginTop: 20, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-              <button type="button" onClick={onOpenAuth} className="aw-cw-btn-primary">
-                Sign In To Connect Your Mac
+              <button type="button" onClick={onOpenAuth} className="aw-ca-btn-primary">
+                Sign In To Launch AW Creative Agent
               </button>
-              <span className={`aw-cw-pill ${health?.connectorRunning ? 'ok' : ''}`}>
-                {health?.connectorRunning
-                  ? `LOCAL CONNECTOR DETECTED • RESOLVE ${health.resolveVersion || ''}`
-                  : 'PAIR VIA ASSETS WEBER CONNECTOR (127.0.0.1:4848)'}
+              <span className={`aw-ca-pill ${agentHealth?.agentRunning ? 'ok' : ''}`}>
+                {agentHealth?.agentRunning
+                  ? `AW LOCAL AGENT DETECTED (${agentHealth.platform})`
+                  : 'AW LOCAL AGENT LOOPBACK (127.0.0.1:4949)'}
               </span>
             </div>
           </div>
 
-          <div className="aw-cw-grid-3">
-            <div className="aw-cw-subcard">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <Laptop size={16} color="#FF174F" />
-                <strong style={{ fontSize: 13 }}>1. Runs On Your Computer</strong>
-              </div>
-              <p style={{ margin: 0, fontSize: 12, color: '#92929B', lineHeight: 1.6 }}>
-                Executes the real DaVinci Resolve binary on your computer (`/Applications/DaVinci Resolve/DaVinci Resolve.app`). Zero cloud GPU servers.
-              </p>
+          <div className="aw-ca-card" style={{ padding: 20 }}>
+            <div style={{ fontFamily: 'monospace', fontSize: 11.5, color: '#fff', marginBottom: 12 }}>
+              SUPPORTED SOFTWARE ADAPTER ARCHITECTURE
             </div>
-            <div className="aw-cw-subcard">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <ShieldCheck size={16} color="#00D5FF" />
-                <strong style={{ fontSize: 13 }}>2. Per-User Pairing Isolation</strong>
-              </div>
-              <p style={{ margin: 0, fontSize: 12, color: '#92929B', lineHeight: 1.6 }}>
-                Every customer pairs their own local connector with their Assets Weber account. No visitor can ever access another customer&apos;s installation or files.
-              </p>
-            </div>
-            <div className="aw-cw-subcard">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <Bot size={16} color="#34D399" />
-                <strong style={{ fontSize: 13 }}>3. Verified Claude AI Broker</strong>
-              </div>
-              <p style={{ margin: 0, fontSize: 12, color: '#92929B', lineHeight: 1.6 }}>
-                Claude inspects real Resolve projects, media pool clips, timelines, and Deliver render status through official `DaVinciResolveScript` APIs.
-              </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+              {detectedApps.map((app) => (
+                <div key={app.appId} className="aw-ca-subcard">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: 13 }}>{app.name}</strong>
+                    <span className={`aw-ca-pill ${app.installed ? 'ok' : ''}`} style={{ fontSize: 9 }}>
+                      {app.installed ? `v${app.version || 'OK'}` : app.nativeExtension}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 11, color: '#92929B', marginTop: 5 }}>{app.category}</div>
+                </div>
+              ))}
             </div>
           </div>
-
-          {catalogApp && (
-            <div className="aw-cw-card" style={{ padding: 18 }}>
-              <div style={{ fontFamily: 'monospace', fontSize: 11, color: '#92929B' }}>
-                LICENSING &amp; COMPATIBILITY NOTE
-              </div>
-              <div style={{ marginTop: 6, fontSize: 12.5, color: '#D0D0DC', lineHeight: 1.6 }}>
-                {catalogApp.licenseRequirements}
-              </div>
-            </div>
-          )}
         </div>
       </section>
     );
   }
 
-  // ── Authenticated Real DaVinci Resolve Workspace ──
-  const isConnectorUp = Boolean(health?.connectorRunning);
-  const isPaired = Boolean(resolveState);
-
+  // ── Authenticated 3-Column AW Creative Agent UI (Section 8 Layout) ──
   return (
-    <section ref={stageContainerRef} className="aw-cw-page" style={{ padding: '104px 18px 28px' }}>
-      <div className="aw-cw-container" style={{ maxWidth: 1580, gap: 12 }}>
-        {/* Top Bar */}
-        <div className="aw-cw-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ width: 34, height: 34, borderRadius: 7, background: 'rgba(255,23,79,0.14)', border: '1px solid rgba(255,23,79,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Film size={16} color="#FF174F" />
-            </div>
+    <section className="aw-ca-page">
+      <div className="aw-ca-container">
+        <div className="aw-ca-shell">
+          {/* LEFT SIDEBAR: Projects, Applications, Connected Computers, Assets, Settings */}
+          <aside className="aw-ca-left">
+            <button
+              type="button"
+              onClick={() => handleCreateOrSwitchProject(`AW_Project_${localProjects.length + 1}`)}
+              className="aw-ca-btn-primary"
+              style={{ width: '100%' }}
+            >
+              <Plus size={13} /> New Project
+            </button>
+
             <div>
-              <div style={{ fontFamily: 'monospace', fontSize: 10, letterSpacing: '0.16em', color: '#FF174F' }}>
-                CREATIVE WORKSPACE // REAL DAVINCI RESOLVE
+              <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B', marginBottom: 6 }}>
+                APPLICATIONS
               </div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>
-                {resolveState?.deviceName || health?.deviceName || 'Local Workstation'}
-              </div>
-            </div>
-
-            <span className={`aw-cw-pill ${isPaired ? 'ok' : isConnectorUp ? 'warn' : ''}`}>
-              {isPaired
-                ? 'CONNECTOR PAIRED (127.0.0.1)'
-                : isConnectorUp
-                ? 'CONNECTOR FOUND • PAIR ACCOUNT'
-                : 'CONNECTOR NOT DETECTED'}
-            </span>
-
-            {isPaired && (
-              <span className={`aw-cw-pill ${resolveState.running ? 'ok' : 'red'}`}>
-                {resolveState.running
-                  ? `RESOLVE RUNNING (PID ${resolveState.pid})`
-                  : resolveState.installed
-                  ? `INSTALLED v${resolveState.version} (IDLE)`
-                  : 'RESOLVE NOT INSTALLED'}
-              </span>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={handlePairThisMac}
-              disabled={busyAction === 'pair'}
-              className="aw-cw-btn-secondary"
-            >
-              <KeyRound size={13} color="#00D5FF" />
-              {busyAction === 'pair' ? 'Pairing...' : isPaired ? 'Re-Pair Mac' : 'Pair This Mac'}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLaunchResolve}
-              disabled={!isPaired || busyAction === 'launch'}
-              className="aw-cw-btn-primary"
-            >
-              <Play size={13} />
-              {busyAction === 'launch'
-                ? 'Launching...'
-                : resolveState?.running
-                ? 'Focus DaVinci Resolve'
-                : 'Launch DaVinci Resolve'}
-            </button>
-
-            <button type="button" onClick={refreshAll} className="aw-cw-btn-secondary" title="Refresh State">
-              <RefreshCw size={13} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowAgentPanel((s) => !s)}
-              className="aw-cw-btn-secondary"
-              style={showAgentPanel ? { borderColor: 'rgba(255,23,79,0.55)', color: '#fff' } : {}}
-            >
-              <Bot size={13} color="#FF174F" /> Claude Agent
-            </button>
-
-            <button type="button" onClick={toggleFullscreen} className="aw-cw-btn-secondary" title="Fullscreen">
-              {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-            </button>
-          </div>
-        </div>
-
-        {/* Status Message */}
-        {statusMessage && (
-          <div className="aw-cw-subcard" style={{ padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#E0E0EA' }}>
-            <Activity size={14} color="#00D5FF" />
-            <span>{statusMessage}</span>
-          </div>
-        )}
-
-        {/* Main 3-Column Shell */}
-        <div className="aw-cw-shell">
-          {/* LEFT PANEL: Control & Pairing */}
-          <aside className="aw-cw-left">
-            <div className="aw-cw-tabs">
-              <button
-                type="button"
-                onClick={() => setActiveTab('control')}
-                className={`aw-cw-tab ${activeTab === 'control' ? 'active' : ''}`}
-              >
-                Resolve Control
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('pairing')}
-                className={`aw-cw-tab ${activeTab === 'pairing' ? 'active' : ''}`}
-              >
-                Pair &amp; Setup
-              </button>
-            </div>
-
-            <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto', maxHeight: 640 }}>
-              {activeTab === 'control' && (
-                <>
-                  {/* Detected System Inspection */}
-                  <div className="aw-cw-subcard">
-                    <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#FF174F', marginBottom: 6 }}>
-                      LOCAL SYSTEM INSPECTION
-                    </div>
-                    {!isPaired ? (
-                      <div style={{ fontSize: 12, color: '#92929B', lineHeight: 1.55 }}>
-                        Start the Assets Weber Creative Connector on your Mac and click <strong style={{ color: '#fff' }}>Pair This Mac</strong> to inspect your real DaVinci Resolve installation.
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 11.5, color: '#C8C8D4', lineHeight: 1.65 }}>
-                        <div>Path: <code style={{ color: '#fff' }}>{resolveState.bundlePath}</code></div>
-                        <div>Version: <strong style={{ color: '#fff' }}>{resolveState.version}</strong> ({resolveState.hostArch})</div>
-                        <div>
-                          Scripting API:{' '}
-                          <strong style={{ color: resolveState.externalScriptingAvailable ? '#34D399' : '#FF963D' }}>
-                            {resolveState.externalScriptingAvailable ? 'Active (Local)' : 'Unavailable'}
-                          </strong>
-                        </div>
-                        {!resolveState.externalScriptingAvailable && resolveState.scriptingNote && (
-                          <div style={{ marginTop: 6, fontSize: 11, color: '#FF963D' }}>
-                            {resolveState.scriptingNote}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* macOS Permissions for Local Window Stream & Input */}
-                  {isPaired && (
-                    <div className="aw-cw-subcard">
-                      <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#00D5FF', marginBottom: 6 }}>
-                        MACOS LOCAL DISPLAY &amp; INPUT PERMISSIONS
-                      </div>
-                      <div style={{ fontSize: 11.5, color: '#B0B0BC', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        <div>
-                          Screen Recording:{' '}
-                          <strong style={{ color: resolveState.permissions?.screenRecordingGranted ? '#34D399' : '#FF963D' }}>
-                            {resolveState.permissions?.screenRecordingGranted ? 'Granted' : 'Not Granted'}
-                          </strong>
-                        </div>
-                        <div>
-                          Accessibility (Input):{' '}
-                          <strong style={{ color: resolveState.permissions?.accessibilityGranted ? '#34D399' : '#FF963D' }}>
-                            {resolveState.permissions?.accessibilityGranted ? 'Granted' : 'Not Granted'}
-                          </strong>
-                        </div>
-                      </div>
-                      {(!resolveState.permissions?.screenRecordingGranted || !resolveState.permissions?.accessibilityGranted) && (
-                        <button
-                          type="button"
-                          onClick={handleRequestPermissions}
-                          disabled={busyAction === 'perms'}
-                          className="aw-cw-btn-secondary"
-                          style={{ width: '100%', marginTop: 8 }}
-                        >
-                          Request macOS Permissions
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Scripting Page Switcher */}
-                  <div className="aw-cw-subcard">
-                    <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B', marginBottom: 8 }}>
-                      RESOLVE WORKSPACE PAGES
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {RESOLVE_PAGES.map((pg) => (
-                        <button
-                          key={pg}
-                          type="button"
-                          disabled={!isPaired || !resolveState?.externalScriptingAvailable}
-                          onClick={() => handleRunResolveAction('open_page', { page: pg })}
-                          className="aw-cw-btn-secondary"
-                          style={{
-                            padding: '5px 9px',
-                            textTransform: 'uppercase',
-                            borderColor: resolveState?.activePage === pg ? '#FF174F' : undefined,
-                            color: resolveState?.activePage === pg ? '#FF174F' : undefined,
-                          }}
-                        >
-                          {pg}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Project Operations */}
-                  <div className="aw-cw-subcard" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#34D399' }}>
-                      PROJECTS ({resolveState?.projects?.length || 0})
-                    </div>
-                    {resolveState?.currentProject && (
-                      <div style={{ fontSize: 12, color: '#fff' }}>
-                        Active: <strong>{resolveState.currentProject}</strong>
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <input
-                        value={newProjectName}
-                        onChange={(e) => setNewProjectName(e.target.value)}
-                        placeholder="New project name..."
-                        className="aw-cw-input"
-                      />
-                      <button
-                        type="button"
-                        disabled={!resolveState?.externalScriptingAvailable || !newProjectName.trim()}
-                        onClick={() => {
-                          handleRunResolveAction('create_project', { name: newProjectName.trim() });
-                          setNewProjectName('');
-                        }}
-                        className="aw-cw-btn-primary"
-                        style={{ padding: '7px 10px' }}
-                      >
-                        <FolderPlus size={13} />
-                      </button>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <button
-                        type="button"
-                        disabled={!resolveState?.externalScriptingAvailable}
-                        onClick={() => handleRunResolveAction('save_project', {})}
-                        className="aw-cw-btn-secondary"
-                        style={{ flex: 1 }}
-                      >
-                        <Save size={12} /> Save Project
-                      </button>
-                    </div>
-                    {resolveState?.projects?.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginTop: 4 }}>
-                        {resolveState.projects.slice(0, 10).map((pName) => (
-                          <button
-                            key={pName}
-                            type="button"
-                            onClick={() => handleRunResolveAction('load_project', { name: pName })}
-                            className="aw-cw-btn-secondary"
-                            style={{ padding: '4px 8px', fontSize: 10 }}
-                          >
-                            {pName}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Media Pool & Deliver */}
-                  <div className="aw-cw-subcard" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B' }}>
-                      MEDIA POOL ({resolveState?.mediaPoolCount || 0} CLIPS) &amp; RENDER
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <input
-                        value={importMediaPath}
-                        onChange={(e) => setImportMediaPath(e.target.value)}
-                        placeholder="/Users/.../clip.mp4"
-                        className="aw-cw-input"
-                      />
-                      <button
-                        type="button"
-                        disabled={!resolveState?.externalScriptingAvailable || !importMediaPath.trim()}
-                        onClick={() => {
-                          handleRunResolveAction('import_media', { filePaths: [importMediaPath.trim()] });
-                          setImportMediaPath('');
-                        }}
-                        className="aw-cw-btn-secondary"
-                      >
-                        Import
-                      </button>
-                    </div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <input
-                        value={timelineName}
-                        onChange={(e) => setTimelineName(e.target.value)}
-                        placeholder="Timeline name..."
-                        className="aw-cw-input"
-                      />
-                      <button
-                        type="button"
-                        disabled={!resolveState?.externalScriptingAvailable}
-                        onClick={() => handleRunResolveAction('create_timeline', { name: timelineName.trim() })}
-                        className="aw-cw-btn-secondary"
-                      >
-                        + Timeline
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!resolveState?.externalScriptingAvailable}
-                      onClick={() => handleRunResolveAction('start_render', {})}
-                      className="aw-cw-btn-primary"
-                      style={{ width: '100%' }}
-                    >
-                      Start Local Deliver Render
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {activeTab === 'pairing' && (
-                <>
-                  <div className="aw-cw-subcard" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#FF174F' }}>
-                      CONNECT YOUR LOCAL MAC WORKSTATION
-                    </div>
-                    <label style={{ fontSize: 11, color: '#92929B' }}>
-                      Local Loopback Connector URL
-                      <input
-                        value={connectorUrl}
-                        onChange={(e) => setConnectorUrl(e.target.value)}
-                        className="aw-cw-input"
-                        style={{ marginTop: 4 }}
-                      />
-                    </label>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                      <button type="button" onClick={handlePairThisMac} className="aw-cw-btn-primary" style={{ flex: 1 }}>
-                        1-Click Pair Local Mac
-                      </button>
-                      <button type="button" onClick={handleGeneratePairingCode} className="aw-cw-btn-secondary">
-                        Pairing Code
-                      </button>
-                    </div>
-                    <button type="button" onClick={handleDownloadConnectorBundle} className="aw-cw-btn-secondary" style={{ width: '100%' }}>
-                      <Download size={13} /> Download Mac Connector Source
-                    </button>
-                  </div>
-
-                  {pairingChallenge && (
-                    <div className="aw-cw-subcard" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#00D5FF' }}>
-                        <Terminal size={12} style={{ verticalAlign: 'middle' }} /> RUN ON YOUR MAC TERMINAL
-                      </div>
-                      <div className="aw-cw-codeblock">{pairingChallenge.cliCommand}</div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(pairingChallenge.cliCommand);
-                          setStatusMessage('Copied connector launch command to clipboard.');
-                        }}
-                        className="aw-cw-btn-secondary"
-                      >
-                        <Copy size={12} /> Copy Command
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="aw-cw-subcard" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B' }}>
-                      YOUR PAIRED WORKSTATIONS ({pairedDevices.length})
-                    </div>
-                    {!pairedDevices.length ? (
-                      <div style={{ fontSize: 11.5, color: '#92929B' }}>No devices paired yet.</div>
-                    ) : (
-                      pairedDevices.map((dev) => (
-                        <div key={dev.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '7px 9px', borderRadius: 6, background: '#0B0B11', border: '1px solid rgba(255,255,255,0.08)', fontSize: 11 }}>
-                          <div>
-                            <div style={{ color: '#fff', fontWeight: 600 }}>{dev.deviceName}</div>
-                            <div style={{ color: '#92929B', fontSize: 10 }}>{dev.platform}</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await api.revokeWorkspaceConnector(dev.id);
-                              await refreshAll();
-                            }}
-                            style={{ background: 'transparent', color: '#FF6B8B', cursor: 'pointer' }}
-                            title="Revoke Pairing"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          </aside>
-
-          {/* CENTER STAGE: LIVE LOCAL RESOLVE WINDOW OR HONEST NATIVE MONITOR */}
-          <div className="aw-cw-center">
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontFamily: 'monospace', fontSize: 11, color: '#A0A0AC' }}>
-                <Monitor size={14} color="#FF174F" />
-                <span>
-                  {canStreamWindow
-                    ? `LOCAL LOOPBACK STREAM • WINDOW #${resolveState?.window?.windowId || 'LIVE'}`
-                    : 'NATIVE DAVINCI RESOLVE MONITOR (USER WORKSTATION COMPUTE)'}
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
                 <button
                   type="button"
-                  onClick={() => setDisplayMode((m) => (m === 'native' ? 'auto' : 'native'))}
-                  className="aw-cw-btn-secondary"
-                  style={{ padding: '5px 10px', fontSize: 10 }}
+                  onClick={() => setSelectedAppId('auto')}
+                  className={`aw-ca-navitem ${selectedAppId === 'auto' ? 'active' : ''}`}
                 >
-                  {displayMode === 'native' ? 'Enable Local Stream' : 'Native Window Mode'}
+                  <span>Auto-Select Best App</span>
+                  <span className="aw-ca-pill red" style={{ fontSize: 9 }}>AUTO</span>
                 </button>
-                {canStreamWindow && (
+                {detectedApps.map((app) => (
                   <button
+                    key={app.appId}
                     type="button"
-                    onClick={() => setStreamActive((s) => !s)}
-                    className="aw-cw-btn-secondary"
-                    style={{ padding: '5px 10px', fontSize: 10 }}
+                    onClick={() => setSelectedAppId(app.appId)}
+                    className={`aw-ca-navitem ${selectedAppId === app.appId ? 'active' : ''}`}
                   >
-                    {streamActive ? 'Pause Stream' : 'Resume Stream'}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{app.name}</span>
+                    <span className={`aw-ca-pill ${app.installed ? 'ok' : ''}`} style={{ fontSize: 9 }}>
+                      {app.installed ? `v${app.version || 'ON'}` : 'N/A'}
+                    </span>
                   </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B', marginBottom: 6 }}>
+                RECENT LOCAL PROJECTS ({localProjects.length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {localProjects.slice(0, 6).map((lp) => (
+                  <button
+                    key={lp.slug}
+                    type="button"
+                    onClick={() => handleCreateOrSwitchProject(lp.name || lp.slug)}
+                    className={`aw-ca-navitem ${projectSlug === lp.slug ? 'active' : ''}`}
+                  >
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lp.name || lp.slug}</span>
+                    <span style={{ fontSize: 9.5, fontFamily: 'monospace', color: '#92929B' }}>{lp.primaryApp}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <span style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B' }}>CONNECTED COMPUTERS</span>
+                <button type="button" onClick={refreshState} style={{ background: 'transparent', color: '#92929B', cursor: 'pointer' }}>
+                  <RefreshCw size={11} />
+                </button>
+              </div>
+              <div className="aw-ca-subcard" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Laptop size={12} color="#FF174F" /> Local Mac
+                  </span>
+                  <span className={`aw-ca-pill ${isPaired ? 'ok' : agentHealth?.agentRunning ? 'warn' : ''}`} style={{ fontSize: 9 }}>
+                    {isPaired ? 'PAIRED' : agentHealth?.agentRunning ? 'READY' : 'OFFLINE'}
+                  </span>
+                </div>
+                <button type="button" onClick={handlePairComputer} className="aw-ca-btn-secondary" style={{ width: '100%', fontSize: 10 }}>
+                  <KeyRound size={11} color="#00D5FF" /> {isPaired ? 'Re-Pair Computer' : 'Pair Local Agent'}
+                </button>
+                <button type="button" onClick={handleGeneratePairingCode} className="aw-ca-btn-secondary" style={{ width: '100%', fontSize: 10 }}>
+                  Generate CLI Code
+                </button>
+                {pairingInfo?.cliCommand && (
+                  <div style={{ fontFamily: 'monospace', fontSize: 9.5, color: '#00D5FF', wordBreak: 'break-all' }}>
+                    {pairingInfo.cliCommand}
+                  </div>
                 )}
               </div>
             </div>
 
-            <div
-              ref={frameBoxRef}
-              tabIndex={0}
-              onClick={(e) => sendWindowInput({ type: 'click', ...computeNormalizedCoords(e) })}
-              onDoubleClick={(e) => sendWindowInput({ type: 'double_click', ...computeNormalizedCoords(e) })}
-              onContextMenu={(e) => {
-                if (canStreamWindow && resolveState?.permissions?.accessibilityGranted) {
-                  e.preventDefault();
-                  sendWindowInput({ type: 'right_click', ...computeNormalizedCoords(e) });
-                }
-              }}
-              onWheel={(e) => sendWindowInput({ type: 'scroll', ...computeNormalizedCoords(e), deltaX: e.deltaX, deltaY: e.deltaY })}
-              onKeyDown={(e) => {
-                if (!canStreamWindow || !resolveState?.permissions?.accessibilityGranted) return;
-                if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
-                  e.preventDefault();
-                  sendWindowInput({ type: 'text', text: e.key });
-                } else if (e.key === ' ' || e.key === 'Enter') {
-                  e.preventDefault();
-                  sendWindowInput({ type: 'key', keyCode: e.key === 'Enter' ? 36 : 49, meta: e.metaKey, shift: e.shiftKey });
-                }
-              }}
-              className="aw-cw-stage"
+            <div>
+              <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B', marginBottom: 6 }}>
+                PROJECT ASSETS ({(manifest?.inputAssets || []).length})
+              </div>
+              <div className="aw-ca-subcard" style={{ fontSize: 11, color: '#92929B' }}>
+                {!(manifest?.inputAssets || []).length
+                  ? 'Drop images, 3D models (.glb/.obj), audio or video in center workspace.'
+                  : (manifest.inputAssets || []).map((a) => (
+                      <div key={a.filename} style={{ color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        • {a.filename}
+                      </div>
+                    ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowSettings((s) => !s)}
+              className="aw-ca-btn-secondary"
+              style={{ marginTop: 'auto', width: '100%' }}
             >
-              {canStreamWindow && streamActive ? (
-                <>
-                  <img
-                    src={`${connectorUrl.replace(/\/$/, '')}/api/local/frame.jpg?token=${encodeURIComponent(connectorToken)}&t=${frameTick}`}
-                    alt="Live local DaVinci Resolve window"
-                    onLoad={() => {
-                      if (frameError) setFrameError('');
-                    }}
-                    onError={() =>
-                      setFrameError('DaVinci Resolve window minimized, on another macOS Space, or awaiting Screen Recording permission.')
-                    }
-                    style={{ maxWidth: '100%', maxHeight: 540, objectFit: 'contain', userSelect: 'none' }}
-                    draggable={false}
-                  />
-                  {frameError && (
-                    <div style={{ position: 'absolute', bottom: 14, left: 14, right: 14, padding: '8px 12px', borderRadius: 6, background: 'rgba(10,10,14,0.9)', border: '1px solid rgba(255,150,61,0.45)', fontSize: 11, color: '#FF963D', textAlign: 'center' }}>
-                      {frameError}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div style={{ padding: 28, textAlign: 'center', maxWidth: 580, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
-                  <div style={{ width: 54, height: 54, borderRadius: 12, background: 'rgba(255,23,79,0.14)', border: '1px solid rgba(255,23,79,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Film size={24} color="#FF174F" />
-                  </div>
-                  <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 30, letterSpacing: '0.03em' }}>
-                    {isPaired && resolveState?.running
-                      ? 'DAVINCI RESOLVE IS RUNNING ON YOUR MAC'
-                      : isPaired
-                      ? 'READY TO LAUNCH LOCAL DAVINCI RESOLVE'
-                      : 'CONNECT ASSETS WEBER CREATIVE CONNECTOR'}
-                  </div>
-                  <p style={{ margin: 0, fontSize: 13, color: '#92929B', lineHeight: 1.6 }}>
-                    {!isPaired
-                      ? 'Run the lightweight connector (`./connector/macos/start-connector.sh`) on your Mac and click "Pair This Mac" above. DaVinci Resolve will execute natively on your Mac GPU & RAM.'
-                      : !resolveState.running
-                      ? `Detected Blackmagic Design DaVinci Resolve v${resolveState.version} at ${resolveState.bundlePath}. Click below to launch it cleanly.`
-                      : resolveState.permissions?.screenRecordingGranted
-                      ? 'Native Window Mode is active, or your Resolve window is on another Space. Bring Resolve to focus or switch back to Local Stream.'
-                      : 'DaVinci Resolve is executing natively in its macOS window. Enable macOS Screen Recording & Accessibility in the left panel if you also want live browser embedding & input forwarding.'}
-                  </p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
-                    {!isPaired ? (
-                      <button type="button" onClick={handlePairThisMac} className="aw-cw-btn-primary">
-                        <KeyRound size={14} /> Pair Local Mac Now
-                      </button>
-                    ) : (
-                      <button type="button" onClick={handleLaunchResolve} className="aw-cw-btn-primary">
-                        <ExternalLink size={14} />
-                        {resolveState.running ? 'Bring Resolve Window To Front' : 'Launch DaVinci Resolve'}
-                      </button>
-                    )}
-                  </div>
+              <Settings size={12} /> Agent Settings
+            </button>
+            {showSettings && (
+              <div className="aw-ca-subcard" style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11 }}>
+                <label>
+                  Local Agent Loopback URL
+                  <input value={agentUrl} onChange={(e) => setAgentUrl(e.target.value)} className="aw-ca-input" style={{ marginTop: 4 }} />
+                </label>
+                <div style={{ fontSize: 10, color: '#92929B', fontFamily: 'monospace' }}>
+                  Paired Accounts: {pairedDevices.length}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
+          </aside>
 
-            {/* Live Timeline / Render Telemetry Footer */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-              <div className="aw-cw-subcard" style={{ padding: 10 }}>
-                <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B' }}>ACTIVE TIMELINE</div>
-                <div style={{ fontSize: 12, color: '#fff', marginTop: 3 }}>
-                  {resolveState?.currentTimeline
-                    ? `${resolveState.currentTimeline.name} (${resolveState.currentTimeline.videoTracks}V / ${resolveState.currentTimeline.audioTracks}A)`
-                    : '—'}
-                </div>
+          {/* CENTRAL WORKSPACE: Conversation, Drag-Drop Assets, Previews & Approvals */}
+          <div className="aw-ca-center">
+            <div style={{ padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.1)', background: '#07070B', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Bot size={16} color="#FF174F" />
+                <strong style={{ fontSize: 13.5 }}>AW CREATIVE AGENT</strong>
+                <span className="aw-ca-pill" style={{ fontSize: 9.5 }}>{projectSlug}</span>
               </div>
-              <div className="aw-cw-subcard" style={{ padding: 10 }}>
-                <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B' }}>INPUT BRIDGE (ACCESSIBILITY)</div>
-                <div style={{ fontSize: 12, color: resolveState?.permissions?.accessibilityGranted ? '#34D399' : '#FF963D', marginTop: 3 }}>
-                  {resolveState?.permissions?.accessibilityGranted ? 'Mouse & Keys Forwarding Active' : 'View / Native Window Mode'}
-                </div>
-              </div>
-              <div className="aw-cw-subcard" style={{ padding: 10 }}>
-                <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B' }}>RENDER QUEUE</div>
-                <div style={{ fontSize: 12, color: '#fff', marginTop: 3 }}>
-                  {resolveState?.renderJobs?.length
-                    ? `${resolveState.renderJobs[0].name}: ${resolveState.renderJobs[0].status} (${resolveState.renderJobs[0].progress}%)`
-                    : 'Idle (Uses Local Mac GPU)'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* RIGHT RAIL: CLAUDE CREATIVE AGENT FOR REAL DAVINCI RESOLVE */}
-          {showAgentPanel && (
-            <aside className="aw-cw-right">
-              <div style={{ padding: '10px 14px', borderBottom: '1px solid rgba(255,255,255,0.1)', background: '#07070B', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <Bot size={15} color="#FF174F" />
-                  <span style={{ fontFamily: 'monospace', fontSize: 11, fontWeight: 700, letterSpacing: '0.1em' }}>
-                    CREATIVE AGENT
-                  </span>
-                </div>
-                <span className={`aw-cw-pill ${agentConfig.configured ? 'ok' : 'warn'}`} style={{ padding: '2px 6px', fontSize: 9 }}>
-                  {agentConfig.configured ? 'CLAUDE ACTIVE' : 'API KEY NEEDED'}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className={`aw-ca-pill ${agentConfig.configured ? 'ok' : 'warn'}`} style={{ fontSize: 9.5 }}>
+                  {agentConfig.configured ? `GEMINI (${agentConfig.model})` : 'GEMINI_API_KEY NEEDED'}
                 </span>
+                {statusNote && (
+                  <span style={{ fontSize: 10.5, fontFamily: 'monospace', color: '#00D5FF' }}>{statusNote}</span>
+                )}
               </div>
+            </div>
 
-              <div style={{ padding: 12, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
-                {!agentMessages.length && (
-                  <div className="aw-cw-subcard" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ color: '#D0D0DC', lineHeight: 1.55 }}>
-                      Instruct Claude to inspect your local DaVinci Resolve instance and execute verified Resolve scripting operations on your machine.
-                    </div>
+            {/* Feed + Live Render Preview */}
+            <div style={{ padding: 14, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {/* Real Rendered Preview Window */}
+              {activePreviewPath && isPaired && (
+                <div className="aw-ca-subcard" style={{ borderColor: 'rgba(255,23,79,0.4)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, fontFamily: 'monospace', fontSize: 10.5 }}>
+                    <span style={{ color: '#FF174F' }}>LIVE SOFTWARE RENDER PREVIEW ({activePreviewPath})</span>
+                    <button
+                      type="button"
+                      onClick={() => executeOperationsOnLocalAgent([{ appId: 'blender', operation: 'open_in_gui' }])}
+                      className="aw-ca-btn-secondary"
+                      style={{ padding: '4px 9px', fontSize: 10 }}
+                    >
+                      <ExternalLink size={11} /> Open .blend in Blender
+                    </button>
+                  </div>
+                  <img
+                    src={`${agentUrl.replace(/\/$/, '')}/api/agent/file?project=${encodeURIComponent(projectSlug)}&path=${encodeURIComponent(activePreviewPath)}&token=${encodeURIComponent(agentToken)}&v=${previewNonce}`}
+                    alt="Real native application render output"
+                    style={{ width: '100%', maxHeight: 340, objectFit: 'contain', borderRadius: 6, background: '#030305' }}
+                  />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
                     {[
-                      'Launch DaVinci Resolve and check my active project',
-                      'Switch to the Color page and save the current project',
-                    ].map((preset) => (
+                      { label: 'Night Architectural Light', op: 'set_lighting_mood', params: { mood: 'night_architectural' } },
+                      { label: 'Golden Hour Light', op: 'set_lighting_mood', params: { mood: 'golden_hour' } },
+                      { label: 'Sandstone Palette', op: 'update_material_palette', params: { palette: 'sandstone' } },
+                      { label: 'Street Camera', op: 'set_camera_preset', params: { preset: 'street_level' } },
+                    ].map((f) => (
                       <button
-                        key={preset}
+                        key={f.label}
                         type="button"
-                        onClick={() => setAgentPrompt(preset)}
-                        className="aw-cw-btn-secondary"
-                        style={{ textAlign: 'left', justifyContent: 'flex-start', padding: '7px 9px' }}
+                        disabled={busy}
+                        onClick={() => executeOperationsOnLocalAgent([{ appId: 'blender', operation: f.op, params: f.params }])}
+                        className="aw-ca-btn-secondary"
+                        style={{ padding: '5px 9px', fontSize: 10 }}
                       >
-                        &ldquo;{preset}&rdquo;
+                        {f.label}
                       </button>
                     ))}
                   </div>
-                )}
+                </div>
+              )}
 
-                {agentMessages.map((m, idx) => (
-                  <div
-                    key={idx}
-                    className="aw-cw-subcard"
-                    style={
-                      m.role === 'user'
-                        ? { borderColor: 'rgba(255,23,79,0.35)', background: 'rgba(255,23,79,0.08)', marginLeft: 14 }
-                        : {}
-                    }
-                  >
-                    <div style={{ color: '#E8E8F2', lineHeight: 1.5 }}>{m.text}</div>
-                    {m.plan?.length > 0 && (
-                      <ul style={{ margin: '8px 0 0', paddingLeft: 16, color: '#92929B', fontSize: 11, fontFamily: 'monospace' }}>
-                        {m.plan.map((p, i) => (
-                          <li key={i}>{p}</li>
-                        ))}
-                      </ul>
-                    )}
-                    {m.executedResults?.length > 0 && (
-                      <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: 10.5, fontFamily: 'monospace' }}>
-                        {m.executedResults.map((er, i) => (
-                          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 5, color: er.ok ? '#34D399' : '#FF963D' }}>
-                            {er.ok ? <CheckCircle2 size={11} /> : <AlertTriangle size={11} />}
-                            {er.action}: {er.ok ? 'Verified' : er.error}
-                          </div>
-                        ))}
-                      </div>
-                    )}
+              {!messages.length && (
+                <div className="aw-ca-subcard" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 12.5, color: '#E0E0EA', lineHeight: 1.6 }}>
+                    Describe a creative build, attach reference files or 3D assets, and watch AW Creative Agent operate your locally installed software (starting with <strong>Blender 5.3.0</strong> and <strong>DaVinci Resolve 21.1.0</strong>).
                   </div>
-                ))}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => setPromptInput(BUILDING_TEST_PROMPT)}
+                      className="aw-ca-btn-secondary"
+                      style={{ textAlign: 'left' }}
+                    >
+                      Fill Phase 3 Test Prompt (Modern Indian Commercial Building)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!isPaired || busy}
+                      onClick={handleRunDirectBlenderBuild}
+                      className="aw-ca-btn-primary"
+                    >
+                      <Box size={13} /> Execute Verified Blender 5.3 Build Now
+                    </button>
+                  </div>
+                </div>
+              )}
 
-                {pendingDestructiveOps.length > 0 && (
-                  <div className="aw-cw-subcard" style={{ borderColor: 'rgba(255,150,61,0.55)', background: 'rgba(255,150,61,0.08)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#FF963D', fontFamily: 'monospace', fontSize: 11 }}>
-                      <AlertTriangle size={13} /> CONFIRM DESTRUCTIVE RESOLVE ACTION
+              {messages.map((msg, i) => (
+                <div
+                  key={i}
+                  className="aw-ca-subcard"
+                  style={msg.role === 'user' ? { borderColor: 'rgba(255,23,79,0.4)', background: 'rgba(255,23,79,0.08)', marginLeft: 32 } : {}}
+                >
+                  <div style={{ fontSize: 12.5, color: '#fff', lineHeight: 1.55 }}>{msg.text}</div>
+                  {msg.refs?.length > 0 && (
+                    <div style={{ marginTop: 5, fontFamily: 'monospace', fontSize: 10, color: '#00D5FF' }}>
+                      Assets: {msg.refs.join(', ')}
                     </div>
-                    <div style={{ fontSize: 11, color: '#fff' }}>
-                      {pendingDestructiveOps.map((op) => op.action).join(', ')}
+                  )}
+                  {msg.plan?.length > 0 && (
+                    <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontFamily: 'monospace', fontSize: 11, color: '#A0A0AC' }}>
+                      {msg.plan.map((st, idx) => (
+                        <li key={idx}>{st}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {msg.executed?.length > 0 && (
+                    <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)', fontFamily: 'monospace', fontSize: 11 }}>
+                      {msg.executed.map((ex, idx) => (
+                        <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6, color: ex.ok ? '#34D399' : '#FF963D' }}>
+                          {ex.ok ? <CheckCircle2 size={12} /> : <AlertTriangle size={12} />}
+                          {ex.operation}: {ex.ok ? `Success (${ex.blenderVersion || 'verified'})` : ex.error}
+                        </div>
+                      ))}
                     </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button type="button" onClick={handleConfirmDestructiveOps} className="aw-cw-btn-primary" style={{ padding: '6px 12px' }}>
-                        Confirm
-                      </button>
-                      <button type="button" onClick={() => setPendingDestructiveOps([])} className="aw-cw-btn-secondary" style={{ padding: '6px 12px' }}>
-                        Cancel
-                      </button>
-                    </div>
+                  )}
+                </div>
+              ))}
+
+              {pendingApprovals.length > 0 && (
+                <div className="aw-ca-subcard" style={{ borderColor: 'rgba(255,150,61,0.55)', background: 'rgba(255,150,61,0.1)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#FF963D', fontFamily: 'monospace', fontSize: 11 }}>
+                    <AlertTriangle size={13} /> APPROVAL REQUIRED FOR DESTRUCTIVE OPERATION
                   </div>
-                )}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ops = pendingApprovals.map((o) => ({ ...o, confirmed: true }));
+                        setPendingApprovals([]);
+                        await executeOperationsOnLocalAgent(ops);
+                      }}
+                      className="aw-ca-btn-primary"
+                    >
+                      Approve Execution
+                    </button>
+                    <button type="button" onClick={() => setPendingApprovals([])} className="aw-ca-btn-secondary">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Drag-and-Drop Asset Zone + Chat Prompt Bar */}
+            <div style={{ padding: 12, borderTop: '1px solid rgba(255,255,255,0.1)', background: '#07070B', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  handleUploadFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragging(false);
+                  handleUploadFiles(e.dataTransfer.files);
+                }}
+                className={`aw-ca-dropzone ${isDragging ? 'over' : ''}`}
+              >
+                <span>
+                  {uploadedRefs.length
+                    ? `Uploaded ${uploadedRefs.length} reference file(s): ${uploadedRefs.map((r) => r.filename).join(', ')}`
+                    : 'Drag & drop photos, textures, logos, video, audio or 3D (.glb/.obj) assets'}
+                </span>
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="aw-ca-btn-secondary" style={{ padding: '4px 10px', fontSize: 10 }}>
+                  <Upload size={11} /> Browse Files
+                </button>
               </div>
 
-              <form
-                onSubmit={handleSendAgentPrompt}
-                style={{ padding: 10, borderTop: '1px solid rgba(255,255,255,0.1)', background: '#07070B', display: 'flex', gap: 8 }}
-              >
+              <form onSubmit={handleSendTask} style={{ display: 'flex', gap: 8 }}>
                 <input
-                  value={agentPrompt}
-                  onChange={(e) => setAgentPrompt(e.target.value)}
-                  placeholder="Command local DaVinci Resolve..."
-                  className="aw-cw-input"
+                  value={promptInput}
+                  onChange={(e) => setPromptInput(e.target.value)}
+                  placeholder="Describe creative task for Blender, DaVinci Resolve, etc..."
+                  className="aw-ca-input"
                 />
-                <button
-                  type="submit"
-                  disabled={agentBusy || !agentPrompt.trim()}
-                  className="aw-cw-btn-primary"
-                  style={{ padding: '8px 14px' }}
-                >
-                  {agentBusy ? '...' : 'Run'}
+                <button type="submit" disabled={busy || !promptInput.trim()} className="aw-ca-btn-primary">
+                  <Send size={12} /> {busy ? 'Running...' : 'Execute'}
                 </button>
               </form>
-            </aside>
-          )}
+            </div>
+          </div>
+
+          {/* RIGHT PANEL: Selected Software, Task Plan, Pause/Stop Controls, Deliverables */}
+          <aside className="aw-ca-right">
+            <div className="aw-ca-subcard">
+              <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#FF174F', marginBottom: 4 }}>
+                TARGET APPLICATION
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{activeAppObj?.name || 'Blender'}</div>
+              <div style={{ fontSize: 11, color: '#92929B', marginTop: 3 }}>
+                Version: <strong style={{ color: '#fff' }}>{activeAppObj?.version || 'Not Installed'}</strong> • Ext: <code>{activeAppObj?.nativeExtension || '.blend'}</code>
+              </div>
+              <div style={{ marginTop: 6, fontSize: 11, fontFamily: 'monospace', color: isPaired ? '#34D399' : '#FF963D' }}>
+                Status: {isPaired ? `Connected (${agentHealth?.executionState?.status || 'idle'})` : 'Pair AW Local Agent'}
+              </div>
+            </div>
+
+            <div className="aw-ca-subcard">
+              <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B', marginBottom: 4 }}>
+                PROJECT WORKSPACE FOLDER
+              </div>
+              <div style={{ fontFamily: 'monospace', fontSize: 10.5, color: '#D0D0DF', wordBreak: 'break-all' }}>
+                {manifest?.projectDir || `~/AW_Creative_Projects/${projectSlug}`}
+              </div>
+            </div>
+
+            <div className="aw-ca-subcard">
+              <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#00D5FF', marginBottom: 8 }}>
+                EXECUTION CONTROLS
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                <button type="button" disabled={!isPaired} onClick={() => handleControl('resume')} className="aw-ca-btn-secondary" style={{ padding: '6px 4px', fontSize: 10 }}>
+                  <Play size={11} /> Resume
+                </button>
+                <button type="button" disabled={!isPaired} onClick={() => handleControl('pause')} className="aw-ca-btn-secondary" style={{ padding: '6px 4px', fontSize: 10 }}>
+                  <Pause size={11} /> Pause
+                </button>
+                <button type="button" disabled={!isPaired} onClick={() => handleControl('stop')} className="aw-ca-btn-secondary" style={{ padding: '6px 4px', fontSize: 10, color: '#FF6B8B' }}>
+                  <Square size={11} /> Stop
+                </button>
+              </div>
+            </div>
+
+            <div className="aw-ca-subcard">
+              <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#92929B', marginBottom: 6 }}>
+                TASK PLAN ({taskPlan.length} STEPS)
+              </div>
+              {!taskPlan.length ? (
+                <div style={{ fontSize: 11, color: '#92929B' }}>No active plan yet.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#D0D0DC' }}>
+                  {taskPlan.map((step, i) => (
+                    <div key={i}>{step}</div>
+                  ))}
+                </div>
+              )}
+              {(completedOps.length > 0 || failedOps.length > 0) && (
+                <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: 10.5, fontFamily: 'monospace' }}>
+                  <div style={{ color: '#34D399' }}>Completed Ops: {completedOps.length}</div>
+                  {failedOps.length > 0 && <div style={{ color: '#FF6B8B' }}>Failed Ops: {failedOps.length}</div>}
+                </div>
+              )}
+            </div>
+
+            <div className="aw-ca-subcard" style={{ flex: 1 }}>
+              <div style={{ fontFamily: 'monospace', fontSize: 10, color: '#34D399', marginBottom: 8 }}>
+                OUTPUT DELIVERABLES ({(manifest?.deliverables || []).length})
+              </div>
+              {!(manifest?.deliverables || []).length ? (
+                <div style={{ fontSize: 11, color: '#92929B' }}>
+                  Editable project files (.blend) and renders will appear here after execution.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  {(manifest.deliverables || []).map((d) => {
+                    const dlUrl = `${agentUrl.replace(/\/$/, '')}/api/agent/file?project=${encodeURIComponent(projectSlug)}&path=${encodeURIComponent(d.relativePath)}&token=${encodeURIComponent(agentToken)}`;
+                    return (
+                      <div key={d.relativePath} style={{ padding: '7px 9px', borderRadius: 6, background: '#0B0B11', border: '1px solid rgba(255,255,255,0.08)', fontSize: 11 }}>
+                        <div style={{ fontWeight: 600, color: '#fff', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.name}</div>
+                        <div style={{ fontSize: 9.5, fontFamily: 'monospace', color: '#92929B', marginTop: 2 }}>
+                          {d.app} • {((d.sizeBytes || 0) / 1024).toFixed(0)} KB
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                          <a href={dlUrl} download={d.name} className="aw-ca-btn-secondary" style={{ padding: '3px 8px', fontSize: 9.5, textDecoration: 'none' }}>
+                            <Download size={10} /> Save
+                          </a>
+                          {d.kind === 'native_project' && (
+                            <button
+                              type="button"
+                              onClick={() => executeOperationsOnLocalAgent([{ appId: 'blender', operation: 'open_in_gui' }])}
+                              className="aw-ca-btn-primary"
+                              style={{ padding: '3px 8px', fontSize: 9.5 }}
+                            >
+                              Open App
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
       </div>
     </section>

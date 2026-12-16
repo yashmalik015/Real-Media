@@ -1,27 +1,58 @@
 import crypto from 'node:crypto';
 import { id, now } from '../database.js';
 
-export const DAVINCI_APP_SPEC = {
-  appId: 'davinci-resolve',
-  name: 'DaVinci Resolve',
-  developer: 'Blackmagic Design',
-  tagline: 'Real Blackmagic Design DaVinci Resolve executing natively on your own Mac/PC, controlled cleanly from Assets Weber.',
-  category: 'Video Editing, Color Grading, VFX & Audio',
-  version: '21.1.0',
-  integrationState: 'integrated',
-  executionModel: 'local-user-workstation-connector',
-  defaultLocalEndpoint: 'http://127.0.0.1:4848',
-  supportedPlatforms: [
-    'macOS 15+ (Apple Silicon / Intel) via Assets Weber Creative Connector',
-  ],
-  installationNotes:
-    'Connects to DaVinci Resolve installed locally on your own computer. Video decoding, GPU effects, RAM cache and rendering use your local machine.',
-  licenseRequirements:
-    'Requires your own legitimately installed copy of DaVinci Resolve on your computer. Full external scripting API automation requires DaVinci Resolve Studio with Preferences > System > General > External scripting set to Local.',
-  visibility: 'public',
-  enabled: true,
-  sortOrder: 1,
-};
+export const CREATIVE_WORKSPACE_CATALOG = [
+  {
+    appId: 'blender',
+    name: 'Blender',
+    developer: 'Blender Foundation',
+    category: '3D Modeling, Architecture, Materials & Rendering',
+    nativeExtension: '.blend',
+    phaseStatus: 'active_phase_3',
+    executionModel: 'local-agent-controlled',
+    tagline: 'Builds editable 3D .blend scenes, PBR shaders, lighting, cameras & renders locally via Python bpy API.',
+  },
+  {
+    appId: 'davinci-resolve',
+    name: 'DaVinci Resolve',
+    developer: 'Blackmagic Design',
+    category: 'Video Editing, Color Grading & Post',
+    nativeExtension: '.drp',
+    phaseStatus: 'adapter_ready',
+    executionModel: 'local-agent-controlled',
+    tagline: 'Detects Resolve and controls Studio External Scripting projects, bins, pages & Deliver workflows.',
+  },
+  {
+    appId: 'premiere-pro',
+    name: 'Adobe Premiere Pro',
+    developer: 'Adobe',
+    category: 'Video Editing & Sequences',
+    nativeExtension: '.prproj',
+    phaseStatus: 'phase_5_roadmap',
+    executionModel: 'local-agent-controlled',
+    tagline: 'Planned Adobe UXP / sequence orchestration adapter.',
+  },
+  {
+    appId: 'after-effects',
+    name: 'Adobe After Effects',
+    developer: 'Adobe',
+    category: 'Motion Graphics & VFX',
+    nativeExtension: '.aep',
+    phaseStatus: 'phase_5_roadmap',
+    executionModel: 'local-agent-controlled',
+    tagline: 'Planned ExtendScript / aerender composition automation adapter.',
+  },
+  {
+    appId: 'houdini',
+    name: 'SideFX Houdini',
+    developer: 'SideFX',
+    category: 'Procedural 3D & Simulations',
+    nativeExtension: '.hip',
+    phaseStatus: 'phase_5_roadmap',
+    executionModel: 'local-agent-controlled',
+    tagline: 'Planned HOM Python procedural node-graph & render adapter.',
+  },
+];
 
 function hashToken(raw) {
   return crypto.createHash('sha256').update(String(raw || '')).digest('hex');
@@ -29,12 +60,13 @@ function hashToken(raw) {
 
 export function createWorkspaceService({ db }) {
   if (!db) {
-    throw new Error('MongoDB db instance required for Creative Workspace service.');
+    throw new Error('MongoDB db instance required for AW Creative Agent workspace service.');
   }
 
   const appsCol = db.collection('workspace_apps');
   const connectorsCol = db.collection('workspace_connectors');
   const pairingCodesCol = db.collection('workspace_pairing_codes');
+  const projectsCol = db.collection('workspace_projects');
   const agentLogsCol = db.collection('workspace_agent_logs');
 
   let seedPromise = null;
@@ -42,29 +74,20 @@ export function createWorkspaceService({ db }) {
   async function ensureSeededRegistry() {
     if (seedPromise) return seedPromise;
     seedPromise = (async () => {
-      // Remove any obsolete AW Studio replacement or roadmap placeholders
-      await appsCol.deleteMany({ appId: { $ne: 'davinci-resolve' } });
-
-      const existing = await appsCol.findOne({ appId: 'davinci-resolve' });
-      if (!existing) {
-        await appsCol.insertOne({
-          ...DAVINCI_APP_SPEC,
-          createdAt: now(),
-          updatedAt: now(),
-        });
-      } else if (existing.executionModel !== 'local-user-workstation-connector') {
+      const validIds = CREATIVE_WORKSPACE_CATALOG.map((a) => a.appId);
+      await appsCol.deleteMany({ appId: { $nin: validIds } });
+      for (let i = 0; i < CREATIVE_WORKSPACE_CATALOG.length; i += 1) {
+        const spec = CREATIVE_WORKSPACE_CATALOG[i];
         await appsCol.updateOne(
-          { appId: 'davinci-resolve' },
+          { appId: spec.appId },
           {
-            $set: {
-              ...DAVINCI_APP_SPEC,
-              updatedAt: now(),
-            },
-          }
+            $set: { ...spec, visibility: 'public', enabled: true, sortOrder: i + 1, updatedAt: now() },
+            $setOnInsert: { createdAt: now() },
+          },
+          { upsert: true }
         );
       }
     })();
-
     try {
       await seedPromise;
     } catch (err) {
@@ -76,121 +99,79 @@ export function createWorkspaceService({ db }) {
   return {
     ensureSeededRegistry,
 
-    async getAppsForUser(userId, { includeHidden = false } = {}) {
+    async getAppsCatalog({ includeHidden = false } = {}) {
       await ensureSeededRegistry();
-      const filter = includeHidden
-        ? { appId: 'davinci-resolve' }
-        : { appId: 'davinci-resolve', visibility: { $ne: 'hidden' } };
-      const [apps, userConnectors] = await Promise.all([
-        appsCol.find(filter).sort({ sortOrder: 1 }).toArray(),
-        userId ? connectorsCol.find({ userId, revoked: { $ne: true } }).toArray() : Promise.resolve([]),
-      ]);
-
-      return apps.map((app) => ({
-        ...app,
-        pairedConnectorCount: userConnectors.length,
-        userState: userConnectors.length > 0 ? 'paired_ready' : 'connector_required',
-      }));
+      const filter = includeHidden ? {} : { visibility: { $ne: 'hidden' } };
+      return appsCol.find(filter).sort({ sortOrder: 1 }).toArray();
     },
 
-    // Issue a short-lived user-scoped pairing code + direct loopback token so user can pair their Mac connector
-    async createPairingChallenge(userId, { deviceName = 'My Workstation' } = {}) {
+    async createPairingChallenge(userId, { deviceName = 'Workstation' } = {}) {
       const code = `AWP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-      const challenge = {
-        id: id('wspair'),
+      await pairingCodesCol.insertOne({
+        id: id('awpair'),
         userId,
         code,
-        deviceName: String(deviceName || 'My Workstation').trim().slice(0, 80),
+        deviceName: String(deviceName || 'Workstation').trim().slice(0, 80),
         used: false,
         expiresAt,
         createdAt: now(),
-      };
-      await pairingCodesCol.insertOne(challenge);
-      return {
-        pairingCode: code,
-        expiresAt,
-        deviceName: challenge.deviceName,
-      };
+      });
+      return { pairingCode: code, expiresAt };
     },
 
-    // Exchanges pairing code (called by local connector or browser) -> issues isolated connectorSecret bound strictly to userId
-    async completePairing({ code, deviceName = '', platform = 'macOS', appVersion = '' }) {
-      const cleanCode = String(code || '').trim().toUpperCase();
-      if (!cleanCode) throw new Error('Pairing code is required.');
-
-      const challenge = await pairingCodesCol.findOne({ code: cleanCode, used: false });
-      if (!challenge) {
-        throw new Error('Invalid or already-used pairing code.');
-      }
+    async completePairing({ code, deviceName = '', platform = 'macOS' }) {
+      const clean = String(code || '').trim().toUpperCase();
+      const challenge = await pairingCodesCol.findOne({ code: clean, used: false });
+      if (!challenge) throw new Error('Invalid or already-used pairing code.');
       if (new Date(challenge.expiresAt).getTime() < Date.now()) {
-        throw new Error('Pairing code has expired. Generate a fresh code inside Creative Workspace.');
+        throw new Error('Pairing code expired.');
       }
+      await pairingCodesCol.updateOne({ id: challenge.id }, { $set: { used: true, usedAt: now() } });
 
-      await pairingCodesCol.updateOne(
-        { id: challenge.id },
-        { $set: { used: true, usedAt: now() } }
-      );
-
-      const rawSecret = `awconn_${crypto.randomBytes(24).toString('hex')}`;
-      const connector = {
-        id: id('wsconn'),
+      const rawToken = `awagent_${crypto.randomBytes(24).toString('hex')}`;
+      const conn = {
+        id: id('awconn'),
         userId: challenge.userId,
-        deviceName: String(deviceName || challenge.deviceName || 'Local Mac').trim().slice(0, 80),
-        platform: String(platform || 'macOS').slice(0, 40),
-        resolveVersion: String(appVersion || '').slice(0, 40),
-        secretHash: hashToken(rawSecret),
+        deviceName: String(deviceName || challenge.deviceName || 'Local Computer').slice(0, 80),
+        platform: String(platform || 'macOS').slice(0, 50),
+        secretHash: hashToken(rawToken),
         revoked: false,
         pairedAt: now(),
         lastSeenAt: now(),
       };
-      await connectorsCol.insertOne(connector);
-
+      await connectorsCol.insertOne(conn);
       return {
-        connectorId: connector.id,
-        userId: connector.userId,
-        deviceName: connector.deviceName,
-        connectorToken: rawSecret,
-        pairedAt: connector.pairedAt,
+        connectorId: conn.id,
+        deviceName: conn.deviceName,
+        connectorToken: rawToken,
+        pairedAt: conn.pairedAt,
       };
     },
 
-    // Allows authenticated user in browser to mint a direct connector token for quick 1-click local setup
-    async issueDirectConnectorToken(userId, { deviceName = 'Local Workstation', platform = 'macOS' } = {}) {
-      const rawSecret = `awconn_${crypto.randomBytes(24).toString('hex')}`;
-      const connector = {
-        id: id('wsconn'),
+    async issueDirectToken(userId, { deviceName = 'Local Workstation', platform = 'macOS' } = {}) {
+      const rawToken = `awagent_${crypto.randomBytes(24).toString('hex')}`;
+      const conn = {
+        id: id('awconn'),
         userId,
-        deviceName: String(deviceName || 'Local Workstation').trim().slice(0, 80),
-        platform: String(platform || 'macOS').slice(0, 40),
-        secretHash: hashToken(rawSecret),
+        deviceName: String(deviceName || 'Local Workstation').slice(0, 80),
+        platform: String(platform || 'macOS').slice(0, 50),
+        secretHash: hashToken(rawToken),
         revoked: false,
         pairedAt: now(),
         lastSeenAt: now(),
       };
-      await connectorsCol.insertOne(connector);
+      await connectorsCol.insertOne(conn);
       return {
-        connectorId: connector.id,
-        deviceName: connector.deviceName,
-        connectorToken: rawSecret,
-        pairedAt: connector.pairedAt,
+        connectorId: conn.id,
+        deviceName: conn.deviceName,
+        connectorToken: rawToken,
+        pairedAt: conn.pairedAt,
       };
-    },
-
-    async verifyConnectorToken(connectorToken) {
-      if (!connectorToken) return null;
-      const secretHash = hashToken(connectorToken);
-      const doc = await connectorsCol.findOne({ secretHash, revoked: { $ne: true } });
-      if (!doc) return null;
-      await connectorsCol.updateOne({ id: doc.id }, { $set: { lastSeenAt: now() } });
-      return doc;
     },
 
     async listUserConnectors(userId) {
-      const rows = await connectorsCol
-        .find({ userId, revoked: { $ne: true } })
-        .sort({ pairedAt: -1 })
-        .toArray();
+      const rows = await connectorsCol.find({ userId, revoked: { $ne: true } }).sort({ pairedAt: -1 }).toArray();
       return rows.map(({ secretHash: _omit, ...safe }) => safe);
     },
 
@@ -198,19 +179,38 @@ export function createWorkspaceService({ db }) {
       const doc = await connectorsCol.findOne({ id: connectorId });
       if (!doc) return { revoked: false };
       if (doc.userId !== userId) throw new Error('FORBIDDEN_CONNECTOR');
-      await connectorsCol.updateOne(
-        { id: connectorId, userId },
-        { $set: { revoked: true, revokedAt: now() } }
-      );
+      await connectorsCol.updateOne({ id: connectorId, userId }, { $set: { revoked: true, revokedAt: now() } });
       return { revoked: true, id: connectorId };
     },
 
+    async listUserProjects(userId) {
+      return projectsCol.find({ userId }).sort({ updatedAt: -1 }).limit(60).toArray();
+    },
+
+    async saveProjectRecord(userId, payload = {}) {
+      const projId = String(payload.id || id('awproj')).trim();
+      const doc = {
+        id: projId,
+        userId,
+        slug: String(payload.slug || projId).slice(0, 80),
+        name: String(payload.name || 'Untitled Creative Project').slice(0, 140),
+        appId: String(payload.appId || 'blender'),
+        localManifest: payload.localManifest || null,
+        messagesCount: Number(payload.messagesCount || 0),
+        deliverables: Array.isArray(payload.deliverables) ? payload.deliverables.slice(0, 30) : [],
+        updatedAt: now(),
+      };
+      await projectsCol.updateOne({ id: projId, userId }, { $set: doc, $setOnInsert: { createdAt: now() } }, { upsert: true });
+      return projectsCol.findOne({ id: projId, userId });
+    },
+
+    async deleteProjectRecord(userId, projId) {
+      await projectsCol.deleteOne({ id: projId, userId });
+      return { deleted: true, id: projId };
+    },
+
     async logAgentAction(entry) {
-      await agentLogsCol.insertOne({
-        id: id('wslog'),
-        ...entry,
-        createdAt: now(),
-      });
+      await agentLogsCol.insertOne({ id: id('awlog'), ...entry, createdAt: now() });
     },
 
     async listAgentLogs(userId, limit = 40) {
@@ -220,8 +220,8 @@ export function createWorkspaceService({ db }) {
     async updateAdminApp(appId, patch = {}) {
       await ensureSeededRegistry();
       const allowed = {};
-      for (const key of ['name', 'tagline', 'version', 'installationNotes', 'licenseRequirements', 'visibility', 'enabled', 'sortOrder']) {
-        if (patch[key] !== undefined) allowed[key] = patch[key];
+      for (const k of ['name', 'tagline', 'category', 'phaseStatus', 'visibility', 'enabled']) {
+        if (patch[k] !== undefined) allowed[k] = patch[k];
       }
       allowed.updatedAt = now();
       await appsCol.updateOne({ appId }, { $set: allowed });
