@@ -924,7 +924,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     const uploadId = (req.body.uploadId || '').replace(/[^a-zA-Z0-9_\-]/g, '')
     const chunkIndex = parseInt(req.body.chunkIndex, 10)
     const totalChunks = parseInt(req.body.totalChunks, 10)
-    const filename = (req.body.filename || 'video.mp4').replace(/[^\w.\-() ]+/g, '_')
+    const filename = (req.body.filename || 'video.mp4').trim().replace(/\s+/g, '-').replace(/[^\w.\-()]+/g, '_')
     const folder = (req.body.folder || 'courses/videos').replace(/[^a-zA-Z0-9_\-/]/g, '')
 
     if (!uploadId || isNaN(chunkIndex) || isNaN(totalChunks) || totalChunks <= 0) {

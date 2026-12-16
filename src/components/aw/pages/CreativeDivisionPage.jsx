@@ -1,11 +1,12 @@
 import { lazy, useState } from 'react';
 import {
-  ArrowRight, Gamepad2, Film, Layers, Sparkles, Play, Box, Wand2, ExternalLink,
+  ArrowRight, Gamepad2, Film, Layers, Sparkles, Wand2, ExternalLink,
 } from 'lucide-react';
-import { getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
+import { mediaUrl } from '../../../api.js';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
 import { CustomEnquiryForm } from '../CustomEnquiryModal.jsx';
+import { ProductMockupCover } from '../ProductMockupCover.jsx';
 
 const CreativeScene3D = lazy(() => import('../../three/CreativeScene3D.jsx'));
 
@@ -294,7 +295,6 @@ export function CreativeDivisionPage({
           {filteredProducts.length > 0 ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 20 }}>
               {filteredProducts.map((item) => {
-                const thumb = item.thumbnailUrl || item.logo;
                 const priceText = item.pricingType === 'fixed' && Number(item.price) > 0
                   ? `₹${Number(item.price).toLocaleString('en-IN')}`
                   : 'Custom License';
@@ -304,40 +304,7 @@ export function CreativeDivisionPage({
                     style={{ overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column' }}
                     onClick={() => onOpenProduct ? onOpenProduct(item) : onNavigate('product-detail', `/products/${item.slug || item.id}`)}
                   >
-                    <div style={{ aspectRatio: '16 / 10', background: '#0B0B11', position: 'relative' }}>
-                      {thumb ? (
-                        <img
-                          src={isGoogleDriveUrl(thumb) ? getGoogleDriveThumbnailUrl(thumb) : mediaUrl(thumb)}
-                          alt={item.title}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                      ) : (
-                        <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: '#555562' }}>
-                          <Box size={34} />
-                        </div>
-                      )}
-                      {item.videoUrl && (
-                        <span
-                          style={{
-                            position: 'absolute',
-                            right: 12,
-                            bottom: 12,
-                            padding: '5px 10px',
-                            borderRadius: 5,
-                            background: 'rgba(5,5,8,0.82)',
-                            border: '1px solid rgba(255,23,79,0.45)',
-                            color: '#fff',
-                            fontFamily: 'var(--aw-font-mono)',
-                            fontSize: '0.66rem',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                          }}
-                        >
-                          <Play size={11} /> PREVIEW
-                        </span>
-                      )}
-                    </div>
+                    <ProductMockupCover product={item} height={220} />
                     <div style={{ padding: 20, flex: 1, display: 'flex', flexDirection: 'column' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                         <TechnicalTag tone="red">{item.category || 'Creative Tech'}</TechnicalTag>

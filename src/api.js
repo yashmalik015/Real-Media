@@ -573,14 +573,18 @@ export function getGoogleDriveThumbnailUrl(url, size = 'w1280') {
   return id ? `https://drive.google.com/thumbnail?id=${id}&sz=${size}` : ''
 }
 
+function safeEncodeUri(raw) {
+  return String(raw).replace(/[^%]+|%(?![0-9A-Fa-f]{2})/g, (seg) => encodeURI(seg))
+}
+
 export function mediaUrl(url) {
   if (!url) return ''
-  if (url.startsWith('http')) return encodeURI(url)
+  if (url.startsWith('http')) return safeEncodeUri(url)
   let cleanUrl = url
   if (cleanUrl.startsWith('/src/assets/')) {
     cleanUrl = cleanUrl.replace(/^\/src\/assets\//, '/assets/')
   }
-  return `${API_BASE}${encodeURI(cleanUrl)}`
+  return `${API_BASE}${safeEncodeUri(cleanUrl)}`
 }
 
 /**

@@ -2,7 +2,7 @@ import { lazy, useEffect, useState } from 'react';
 import {
   ArrowRight, ArrowLeft, ExternalLink, Play, Calendar, Layers, X, Sparkles, FolderGit2,
 } from 'lucide-react';
-import { api, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
+import { api, getGoogleDrivePreviewUrl, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
@@ -85,19 +85,22 @@ export function WorkPage({
   const filteredItems = items.filter((item) => matchesWorkFilter(item, filter));
 
   const renderCaseStudyMedia = (project) => {
+    const rawMedia = project.mediaUrl || project.videoUrl || '';
     const isVideo =
       project.mediaType === 'video' ||
-      (project.mediaUrl && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(project.mediaUrl));
-    if (isVideo && project.mediaUrl) {
-      return isGoogleDriveUrl(project.mediaUrl) ? (
+      Boolean(project.videoUrl) ||
+      (rawMedia && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(rawMedia));
+    if (isVideo && rawMedia) {
+      return isGoogleDriveUrl(rawMedia) ? (
         <iframe
-          src={project.mediaUrl.includes('/preview') ? project.mediaUrl : project.mediaUrl.replace('/view', '/preview')}
+          src={getGoogleDrivePreviewUrl(rawMedia)}
           title={project.title}
           style={{ width: '100%', height: '100%', border: 'none' }}
-          allow="autoplay"
+          allow="autoplay; fullscreen"
+          allowFullScreen
         />
       ) : (
-        <FuturisticVideoPlayer src={mediaUrl(project.mediaUrl)} title={project.title} />
+        <FuturisticVideoPlayer src={mediaUrl(rawMedia)} title={project.title} />
       );
     }
     const imgSrc = project.thumbnailUrl || project.mediaUrl;

@@ -225,7 +225,12 @@ export function ProductDetailPage({
                     allowFullScreen
                   />
                 ) : (
-                  <FuturisticVideoPlayer src={mediaUrl(product.videoUrl)} title={product.name || product.title} autoPlay />
+                  <FuturisticVideoPlayer
+                    src={mediaUrl(product.videoUrl)}
+                    title={product.name || product.title}
+                    autoPlay
+                    style={{ width: '100%', height: '100%', aspectRatio: '16 / 10', borderRadius: 0, border: 'none' }}
+                  />
                 )
               ) : activeImg ? (
                 <img

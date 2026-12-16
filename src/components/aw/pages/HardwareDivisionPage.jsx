@@ -2,10 +2,10 @@ import { lazy } from 'react';
 import {
   ArrowRight, Cpu, CircuitBoard, Radio, ShieldAlert, FileText, Sparkles, Clock,
 } from 'lucide-react';
-import { getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
 import { CustomEnquiryForm } from '../CustomEnquiryModal.jsx';
+import { ProductMockupCover } from '../ProductMockupCover.jsx';
 
 const GPUDisassemblyScene3D = lazy(() => import('../../three/GPUDisassemblyScene3D.jsx'));
 
@@ -109,7 +109,6 @@ export function HardwareDivisionPage({
           {hardwareProducts.length > 0 ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: 20 }}>
               {hardwareProducts.map((item) => {
-                const thumb = item.thumbnailUrl || item.logo;
                 const priceText = item.pricingType === 'fixed' && Number(item.price) > 0
                   ? `₹${Number(item.price).toLocaleString('en-IN')}`
                   : 'Custom Quote';
@@ -119,19 +118,7 @@ export function HardwareDivisionPage({
                     style={{ overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column' }}
                     onClick={() => onOpenProduct ? onOpenProduct(item) : onNavigate('product-detail', `/products/${item.slug || item.id}`)}
                   >
-                    <div style={{ aspectRatio: '16 / 10', background: '#0B0B11' }}>
-                      {thumb ? (
-                        <img
-                          src={isGoogleDriveUrl(thumb) ? getGoogleDriveThumbnailUrl(thumb) : mediaUrl(thumb)}
-                          alt={item.title}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                      ) : (
-                        <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: '#555562' }}>
-                          <Cpu size={36} />
-                        </div>
-                      )}
-                    </div>
+                    <ProductMockupCover product={item} height={220} />
                     <div style={{ padding: 20, flex: 1, display: 'flex', flexDirection: 'column' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                         <TechnicalTag tone="red">{item.category || 'Hardware'}</TechnicalTag>

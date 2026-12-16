@@ -52,7 +52,7 @@ export function FuturisticVideoPlayer({
   const [duration, setDuration] = useState(() => parseDuration(initialDuration));
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [volume, setVolume] = useState(1);
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(Boolean(autoPlay));
   const [playbackRate, setPlaybackRate] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
@@ -428,6 +428,7 @@ export function FuturisticVideoPlayer({
         playsInline
         preload="metadata"
         autoPlay={autoPlay}
+        muted={isMuted}
         onClick={togglePlay}
         onLoadedMetadata={() => {
           if (videoRef.current) {

@@ -125,9 +125,19 @@ app.use('/api/auth', authRateLimiter)
 // Progressive HTTP 206 Partial Content streaming for uploaded video playback (Express 5 compatible)
 app.use('/uploads', (req, res, next) => {
   if (req.method !== 'GET') return next()
-  const relPath = req.path ? decodeURIComponent(req.path.replace(/^\//, '')) : ''
+  let relPath = req.path ? decodeURIComponent(req.path.replace(/^\//, '')) : ''
   if (!relPath) return next()
-  const filePath = path.join(uploadsDirectory(), relPath)
+  let filePath = path.join(uploadsDirectory(), relPath)
+  if (!fs.existsSync(filePath) && relPath.includes('%')) {
+    try {
+      const twiceDecoded = decodeURIComponent(relPath)
+      const altPath = path.join(uploadsDirectory(), twiceDecoded)
+      if (fs.existsSync(altPath)) {
+        relPath = twiceDecoded
+        filePath = altPath
+      }
+    } catch { /* ignore malformed escapes */ }
+  }
   if (!fs.existsSync(filePath)) return next()
 
   const ext = path.extname(filePath).toLowerCase()
