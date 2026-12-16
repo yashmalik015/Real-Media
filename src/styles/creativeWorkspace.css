@@ -1,0 +1,286 @@
+/* Assets Weber — Real DaVinci Resolve Creative Workspace Layout */
+
+.aw-cw-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #050505;
+  color: #ffffff;
+  padding: 108px 22px 48px;
+  box-sizing: border-box;
+}
+
+.aw-cw-container {
+  max-width: 1480px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.aw-cw-card {
+  background: #0a0a0e;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.aw-cw-eyebrow {
+  display: inline-block;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #ff174f;
+}
+
+.aw-cw-h1 {
+  margin: 10px 0 10px;
+  font-family: 'Bebas Neue', 'Space Grotesk', sans-serif;
+  font-size: clamp(2.4rem, 5vw, 4rem);
+  line-height: 0.96;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+}
+
+.aw-cw-lead {
+  margin: 0;
+  color: #a0a0ac;
+  font-size: 0.96rem;
+  line-height: 1.65;
+  max-width: 820px;
+}
+
+.aw-cw-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #ff174f;
+  color: #ffffff;
+  border: 1px solid #ff174f;
+  border-radius: 8px;
+  padding: 10px 18px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.aw-cw-btn-primary:hover:not(:disabled) {
+  background: #df1143;
+  transform: translateY(-1px);
+}
+
+.aw-cw-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.aw-cw-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: #0d0d13;
+  color: #e4e4ec;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  padding: 8px 13px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease;
+}
+
+.aw-cw-btn-secondary:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.36);
+  color: #ffffff;
+}
+
+.aw-cw-btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.aw-cw-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.aw-cw-subcard {
+  background: #06060a;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 9px;
+  padding: 14px;
+}
+
+/* ── Authenticated Real DaVinci Workspace Shell ── */
+.aw-cw-topbar {
+  background: #0a0a0e;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aw-cw-shell {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
+  flex: 1;
+}
+
+.aw-cw-left {
+  width: 340px;
+  flex-shrink: 0;
+  background: #0a0a0e;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.aw-cw-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  background: #060609;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.aw-cw-tab {
+  padding: 11px 8px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: #92929b;
+  background: transparent;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.aw-cw-tab.active {
+  color: #ff174f;
+  background: rgba(255, 23, 79, 0.1);
+  border-bottom-color: #ff174f;
+}
+
+.aw-cw-center {
+  flex: 1;
+  min-width: 0;
+  background: #0a0a0e;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.aw-cw-stage {
+  position: relative;
+  width: 100%;
+  min-height: 440px;
+  background: #040406;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  outline: none;
+}
+
+.aw-cw-stage:focus {
+  border-color: #ff174f;
+}
+
+.aw-cw-right {
+  width: 320px;
+  flex-shrink: 0;
+  background: #0a0a0e;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: 700px;
+}
+
+.aw-cw-input {
+  width: 100%;
+  background: #060609;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #ffffff;
+  font-size: 12px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.aw-cw-input:focus {
+  border-color: #ff174f;
+}
+
+.aw-cw-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #060609;
+  color: #a0a0ac;
+}
+
+.aw-cw-pill.ok {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.1);
+  color: #34d399;
+}
+
+.aw-cw-pill.warn {
+  border-color: rgba(255, 150, 61, 0.45);
+  background: rgba(255, 150, 61, 0.1);
+  color: #ff963d;
+}
+
+.aw-cw-pill.red {
+  border-color: rgba(255, 23, 79, 0.45);
+  background: rgba(255, 23, 79, 0.12);
+  color: #ff174f;
+}
+
+.aw-cw-codeblock {
+  background: #040407;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 11px;
+  color: #00d5ff;
+  word-break: break-all;
+}
+
+@media (max-width: 1140px) {
+  .aw-cw-shell {
+    flex-direction: column;
+  }
+  .aw-cw-left,
+  .aw-cw-right {
+    width: 100%;
+    max-height: none;
+  }
+}

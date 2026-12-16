@@ -1,17 +1,28 @@
-import { davinciAdapter } from './adapters/DaVinciResolveAdapter.js';
-import { getUserWorkspaceDir, listUserWorkspaceFiles } from './userStorage.js';
-
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
 
-const DESTRUCTIVE_ACTIONS = new Set([
-  'delete_project_file',
-  'overwrite_export',
-  'remove_media',
-  'close_unsaved_project',
-  'quit',
+const DESTRUCTIVE_RESOLVE_ACTIONS = new Set([
+  'delete_project',
+  'overwrite_render',
+  'remove_media_pool_clips',
+  'quit_resolve',
 ]);
 
-// Conservative pricing map ($ per 1M input/output tokens) for tracking estimates only
+const ALLOWED_RESOLVE_ACTIONS = new Set([
+  'launch_resolve',
+  'focus_resolve',
+  'open_page',
+  'create_project',
+  'load_project',
+  'save_project',
+  'import_media',
+  'create_timeline',
+  'append_clips_to_timeline',
+  'import_subtitle',
+  'set_render_preset',
+  'start_render',
+  ...DESTRUCTIVE_RESOLVE_ACTIONS,
+]);
+
 const MODEL_PRICING = {
   'claude-sonnet-4-20250514': { inputPerM: 3.0, outputPerM: 15.0 },
   'claude-3-7-sonnet-20250219': { inputPerM: 3.0, outputPerM: 15.0 },
@@ -25,9 +36,10 @@ export function getAgentConfigStatus() {
     configured: Boolean(apiKey),
     provider: 'anthropic-claude-platform',
     model,
+    executionLocation: 'backend-api-key-only',
     note: apiKey
-      ? 'Anthropic API key detected on backend.'
-      : 'Set ANTHROPIC_API_KEY in backend environment to enable live Assets Weber Creative Agent reasoning.',
+      ? 'Anthropic API key configured on backend for local DaVinci Resolve agent planning.'
+      : 'Set ANTHROPIC_API_KEY in Hostinger backend environment to activate live Claude Resolve control.',
   };
 }
 
@@ -38,173 +50,165 @@ function estimateCostUsd(model, usage = {}) {
   return Number((inCost + outCost).toFixed(6));
 }
 
+function sanitizeResolveState(state = {}) {
+  return {
+    connectorConnected: Boolean(state?.connectorConnected),
+    installed: Boolean(state?.installed),
+    bundlePath: String(state?.bundlePath || ''),
+    version: String(state?.version || ''),
+    running: Boolean(state?.running),
+    externalScriptingAvailable: Boolean(state?.externalScriptingAvailable),
+    scriptingNote: String(state?.scriptingNote || ''),
+    activePage: state?.activePage || null,
+    currentProject: state?.currentProject || null,
+    projects: Array.isArray(state?.projects) ? state.projects.slice(0, 60) : [],
+    mediaPoolCount: Number(state?.mediaPoolCount || 0),
+    mediaPoolItems: Array.isArray(state?.mediaPoolItems) ? state.mediaPoolItems.slice(0, 80) : [],
+    currentTimeline: state?.currentTimeline || null,
+    renderJobs: Array.isArray(state?.renderJobs) ? state.renderJobs.slice(0, 20) : [],
+    permissions: state?.permissions || { screenRecordingGranted: false, accessibilityGranted: false },
+  };
+}
+
 export async function runCreativeAgentTurn({
   userId,
-  sessionId = null,
-  projectId = '',
+  connectorId = '',
   prompt,
+  resolveState = {},
   workspaceService,
-  executeSafeActions = false,
 }) {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) throw new Error('Prompt is required.');
 
-  const [resolveState, filesInfo] = await Promise.all([
-    davinciAdapter.getApplicationState().catch((e) => ({ running: false, error: e.message })),
-    Promise.resolve(listUserWorkspaceFiles(userId, projectId)),
-  ]);
-
-  const capabilities = davinciAdapter.reportCapabilities();
+  const inspectedState = sanitizeResolveState(resolveState);
   const cfg = getAgentConfigStatus();
 
   if (!cfg.configured) {
-    const result = {
-      configured: false,
-      model: cfg.model,
-      reply:
-        'Anthropic Claude API (`ANTHROPIC_API_KEY`) is not configured on the backend server yet. I inspected your live workspace and DaVinci Resolve state honestly below without faking edits.',
-      inspectedState: resolveState,
-      workspaceFileCount: filesInfo.files.length,
-      plan: [
-        'Inspect DaVinci Resolve process & scripting status',
-        'Verify user-isolated project media files',
-        'Configure ANTHROPIC_API_KEY on backend to activate Claude planning & brokered execution',
-      ],
-      safeActions: [],
-      pendingConfirmations: [],
-      executedResults: [],
-      usage: { inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 },
-    };
+    const plan = [
+      `Checked local Resolve status: installed=${inspectedState.installed ? 'Yes' : 'No'}, running=${inspectedState.running ? 'Yes' : 'No'}, externalScripting=${inspectedState.externalScriptingAvailable ? 'Active' : 'Unavailable'}`,
+      inspectedState.currentProject
+        ? `Active Project: "${inspectedState.currentProject}" (${inspectedState.mediaPoolCount} clips in Media Pool)`
+        : 'No active DaVinci Resolve project detected via External Scripting.',
+      'Configure ANTHROPIC_API_KEY in backend environment to enable Claude multi-step Resolve automation.',
+    ];
+    const reply =
+      'Anthropic Claude API (`ANTHROPIC_API_KEY`) is not configured on the backend yet. I inspected your real local DaVinci Resolve connector state below without pretending edits happened.';
     await workspaceService.logAgentAction({
       userId,
-      sessionId,
-      projectId,
+      connectorId,
       prompt: cleanPrompt,
       configured: false,
-      resultSummary: result.reply,
+      summary: reply,
     });
-    return result;
+    return {
+      configured: false,
+      model: cfg.model,
+      reply,
+      inspectedState,
+      plan,
+      safeOperations: [],
+      pendingConfirmations: [],
+      usage: { inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 },
+    };
   }
 
-  const systemInstruction = `You are ASSETS WEBER CREATIVE AGENT, embedded inside Assets Weber Creative Workspace to assist authenticated creators operating Blackmagic Design DaVinci Resolve.
+  const systemInstruction = `You are ASSETS WEBER CREATIVE AGENT, helping an authenticated creator operate their REAL local installation of Blackmagic Design DaVinci Resolve via the Assets Weber Creative Connector running on their computer.
 
 STRICT TRUTHFULNESS & SAFETY RULES:
-1. NEVER pretend an edit, color grade, render, or subtitle operation completed unless the software actually executed it.
-2. Only propose brokered Resolve scripting actions from this exact allowlist:
-   - "list_projects" ({})
-   - "open_page" ({ "page": "media"|"cut"|"edit"|"fusion"|"color"|"fairlight"|"deliver" })
-   - "create_project" ({ "name": "..." })
-   - "load_project" ({ "name": "..." })
-   - "save_project" ({})
-   - "export_project" ({ "name": "..." })
-   - "import_media" ({ "filePaths": [...] })
-   - "quit" ({}) [DESTRUCTIVE - MUST ASK CONFIRMATION]
-3. Mark any destructive action (deleting files, overwriting exports, removing media, closing unsaved work, quitting) inside "pendingConfirmations".
-4. Note honestly which visual actions (fine color wheels, Magic Mask, timeline blade cuts) require the user to interact via the live streamed Resolve UI or await future scripting hooks.
+1. NEVER claim an operation succeeded before the local connector executes and confirms it. Describe operations you are dispatching to the local connector.
+2. Check "inspectedState.externalScriptingAvailable". If DaVinci Resolve is not running yet, you may propose "launch_resolve" first. If externalScriptingAvailable is false even while Resolve is running (e.g. Free edition or External Scripting not enabled in Preferences > System > General > Local), state that limitation clearly and only propose supported window/launch actions.
+3. Propose ONLY actions from this exact allowlist:
+   - "launch_resolve": {}
+   - "focus_resolve": {}
+   - "open_page": { "page": "media"|"cut"|"edit"|"fusion"|"color"|"fairlight"|"deliver" }
+   - "create_project": { "name": string }
+   - "load_project": { "name": string }
+   - "save_project": {}
+   - "import_media": { "filePaths": string[] }
+   - "create_timeline": { "name": string, "clipNames"?: string[] }
+   - "append_clips_to_timeline": { "clipNames"?: string[] }
+   - "import_subtitle": { "filePath": string }
+   - "set_render_preset": { "presetName"?: string, "format"?: string, "codec"?: string, "targetDir"?: string, "customName"?: string, "width"?: number, "height"?: number }
+   - "start_render": {}
+   - Destructive (always requires user confirmation): "delete_project" ({ "name" }), "overwrite_render" ({ "targetDir", "customName" }), "remove_media_pool_clips" ({ "clipNames": string[] }), "quit_resolve" ({})
 
-Respond STRICTLY in valid JSON matching:
+Respond STRICTLY as valid JSON:
 {
-  "reply": "Clear concise summary for the user",
-  "plan": ["Step 1...", "Step 2..."],
-  "safeActions": [{"action": "open_page", "params": {"page": "color"}, "reason": "..."}],
-  "pendingConfirmations": [{"action": "...", "params": {}, "warning": "..."}],
-  "uiGuidance": "What must be performed interactively inside streamed Resolve UI if scripting API cannot execute it directly"
+  "reply": "Clear explanation referencing inspected local Resolve state and what actions are proposed.",
+  "plan": ["Step 1", "Step 2"],
+  "operations": [
+    { "action": "open_page", "params": { "page": "deliver" }, "reason": "Switch to Deliver page before setting export options" }
+  ]
 }`;
 
-  const userContextMessage = JSON.stringify({
-    userRequest: cleanPrompt,
-    resolveState,
-    capabilities,
-    availableProjectFiles: filesInfo.files.slice(0, 40).map((f) => ({
-      name: f.name,
-      relativePath: f.relativePath,
-      size: f.size,
-      folder: f.folder,
-    })),
-  });
+  const userMessage = `LOCAL DAVINCI RESOLVE STATE (FROM USER'S CONNECTOR):\n${JSON.stringify(inspectedState, null, 2)}\n\nUSER INSTRUCTION:\n${cleanPrompt}`;
 
   const apiRes = await fetch(ANTHROPIC_API_URL, {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/json',
+      'content-type': 'application/json',
       'x-api-key': process.env.ANTHROPIC_API_KEY,
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
       model: cfg.model,
-      max_tokens: 1200,
+      max_tokens: 1400,
       system: systemInstruction,
-      messages: [{ role: 'user', content: userContextMessage }],
+      messages: [{ role: 'user', content: userMessage }],
     }),
   });
 
-  const rawJson = await apiRes.json().catch(() => ({}));
+  const apiJson = await apiRes.json().catch(() => ({}));
   if (!apiRes.ok) {
-    throw new Error(rawJson.error?.message || `Anthropic API returned ${apiRes.status}`);
+    throw new Error(apiJson?.error?.message || `Anthropic API returned ${apiRes.status}`);
   }
 
-  const rawText = rawJson.content?.map((c) => c.text || '').join('\n') || '{}';
-  let parsed = {};
+  const rawText = (apiJson?.content || [])
+    .filter((b) => b.type === 'text')
+    .map((b) => b.text)
+    .join('\n')
+    .trim();
+
+  let parsed = { reply: rawText, plan: [], operations: [] };
   try {
-    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-    parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawText);
+    const match = rawText.match(/\{[\s\S]*\}/);
+    if (match) parsed = JSON.parse(match[0]);
   } catch {
-    parsed = {
-      reply: rawText,
-      plan: [],
-      safeActions: [],
-      pendingConfirmations: [],
-      uiGuidance: '',
-    };
+    parsed = { reply: rawText, plan: [], operations: [] };
   }
 
-  const safeActions = Array.isArray(parsed.safeActions)
-    ? parsed.safeActions.filter((a) => a && !DESTRUCTIVE_ACTIONS.has(a.action))
-    : [];
-  const pendingConfirmations = Array.isArray(parsed.pendingConfirmations) ? parsed.pendingConfirmations : [];
-
-  const executedResults = [];
-  if (executeSafeActions && safeActions.length > 0 && resolveState.running && resolveState.scriptingAvailable) {
-    const userRoot = getUserWorkspaceDir(userId);
-    for (const step of safeActions.slice(0, 5)) {
-      try {
-        const execRes = await davinciAdapter.executeBrokeredAction(step.action, step.params || {}, userRoot);
-        executedResults.push({ action: step.action, ok: true, result: execRes });
-      } catch (err) {
-        executedResults.push({ action: step.action, ok: false, error: err.message });
-      }
-    }
-  }
+  const rawOps = Array.isArray(parsed.operations) ? parsed.operations : [];
+  const validOps = rawOps.filter((op) => ALLOWED_RESOLVE_ACTIONS.has(op?.action));
+  const safeOperations = validOps.filter((op) => !DESTRUCTIVE_RESOLVE_ACTIONS.has(op.action));
+  const pendingConfirmations = validOps.filter((op) => DESTRUCTIVE_RESOLVE_ACTIONS.has(op.action));
 
   const usage = {
-    inputTokens: rawJson.usage?.input_tokens || 0,
-    outputTokens: rawJson.usage?.output_tokens || 0,
-    estimatedCostUsd: estimateCostUsd(cfg.model, rawJson.usage),
+    inputTokens: apiJson?.usage?.input_tokens || 0,
+    outputTokens: apiJson?.usage?.output_tokens || 0,
+    estimatedCostUsd: estimateCostUsd(cfg.model, apiJson?.usage),
   };
 
   await workspaceService.logAgentAction({
     userId,
-    sessionId,
-    projectId,
+    connectorId,
     prompt: cleanPrompt,
     configured: true,
     model: cfg.model,
     usage,
-    plan: parsed.plan || [],
-    executedResults,
-    pendingConfirmations,
+    safeOperationCount: safeOperations.length,
+    pendingConfirmationCount: pendingConfirmations.length,
+    reply: parsed.reply,
   });
 
   return {
     configured: true,
     model: cfg.model,
-    reply: parsed.reply || '',
-    plan: parsed.plan || [],
-    safeActions,
+    reply: parsed.reply || 'Prepared verified Resolve operations for your local connector.',
+    inspectedState,
+    plan: Array.isArray(parsed.plan) ? parsed.plan : [],
+    safeOperations,
     pendingConfirmations,
-    uiGuidance: parsed.uiGuidance || '',
-    executedResults,
-    inspectedState: resolveState,
+    requiresConnectorExecution: true,
     usage,
   };
 }

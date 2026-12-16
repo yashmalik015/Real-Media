@@ -32,3 +32,6 @@ assetsweber-hostinger.zip
 
 # Local Claude Code config (machine-specific paths)
 .claude/
+connector/macos/aw_window_helper
+__pycache__/
+*.pyc

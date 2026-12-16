@@ -1,27 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import rateLimit from 'express-rate-limit';
-import { davinciAdapter } from './adapters/DaVinciResolveAdapter.js';
 import { getAgentConfigStatus, runCreativeAgentTurn } from './creativeAgent.js';
-import { createLocalDesktopBridge } from './localDesktopBridge.js';
-import { createWorkspaceService } from './sessionManager.js';
-import { getProjectWorkspaceDir, getUserWorkspaceDir, resolveSafeUserFile } from './userStorage.js';
-import { selectWorkstationProvider } from './workstationProvider.js';
+import { createWorkspaceService, DAVINCI_APP_SPEC } from './sessionManager.js';
 
-const DESTRUCTIVE_ACTIONS = new Set(['delete_project_file', 'overwrite_export', 'remove_media', 'close_unsaved_project', 'quit']);
+const CONNECTOR_MACOS_DIR = path.resolve(process.cwd(), 'connector/macos');
+const ALLOWED_CONNECTOR_FILES = [
+  'aw_connector.py',
+  'resolve_adapter.py',
+  'aw_window_helper.swift',
+  'start-connector.sh',
+  'README.md',
+];
 
-export function registerWorkspaceRoutes(app, { repository, upload, requireAuth, JWT_SECRET, jwt, io }) {
+export function registerWorkspaceRoutes(app, { repository, requireAuth }) {
   const workspaceService = repository?.db
-    ? createWorkspaceService({ db: repository.db, JWT_SECRET, jwt })
-    : null;
-
-  const desktopBridge = workspaceService && io
-    ? createLocalDesktopBridge({ io, workspaceService })
+    ? createWorkspaceService({ db: repository.db })
     : null;
 
   const agentLimiter = rateLimit({
     windowMs: 60 * 1000,
-    max: 25,
+    max: 30,
     standardHeaders: true,
     legacyHeaders: false,
     message: { message: 'Creative Agent rate limit reached. Please wait a minute before sending another request.' },
@@ -34,38 +33,39 @@ export function registerWorkspaceRoutes(app, { repository, upload, requireAuth, 
     next();
   };
 
-  // Public non-sensitive catalog view (shows only integrated app cards, never private keys/paths)
+  // Downloadable lightweight macOS companion source bundle (never Blackmagic binaries)
+  app.get('/api/workspace/connector/macos-files', async (req, res) => {
+    try {
+      const files = {};
+      for (const name of ALLOWED_CONNECTOR_FILES) {
+        const full = path.join(CONNECTOR_MACOS_DIR, name);
+        if (fs.existsSync(full)) {
+          files[name] = fs.readFileSync(full, 'utf8');
+        }
+      }
+      res.json({
+        targetOS: 'macOS',
+        defaultPort: 4848,
+        files,
+      });
+    } catch (err) {
+      res.status(500).json({ message: err.message || 'Could not load connector files.' });
+    }
+  });
+
+  // Public catalog: real Blackmagic Design DaVinci Resolve (executed locally by user's computer)
   app.get('/api/workspace/catalog', async (req, res) => {
     try {
       if (!workspaceService) {
         return res.json({
-          apps: [
-            {
-              appId: 'davinci-resolve',
-              name: 'DaVinci Resolve',
-              developer: 'Blackmagic Design',
-              version: '21.1.0',
-              category: 'Video Editing & Color Grading',
-              userState: 'not_installed',
-            },
-          ],
+          executionModel: 'local-user-workstation-connector',
+          apps: [DAVINCI_APP_SPEC],
         });
       }
       const apps = await workspaceService.getAppsForUser(null);
       res.json({
-        apps: apps.map((a) => ({
-          appId: a.appId,
-          name: a.name,
-          developer: a.developer,
-          tagline: a.tagline,
-          category: a.category,
-          version: a.version,
-          supportedPlatforms: a.supportedPlatforms,
-          resourceRequirements: a.resourceRequirements,
-          licenseRequirements: a.licenseRequirements,
-          automationCapabilities: a.automationCapabilities,
-          visibility: a.visibility,
-        })),
+        executionModel: 'local-user-workstation-connector',
+        apps,
       });
     } catch (err) {
       res.status(500).json({ message: err.message || 'Could not load workspace catalog.' });
@@ -75,253 +75,114 @@ export function registerWorkspaceRoutes(app, { repository, upload, requireAuth, 
   app.get('/api/workspace/overview', requireAuth, requireWorkspaceDb, async (req, res) => {
     try {
       const userId = req.user.id || req.user.sub;
-      const provider = selectWorkstationProvider('auto');
-      const [apps, sessions, projects, readiness, hostPerms] = await Promise.all([
+      const [apps, connectors, logs] = await Promise.all([
         workspaceService.getAppsForUser(userId),
-        workspaceService.listSessionsForUser(userId),
-        workspaceService.listUserProjects(userId),
-        provider.getReadiness(),
-        provider.providerId === 'local-mac-dev' && desktopBridge
-          ? desktopBridge.checkLocalHostPermissions()
-          : Promise.resolve(null),
+        workspaceService.listUserConnectors(userId),
+        workspaceService.listAgentLogs(userId, 20),
       ]);
       res.json({
+        executionModel: 'local-user-workstation-connector',
         apps,
-        sessions,
-        projects,
-        providerReadiness: readiness,
-        hostPermissions: hostPerms,
-        agentStatus: getAgentConfigStatus(),
+        connectors,
+        agentConfig: getAgentConfigStatus(),
+        recentAgentLogs: logs,
       });
     } catch (err) {
-      res.status(500).json({ message: err.message || 'Could not load workspace overview.' });
+      res.status(500).json({ message: err.message || 'Failed to load workspace overview.' });
     }
   });
 
-  app.post('/api/workspace/apps/:appId/install', requireAuth, requireWorkspaceDb, async (req, res) => {
+  // ── Multi-User Connector Pairing & Isolation ──
+  app.post('/api/workspace/connector/pairing-code', requireAuth, requireWorkspaceDb, async (req, res) => {
     try {
       const userId = req.user.id || req.user.sub;
-      const result = await workspaceService.installAppToWorkspace(
-        userId,
-        req.params.appId,
-        req.body?.providerMode || 'auto'
-      );
-      res.json({ install: result });
+      const challenge = await workspaceService.createPairingChallenge(userId, {
+        deviceName: req.body?.deviceName,
+      });
+      res.json(challenge);
     } catch (err) {
-      res.status(400).json({ message: err.message || 'Installation failed.' });
+      res.status(400).json({ message: err.message || 'Could not issue pairing code.' });
     }
   });
 
-  // ── Per-User Isolated Projects & Files ──
-  app.get('/api/workspace/projects', requireAuth, requireWorkspaceDb, async (req, res) => {
+  // Exchanges one-time pairing code from user's local connector for a user-bound secret token
+  app.post('/api/workspace/connector/pair', requireWorkspaceDb, async (req, res) => {
+    try {
+      const result = await workspaceService.completePairing({
+        code: req.body?.pairingCode || req.body?.code,
+        deviceName: req.body?.deviceName,
+        platform: req.body?.platform,
+        appVersion: req.body?.resolveVersion,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ message: err.message || 'Connector pairing failed.' });
+    }
+  });
+
+  // Generates a direct token for authenticated browser session -> 127.0.0.1 loopback pairing
+  app.post('/api/workspace/connector/token', requireAuth, requireWorkspaceDb, async (req, res) => {
+    try {
+      const userId = req.user.id || req.user.sub;
+      const tokenResult = await workspaceService.issueDirectConnectorToken(userId, {
+        deviceName: req.body?.deviceName,
+        platform: req.body?.platform,
+      });
+      res.json(tokenResult);
+    } catch (err) {
+      res.status(400).json({ message: err.message || 'Could not issue connector token.' });
+    }
+  });
+
+  app.get('/api/workspace/connector/list', requireAuth, requireWorkspaceDb, async (req, res) => {
     const userId = req.user.id || req.user.sub;
-    const projects = await workspaceService.listUserProjects(userId);
-    res.json({ projects });
+    const connectors = await workspaceService.listUserConnectors(userId);
+    res.json({ connectors });
   });
 
-  app.post('/api/workspace/projects', requireAuth, requireWorkspaceDb, async (req, res) => {
+  app.delete('/api/workspace/connector/:id', requireAuth, requireWorkspaceDb, async (req, res) => {
     try {
       const userId = req.user.id || req.user.sub;
-      const project = await workspaceService.createUserProject(userId, req.body || {});
-      res.status(201).json({ project });
+      const out = await workspaceService.revokeConnector(userId, req.params.id);
+      res.json(out);
     } catch (err) {
-      res.status(400).json({ message: err.message || 'Could not create workspace project.' });
+      const code = err.message === 'FORBIDDEN_CONNECTOR' ? 403 : 400;
+      res.status(code).json({ message: err.message || 'Could not revoke connector.' });
     }
   });
 
-  app.delete('/api/workspace/projects/:id', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      await workspaceService.deleteUserProject(userId, req.params.id);
-      res.json({ deleted: true });
-    } catch (err) {
-      res.status(404).json({ message: err.message || 'Project not found.' });
-    }
-  });
-
-  app.get('/api/workspace/files', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      const filesData = await workspaceService.getUserFiles(userId, String(req.query.projectId || ''));
-      res.json(filesData);
-    } catch (err) {
-      res.status(403).json({ message: err.message || 'Access denied.' });
-    }
-  });
-
-  app.post('/api/workspace/files/upload', requireAuth, requireWorkspaceDb, upload.single('file'), async (req, res) => {
-    try {
-      if (!req.file) return res.status(400).json({ message: 'File is required.' });
-      const userId = req.user.id || req.user.sub;
-      const projectId = String(req.body.projectId || '').trim();
-      const targetDir = projectId
-        ? path.join(getProjectWorkspaceDir(userId, projectId), 'media')
-        : path.join(getUserWorkspaceDir(userId), 'media');
-      fs.mkdirSync(targetDir, { recursive: true });
-      const cleanName = path.basename(req.file.originalname || `asset-${Date.now()}`).replace(/[^\w.\-() ]+/g, '_');
-      const destPath = path.join(targetDir, `${Date.now()}-${cleanName}`);
-      if (req.file.path) {
-        try {
-          await fs.promises.rename(req.file.path, destPath);
-        } catch {
-          await fs.promises.copyFile(req.file.path, destPath);
-          await fs.promises.unlink(req.file.path).catch(() => {});
-        }
-      } else if (req.file.buffer) {
-        await fs.promises.writeFile(destPath, req.file.buffer);
-      }
-      const stat = fs.statSync(destPath);
-      res.status(201).json({
-        file: {
-          name: path.basename(destPath),
-          size: stat.size,
-          projectId: projectId || null,
-          updatedAt: new Date().toISOString(),
-        },
-      });
-    } catch (err) {
-      if (req.file?.path) fs.promises.unlink(req.file.path).catch(() => {});
-      res.status(500).json({ message: err.message || 'Workspace file upload failed.' });
-    }
-  });
-
-  app.get('/api/workspace/files/download', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      const rel = String(req.query.path || '');
-      const fullPath = resolveSafeUserFile(userId, rel);
-      if (!fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
-        return res.status(404).json({ message: 'File not found.' });
-      }
-      res.download(fullPath);
-    } catch (err) {
-      res.status(403).json({ message: err.message || 'Access denied.' });
-    }
-  });
-
-  // ── Session Lifecycle Endpoints ──
-  app.post('/api/workspace/sessions/launch', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      const launched = await workspaceService.launchSession(userId, req.body || {});
-      res.status(201).json(launched);
-    } catch (err) {
-      res.status(400).json({ message: err.message || 'Could not launch workspace session.' });
-    }
-  });
-
-  app.post('/api/workspace/sessions/:id/suspend', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      if (desktopBridge) desktopBridge.stopSessionLoop(req.params.id);
-      const session = await workspaceService.suspendSession(req.params.id, userId);
-      res.json({ session });
-    } catch (err) {
-      const code = err.message === 'FORBIDDEN_SESSION' ? 403 : 400;
-      res.status(code).json({ message: err.message });
-    }
-  });
-
-  app.post('/api/workspace/sessions/:id/resume', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      const resumed = await workspaceService.resumeSession(req.params.id, userId, req.body || {});
-      res.json(resumed);
-    } catch (err) {
-      const code = err.message === 'FORBIDDEN_SESSION' ? 403 : 400;
-      res.status(code).json({ message: err.message });
-    }
-  });
-
-  app.post('/api/workspace/sessions/:id/stop', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      if (desktopBridge) desktopBridge.stopSessionLoop(req.params.id);
-      const session = await workspaceService.stopSession(req.params.id, userId, { isAdmin: req.user.role === 'team' });
-      res.json({ session });
-    } catch (err) {
-      const code = err.message === 'FORBIDDEN_SESSION' ? 403 : 400;
-      res.status(code).json({ message: err.message });
-    }
-  });
-
-  app.post('/api/workspace/sessions/:id/heartbeat', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      const session = await workspaceService.recordHeartbeat(req.params.id, userId);
-      res.json({ session });
-    } catch (err) {
-      const code = err.message === 'FORBIDDEN_SESSION' ? 403 : 400;
-      res.status(code).json({ message: err.message });
-    }
-  });
-
-  app.get('/api/workspace/sessions/:id/state', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      const session = await workspaceService.getSessionForUser(req.params.id, userId);
-      if (!session) return res.status(404).json({ message: 'Session not found.' });
-      const appState = await davinciAdapter.getApplicationState();
-      res.json({ session, appState });
-    } catch (err) {
-      const code = err.message === 'FORBIDDEN_SESSION' ? 403 : 500;
-      res.status(code).json({ message: err.message });
-    }
-  });
-
-  app.post('/api/workspace/sessions/:id/action', requireAuth, requireWorkspaceDb, async (req, res) => {
-    try {
-      const userId = req.user.id || req.user.sub;
-      const session = await workspaceService.getSessionForUser(req.params.id, userId);
-      if (!session || session.status !== 'running') {
-        return res.status(400).json({ message: 'Session must be actively running before invoking app actions.' });
-      }
-      const { action, params = {}, confirmDestructive = false } = req.body || {};
-      if (DESTRUCTIVE_ACTIONS.has(action) && !confirmDestructive) {
-        return res.status(409).json({
-          requiresConfirmation: true,
-          action,
-          message: `Action "${action}" requires explicit user confirmation before execution.`,
-        });
-      }
-      const userRoot = getUserWorkspaceDir(userId);
-      const result = await davinciAdapter.executeBrokeredAction(action, params, userRoot);
-      await workspaceService.logAgentAction({
-        userId,
-        sessionId: session.id,
-        action,
-        params,
-        confirmed: Boolean(confirmDestructive),
-        result,
-      });
-      res.json({ ok: true, result });
-    } catch (err) {
-      const code = err.message === 'FORBIDDEN_SESSION' ? 403 : 400;
-      res.status(code).json({ message: err.message });
-    }
-  });
-
-  // ── Assets Weber Creative Agent (Anthropic Claude Platform API) ──
+  // ── Claude Creative Agent (Real Resolve Operations) ──
   app.post('/api/workspace/agent/message', requireAuth, requireWorkspaceDb, agentLimiter, async (req, res) => {
     try {
       const userId = req.user.id || req.user.sub;
-      const { sessionId = null, projectId = '', prompt, executeSafeActions = false } = req.body || {};
-      if (sessionId) {
-        const sess = await workspaceService.getSessionForUser(sessionId, userId);
-        if (!sess) return res.status(404).json({ message: 'Workspace session not found.' });
-      }
+      const { connectorId = '', prompt, resolveState = {} } = req.body || {};
       const response = await runCreativeAgentTurn({
         userId,
-        sessionId,
-        projectId,
+        connectorId,
         prompt,
+        resolveState,
         workspaceService,
-        executeSafeActions: Boolean(executeSafeActions),
       });
       res.json(response);
     } catch (err) {
-      const code = err.message === 'FORBIDDEN_SESSION' ? 403 : 400;
-      res.status(code).json({ message: err.message || 'Creative Agent execution failed.' });
+      res.status(400).json({ message: err.message || 'Creative Agent execution failed.' });
+    }
+  });
+
+  app.post('/api/workspace/agent/confirm', requireAuth, requireWorkspaceDb, async (req, res) => {
+    try {
+      const userId = req.user.id || req.user.sub;
+      const { connectorId = '', executedResults = [], confirmedDestructive = false } = req.body || {};
+      await workspaceService.logAgentAction({
+        userId,
+        connectorId,
+        type: 'local-resolve-verification',
+        confirmedDestructive: Boolean(confirmedDestructive),
+        executedResults: Array.isArray(executedResults) ? executedResults.slice(0, 50) : [],
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(400).json({ message: err.message || 'Could not record Resolve verification.' });
     }
   });
 
@@ -331,22 +192,17 @@ export function registerWorkspaceRoutes(app, { repository, upload, requireAuth, 
     res.json({ logs });
   });
 
-  // ── Admin Software Integration Registry ──
+  // ── Admin Creative Workspace Registry ──
   app.get('/api/workspace/admin/registry', requireAuth, requireWorkspaceDb, async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' });
-    const [apps, localReadiness, cloudReadiness, activeCount] = await Promise.all([
+    const [apps, pairedCount] = await Promise.all([
       workspaceService.getAppsForUser(null, { includeHidden: true }),
-      selectWorkstationProvider('local').getReadiness(),
-      selectWorkstationProvider('cloud').getReadiness(),
-      repository.db.collection('workspace_sessions').countDocuments({ status: 'running' }),
+      repository.db.collection('workspace_connectors').countDocuments({ revoked: { $ne: true } }),
     ]);
     res.json({
+      executionModel: 'local-user-workstation-connector',
       apps,
-      activeRunningSessions: activeCount,
-      providers: {
-        localDev: localReadiness,
-        cloudGpu: cloudReadiness,
-      },
+      pairedDevicesCount: pairedCount,
       agentConfig: getAgentConfigStatus(),
     });
   });

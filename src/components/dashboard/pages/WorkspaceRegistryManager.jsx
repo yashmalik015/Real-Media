@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Cpu, Film, RefreshCw, Save, Server, AlertTriangle } from 'lucide-react';
+import { Film, Laptop, RefreshCw, Save, Sparkles, AlertTriangle, Shield } from 'lucide-react';
 import { api } from '../../../api.js';
 
 export function WorkspaceRegistryManager({ showToast }) {
@@ -14,7 +14,7 @@ export function WorkspaceRegistryManager({ showToast }) {
     try {
       const res = await api.getAdminWorkspaceRegistry();
       setData(res);
-      const dvr = res?.apps?.[0];
+      const dvr = res?.apps?.find((a) => a.appId === 'davinci-resolve') || res?.apps?.[0];
       if (dvr) {
         setVersion(dvr.version || '21.1.0');
         setVisibility(dvr.visibility || 'public');
@@ -22,7 +22,7 @@ export function WorkspaceRegistryManager({ showToast }) {
         setLicenseNotes(dvr.licenseRequirements || '');
       }
     } catch (err) {
-      if (showToast) showToast(err.message || 'Could not load workspace registry.');
+      if (showToast) showToast(err.message || 'Could not load Creative Workspace registry.');
     }
   }, [showToast]);
 
@@ -32,7 +32,7 @@ export function WorkspaceRegistryManager({ showToast }) {
       .then((res) => {
         if (!active) return;
         setData(res);
-        const dvr = res?.apps?.[0];
+        const dvr = res?.apps?.find((a) => a.appId === 'davinci-resolve') || res?.apps?.[0];
         if (dvr) {
           setVersion(dvr.version || '21.1.0');
           setVisibility(dvr.visibility || 'public');
@@ -56,7 +56,7 @@ export function WorkspaceRegistryManager({ showToast }) {
         enabled,
         licenseRequirements: licenseNotes.trim(),
       });
-      if (showToast) showToast('Updated Creative Workspace registry.');
+      if (showToast) showToast('Updated DaVinci Resolve Creative Workspace registry.');
       await loadRegistry();
     } catch (err) {
       if (showToast) showToast(err.message || 'Save failed.');
@@ -65,18 +65,15 @@ export function WorkspaceRegistryManager({ showToast }) {
     }
   };
 
-  const localDev = data?.providers?.localDev;
-  const cloudGpu = data?.providers?.cloudGpu;
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <span style={{ fontFamily: 'monospace', fontSize: '0.72rem', color: '#FF174F', letterSpacing: '0.14em' }}>
-            CREATIVE WORKSPACE // INTEGRATION REGISTRY
+            CREATIVE WORKSPACE // LOCAL WORKSTATION CONNECTOR
           </span>
           <h2 style={{ margin: '4px 0 0', fontSize: '2rem', fontFamily: "'Bebas Neue', sans-serif", color: '#fff' }}>
-            DESKTOP SOFTWARE REGISTRY
+            DAVINCI RESOLVE INTEGRATION REGISTRY
           </h2>
         </div>
         <button
@@ -84,80 +81,99 @@ export function WorkspaceRegistryManager({ showToast }) {
           onClick={loadRegistry}
           style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.14)', background: '#0B0B10', color: '#fff', cursor: 'pointer', fontSize: '0.8rem' }}
         >
-          <RefreshCw size={14} /> Refresh Worker Readiness
+          <RefreshCw size={14} /> Refresh Registry
         </button>
       </div>
 
-      {/* Infrastructure & License Status */}
+      {/* Architecture Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
         <div style={{ padding: 18, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            {localDev?.ready ? <CheckCircle2 size={16} color="#34D399" /> : <AlertTriangle size={16} color="#FF963D" />}
-            <strong style={{ color: '#fff', fontSize: '0.92rem' }}>Local Dev Workstation (macOS)</strong>
+            <Laptop size={16} color="#34D399" />
+            <strong style={{ color: '#fff', fontSize: '0.92rem' }}>User-Local Execution Model</strong>
           </div>
           <div style={{ fontSize: '0.8rem', color: '#92929B', lineHeight: 1.55 }}>
-            Resolve Installed: <strong style={{ color: '#fff' }}>{localDev?.resolveInstall?.installed ? `Yes (${localDev.resolveInstall.version})` : 'No'}</strong><br />
-            Arch: <strong style={{ color: '#fff' }}>{localDev?.host?.arch || '—'}</strong> • Protocol: <code>{localDev?.streamingProtocol || '—'}</code>
+            Application: <strong style={{ color: '#fff' }}>Blackmagic Design DaVinci Resolve</strong><br />
+            Compute Source: <strong style={{ color: '#34D399' }}>User&apos;s Own Mac/PC CPU, GPU &amp; RAM</strong><br />
+            Active Paired Devices: <strong style={{ color: '#fff' }}>{data?.pairedDevicesCount ?? 0}</strong>
           </div>
         </div>
 
         <div style={{ padding: 18, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            {cloudGpu?.ready ? <CheckCircle2 size={16} color="#34D399" /> : <Server size={16} color="#FF963D" />}
-            <strong style={{ color: '#fff', fontSize: '0.92rem' }}>Cloud GPU Nodes (WebRTC)</strong>
+            <Shield size={16} color="#00D5FF" />
+            <strong style={{ color: '#fff', fontSize: '0.92rem' }}>Multi-User Pairing &amp; Licensing</strong>
           </div>
           <div style={{ fontSize: '0.8rem', color: '#92929B', lineHeight: 1.55 }}>
-            Status: <strong style={{ color: cloudGpu?.ready ? '#34D399' : '#FF963D' }}>{cloudGpu?.ready ? 'Connected' : 'Not Provisioned'}</strong><br />
-            Active Sessions: <strong style={{ color: '#fff' }}>{data?.activeRunningSessions ?? 0}</strong>
+            Isolation: <strong style={{ color: '#fff' }}>Per-User Loopback Secret (127.0.0.1:4848)</strong><br />
+            Hostinger Binary Redistribution: <strong style={{ color: '#34D399' }}>None (Zero Copyrighted Files)</strong><br />
+            External Scripting: <strong style={{ color: '#fff' }}>Studio Pref &rarr; Local</strong>
           </div>
         </div>
 
         <div style={{ padding: 18, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <Cpu size={16} color="#FF174F" />
-            <strong style={{ color: '#fff', fontSize: '0.92rem' }}>Anthropic Creative Agent</strong>
+            {data?.agentConfig?.configured ? <Sparkles size={16} color="#FF174F" /> : <AlertTriangle size={16} color="#FF963D" />}
+            <strong style={{ color: '#fff', fontSize: '0.92rem' }}>Claude Creative Agent (Backend)</strong>
           </div>
           <div style={{ fontSize: '0.8rem', color: '#92929B', lineHeight: 1.55 }}>
-            Status: <strong style={{ color: data?.agentConfig?.configured ? '#34D399' : '#FF963D' }}>{data?.agentConfig?.configured ? 'Configured (Backend Key Set)' : 'Awaiting ANTHROPIC_API_KEY'}</strong><br />
-            Model: <code>{data?.agentConfig?.model || '—'}</code>
+            API Key Status: <strong style={{ color: data?.agentConfig?.configured ? '#34D399' : '#FF963D' }}>{data?.agentConfig?.configured ? 'Configured on Backend' : 'ANTHROPIC_API_KEY Not Set'}</strong><br />
+            Model: <code>{data?.agentConfig?.model || 'claude-sonnet-4-20250514'}</code><br />
+            Broker Safety: <strong style={{ color: '#fff' }}>Allowlisted Resolve Operations Only</strong>
           </div>
         </div>
       </div>
 
-      {/* DaVinci Resolve Registry Editor (No private keys/credentials shown) */}
-      <form onSubmit={handleSave} style={{ padding: 22, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,23,79,0.28)', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      {/* DaVinci Resolve Entry Config */}
+      <form onSubmit={handleSave} style={{ padding: 20, borderRadius: 10, background: '#0C0C11', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Film size={18} color="#FF174F" />
-          <h3 style={{ margin: 0, color: '#fff', fontSize: '1.15rem' }}>App 01: Blackmagic Design — DaVinci Resolve</h3>
+          <strong style={{ color: '#fff', fontSize: '1rem' }}>DaVinci Resolve Catalog Configuration</strong>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-          <div>
-            <label style={{ display: 'block', marginBottom: 4, fontSize: '0.68rem', fontFamily: 'monospace', color: '#92929B' }}>VERSION</label>
-            <input value={version} onChange={(e) => setVersion(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff', boxSizing: 'border-box' }} />
-          </div>
-          <div>
-            <label style={{ display: 'block', marginBottom: 4, fontSize: '0.68rem', fontFamily: 'monospace', color: '#92929B' }}>VISIBILITY</label>
-            <select value={visibility} onChange={(e) => setVisibility(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff' }}>
-              <option value="public">Public</option>
-              <option value="beta">Beta</option>
-              <option value="hidden">Hidden</option>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.78rem', color: '#92929B' }}>
+            Target Resolve Version
+            <input
+              value={version}
+              onChange={(e) => setVersion(e.target.value)}
+              style={{ padding: '9px 12px', borderRadius: 6, background: '#060609', border: '1px solid rgba(255,255,255,0.12)', color: '#fff' }}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.78rem', color: '#92929B' }}>
+            Catalog Visibility
+            <select
+              value={visibility}
+              onChange={(e) => setVisibility(e.target.value)}
+              style={{ padding: '9px 12px', borderRadius: 6, background: '#060609', border: '1px solid rgba(255,255,255,0.12)', color: '#fff' }}
+            >
+              <option value="public">Public (Visible in Creative Workspace)</option>
+              <option value="hidden">Hidden from Public Catalog</option>
             </select>
-          </div>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, paddingTop: 22, fontSize: '0.86rem', color: '#fff', cursor: 'pointer' }}>
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.82rem', color: '#fff', marginTop: 22 }}>
             <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-            Application Enabled
+            Enable DaVinci Resolve Integration
           </label>
         </div>
 
-        <div>
-          <label style={{ display: 'block', marginBottom: 4, fontSize: '0.68rem', fontFamily: 'monospace', color: '#92929B' }}>LICENSE COMPLIANCE NOTICE (PUBLIC METADATA ONLY)</label>
-          <textarea rows={2} value={licenseNotes} onChange={(e) => setLicenseNotes(e.target.value)} style={{ width: '100%', padding: 10, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff', boxSizing: 'border-box' }} />
-        </div>
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.78rem', color: '#92929B' }}>
+          Software Licensing &amp; Local Requirements Notice
+          <textarea
+            rows={2}
+            value={licenseNotes}
+            onChange={(e) => setLicenseNotes(e.target.value)}
+            style={{ padding: '9px 12px', borderRadius: 6, background: '#060609', border: '1px solid rgba(255,255,255,0.12)', color: '#fff' }}
+          />
+        </label>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="submit" disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 18px', borderRadius: 6, border: 'none', background: '#FF174F', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
-            <Save size={14} /> {saving ? 'Saving...' : 'Save Registry Settings'}
+        <div>
+          <button
+            type="submit"
+            disabled={saving}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '10px 18px', borderRadius: 6, background: '#FF174F', color: '#fff', border: 'none', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' }}
+          >
+            <Save size={15} /> {saving ? 'Saving...' : 'Save Registry Config'}
           </button>
         </div>
       </form>

@@ -1,105 +1,68 @@
-# ASSETS WEBER CREATIVE WORKSPACE — TECHNICAL ARCHITECTURE
+# ASSETS WEBER — CREATIVE WORKSPACE ARCHITECTURE
+## Local Native DaVinci Resolve Execution + Paired Companion Connector
 
-**Platform:** `assetsweber.com`  
-**Route:** `/creative-workspace`  
-**First Software Integration:** Blackmagic Design DaVinci Resolve (`21.1.0`, inspected locally at `/Applications/DaVinci Resolve/DaVinci Resolve.app`)
-
----
-
-## 1. Executive Purpose
-
-Assets Weber Creative Workspace enables users—even on low-end laptops or Chromebooks—to operate real desktop creative applications executing on dedicated GPU workstations directly inside the browser.
-
-This architecture does **not** re-implement desktop software in React, bundle proprietary software binaries into web assets, or fake application views with prerecorded video. Heavy compute (decoding, timeline playback, Fusion compositing, color grading, and export rendering) executes exclusively on the remote workstation while the browser receives a live remote desktop display and transmits authenticated keyboard/mouse/scroll input.
+**Platform:** https://assetsweber.com  
+**Workspace Entry Route:** `/creative-workspace`  
+**First Integrated Application:** **Blackmagic Design DaVinci Resolve** (Local User Computer)
 
 ---
 
-## 2. Five-Layer Modular System
+## 1. Fundamental Architectural Correction (No Replacement Editor / No Cloud GPU Streaming)
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ A. BROWSER CLIENT (/creative-workspace)                                 │
-│    • Chrome Web Store-style App Registry (DaVinci Resolve v1)           │
-│    • Left Panel: Installed / Available Apps, Running Sessions, Projects │
-│    • Center Viewport: Live Desktop Display + Keyboard/Mouse/Clipboard   │
-│    • Right Panel: Assets Weber Creative Agent (Claude API UI)           │
-│    • Top Bar: Session State, Latency/FPS, Resolution, Save, Fullscreen  │
-└───────────────────────────────▲───────────────────────▲─────────────────┘
-                                │ WSS + Auth Token      │ HTTPS REST
-┌───────────────────────────────▼───────────────────────▼─────────────────┐
-│ B. ASSETS WEBER CONTROL PLANE (Express + MongoDB)                       │
-│    • Workspace Registry (`workspace_apps`)                              │
-│    • Session Lifecycle Manager (`workspace_sessions`)                   │
-│    • Per-User Isolated Project & Media Index (`workspace_projects`)     │
-│    • Restricted Action Broker & Audit Log (`workspace_agent_logs`)      │
-│    • Anthropic Claude Proxy (`CREATIVE AGENT` — key stays server-side)  │
-└───────────────────────────────▲─────────────────────────────────────────┘
-                                │ Internal RPC / Workstation Token
-┌───────────────────────────────▼─────────────────────────────────────────┐
-│ C. WORKSTATION PROVIDER ABSTRACTION (`workstationProvider.js`)          │
-│    • Interface: allocate(), getReadiness(), startApp(), stopSession(),  │
-│      suspendSession(), resumeSession(), release()                       │
-│    • Dev Provider: LocalMacDevWorkstationProvider (dev/localhost only)  │
-│    • Cloud Provider: LinuxGPUCloudWorkstationProvider (Selkies/GStreamer│
-│      + Sunshine/Moonlight or NICE DCV WebRTC; ready for vendor binding) │
-└───────────────────────────────▲─────────────────────────────────────────┘
-                                │ Local Loopback / Private VPC
-┌───────────────────────────────▼─────────────────────────────────────────┐
-│ D. APPLICATION ADAPTER LAYER (`adapters/DaVinciResolveAdapter.js`)      │
-│    • Installation, binary & version inspection                          │
-│    • Lifecycle launch / process health / graceful close                 │
-│    • ResolvePython (`fuscript` / `DaVinciResolveScript`) bridge         │
-│    • OS-level accessibility / input fallback only when API lacks action │
-└───────────────────────────────▲─────────────────────────────────────────┘
-                                │
-┌───────────────────────────────▼─────────────────────────────────────────┐
-│ E. PERSISTENT USER STORAGE & EPHEMERAL SCRATCH SEPARATION               │
-│    • Persistent per-user workspace root: `workspaces/<userId>/...`      │
-│      (projects, `.drp` exports, uploaded source media, final renders)   │
-│    • Remote scratch/cache (`/tmp` / Resolve CacheClip) stays local to   │
-│      workstation NVMe and is not treated as durable backup storage      │
-└─────────────────────────────────────────────────────────────────────────┘
-```
+Assets Weber Creative Workspace connects a user's logged-in browser session to **their own locally installed native creative software** running on **their own computer**.
+
+- **We DO NOT build or simulate a video editor inside React.**
+- **We DO NOT install DaVinci Resolve on Hostinger.**
+- **We DO NOT stream remote cloud GPU desktops.**
+
+### Division of Responsibilities
+
+| Component | Host / Owner | Responsibilities |
+|---|---|---|
+| **Blackmagic Design DaVinci Resolve** | **User's Computer** | Executes 100% natively using the user's CPU, GPU (Apple Metal / NVIDIA / AMD), RAM, and local disks. |
+| **Assets Weber Creative Connector** | **User's Computer** (`127.0.0.1:4848`) | Lightweight macOS companion (`aw_connector.py` + Swift `aw_window_helper`). Detects Resolve, launches/focuses Resolve, runs official `DaVinciResolveScript` commands, captures only Resolve's local window (with Screen Recording permission), and forwards approved mouse/keyboard input (with Accessibility permission). |
+| **Assets Weber Web Interface** | **User's Browser** | Renders `/creative-workspace`, manages multi-device pairing tokens, talks over `127.0.0.1` loopback directly to the user's own paired connector, displays live Resolve window & connection telemetry, and relays Claude AI plans. |
+| **Hostinger Control Plane** | **Hostinger Server + MongoDB** | Serves SPA assets, handles user JWT authentication, stores per-user connector pairing tokens (`workspace_connectors`), proxies Anthropic Claude API (`ANTHROPIC_API_KEY` stays strictly server-side), and audits agent action confirmations (`workspace_agent_logs`). |
 
 ---
 
-## 3. Application Registry & Install Lifecycle
+## 2. Multi-User Security & Pairing Isolation
 
-Inspired by a software marketplace / Chrome Web Store model inside Creative Workspace:
+Because Assets Weber serves many independent customers while DaVinci Resolve runs locally on each customer's own computer:
 
-- **Application States:** `not_installed`, `installing`, `installed`, `ready`, `running`, `suspended`, `error`.
-- **Actions:** `INSTALL TO WORKSPACE`, `LAUNCH APPLICATION`, `RESUME SESSION`, `STOP SESSION`.
-- **Crucial Semantics:** "Install to Workspace" provisions/verifies the software inside the user's assigned remote workstation image or persistent volume—it never downloads desktop binaries into Chrome.
-- **v1 Catalogue Scope:** Only **DaVinci Resolve** is exposed as integrated. Other creative apps are intentionally withheld until real adapters exist.
-
----
-
-## 4. Browser Streaming Architecture (Dev Prototype vs Production Cloud)
-
-### Target Production Stack (Remote GPU Workstation)
-- **Preferred Transport:** Low-latency **WebRTC** over WSS signaling (`DTLS-SRTP` encrypted media, `<60ms` LAN/regional latency target, dynamic adaptive bitrate, H.264/HEVC NVENC hardware encode on workstation GPU, Opus audio forwarding, DataChannel keyboard/mouse/clipboard).
-- **Recommended Cloud Stack:** Linux headless X11/Wayland container/VM with NVIDIA L4/RTX A4000+ GPU + **Selkies-GStreamer** (open-source WebRTC desktop streamer) or **Sunshine / NICE DCV** behind a short-lived authenticated WebSocket reverse proxy.
-- **Security Invariant:** Workstation VNC/RDP/WebRTC signaling ports are **never** exposed directly on public IPs. Clients connect strictly through Assets Weber session-authenticated signaling/relay tokens scoped to `session.userId`.
-
-### Local Development Prototype (macOS Stage D)
-- Bound strictly to loopback (`127.0.0.1` / authenticated team-or-user session on dev server) to validate real browser interaction with `/Applications/DaVinci Resolve/DaVinci Resolve.app` on the developer's Mac.
-- Uses **Socket.IO authenticated binary display stream** (`screencapture -x` window/display JPEG frames at configurable resolution & adaptive frame rate, changing FPS/quality smoothly) paired with a local **Swift CoreGraphics (`CGEvent`) input helper** for real mouse move, left/right click, double-click, scroll wheel, key events, shortcuts, and Resolve window inspection.
-- **Never** treated as a multi-user production server; disabled automatically if `WORKSPACE_ALLOW_LOCAL_DEV !== 'true'` in non-local production deployments.
+1. **Strict Account Pairing (`workspace_connectors`):**
+   - A logged-in user generates a short-lived one-time pairing code (`AWP-XXXXXX`) in `/creative-workspace` (`POST /api/workspace/connector/pairing-code`).
+   - The user pastes or passes that pairing code when starting the **Assets Weber Creative Connector** on their Mac (`python3 connector/macos/aw_connector.py --pair AWP-XXXXXX --server https://assetsweber.com`).
+   - The backend verifies the pairing code, binds a cryptographically random `connectorSecret` strictly to that `userId` and device name, and expires the pairing code immediately.
+   - Alternatively, for single-machine local workflows, the connector verifies an authenticated user's session token directly against `GET /api/workspace/connector/list`.
+2. **Loopback Token Verification:**
+   - Every command from `/creative-workspace` -> `http://127.0.0.1:4848` includes `X-AW-Connector-Token`.
+   - The local connector rejects requests from unauthenticated origins or mismatched tokens (`401 Unauthorized`).
+   - No user can ever access or control another user's local DaVinci Resolve instance; all connections bind exclusively to `127.0.0.1` on each user's local machine.
+3. **Hostinger Never Receives Footage or Application Binaries:**
+   - Source video, Resolve `.drp`/database files, caches, and rendered exports remain strictly on the user's local storage.
+   - Resolve binaries are never copied to Hostinger or Git.
 
 ---
 
-## 5. Persistent Storage & Multi-Tenant Isolation
+## 3. Local Browser Display & Input Loopback Architecture
 
-- Every project, uploaded source clip, `.drp` project export, and rendered deliverable is scoped under `userId` (`workspaces/<userId>/projects/<projectId>/...`) with strict path-traversal prevention and ownership checks on every route.
-- Google Drive / cloud bucket sync hooks reuse Assets Weber's existing storage pipeline so exports remain downloadable even after a workstation instance terminates.
+- **When macOS Screen Recording + Accessibility permissions are granted to Terminal / Connector binary:**
+  - `aw_window_helper` locates the exact `DaVinci Resolve` CGWindowID via `CGWindowListCopyWindowInfo`.
+  - Captures JPEG frames of that specific window locally (`CGWindowListCreateImage` / `ScreenCaptureKit` helper) over authenticated loopback (`http://127.0.0.1:4848/api/local/screen`) directly into the browser stage at interactive frame rates (with fullscreen mode).
+  - Forwards mouse clicks, drags, wheel scrolls, and keyboard shortcuts from the browser canvas to exact transformed window coordinates via `CGEvent` (Accessibility permission required).
+- **When macOS Permissions Are Not Yet Granted (Or User Prefers Native Monitor):**
+  - The connector honestly reports `{ screenRecordingGranted: false, accessibilityGranted: false }`.
+  - Browser embedding never fakes a video player or fake UI screenshot; instead, the user gets **Native Window Mode** (**Launch & Focus DaVinci Resolve on macOS**) plus **Direct Scripting Automation** and **Claude Creative Agent**, alongside clear macOS System Settings steps to enable permissions.
 
 ---
 
-## 6. Creative AI Agent (`ASSETS WEBER CREATIVE AGENT`)
+## 4. Claude Creative Agent Execution & Verification Pipeline
 
-- **LLM Provider:** Official Anthropic Messages API (`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`, server-side only).
-- **Execution Loop:**
-  1. Read user prompt -> inspect isolated project files & live `DaVinciResolveAdapter` state (running status, active project, page, timeline, media pool).
-  2. Build structured step plan (separating deterministic `DaVinciResolveScript` calls from GUI-assisted actions).
-  3. Require explicit user confirmation via the UI before destructive operations (deleting media/projects, overwriting exports, closing unsaved projects).
-  4. Record every prompt, token/cost estimate, planned step, and broker execution result in `workspace_agent_logs`.
+1. User asks Claude in `/creative-workspace`: *"Create a project 'Launch Cut', switch to Edit page, and tell me what's in my Media Pool."*
+2. Browser queries `http://127.0.0.1:4848/api/local/state` for the live real Resolve state (`installed`, `version`, `running`, `externalScriptingAvailable`, `activePage`, `currentProject`, `projects`, `mediaPoolCount`, `timeline`, `renderJobs`).
+3. Browser sends the prompt + live Resolve state snapshot to `POST /api/workspace/agent/message` on Hostinger.
+4. Backend calls Anthropic Claude (`ANTHROPIC_API_KEY`) strictly server-side, producing a structured plan + allowlisted operations (`safeOperations` vs `pendingConfirmations`).
+5. **Client Browser -> Local Connector** executes approved operations on the user's real DaVinci Resolve instance via `http://127.0.0.1:4848/api/local/execute`.
+6. **Connector verifies** actual Resolve return values & post-action state, reports back to `POST /api/workspace/agent/confirm`, and displays honest outcome status in the UI.
+7. Destructive operations (`delete_project`, `overwrite_render`, `remove_media_pool_clips`, `quit_resolve`) always stop for explicit user confirmation before the connector runs them.

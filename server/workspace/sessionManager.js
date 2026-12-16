@@ -1,419 +1,231 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { id, now } from '../database.js';
-import { davinciAdapter } from './adapters/DaVinciResolveAdapter.js';
-import { getProjectWorkspaceDir, getSessionScratchDir, getUserWorkspaceDir, listUserWorkspaceFiles } from './userStorage.js';
-import { selectWorkstationProvider } from './workstationProvider.js';
 
-const DEFAULT_DAVINCI_APP = {
-  id: 'davinci-resolve',
+export const DAVINCI_APP_SPEC = {
   appId: 'davinci-resolve',
   name: 'DaVinci Resolve',
   developer: 'Blackmagic Design',
-  tagline: 'Hollywood-grade editing, color correction, Fusion VFX & Fairlight audio on remote GPU.',
-  category: 'Video Editing & Color Grading',
+  tagline: 'Real Blackmagic Design DaVinci Resolve executing natively on your own Mac/PC, controlled cleanly from Assets Weber.',
+  category: 'Video Editing, Color Grading, VFX & Audio',
   version: '21.1.0',
-  supportedPlatforms: ['macOS (Apple Silicon / Intel - Dev Prototype)', 'Linux x86_64 (NVIDIA GPU Cloud)'],
+  integrationState: 'integrated',
+  executionModel: 'local-user-workstation-connector',
+  defaultLocalEndpoint: 'http://127.0.0.1:4848',
+  supportedPlatforms: [
+    'macOS 15+ (Apple Silicon / Intel) via Assets Weber Creative Connector',
+  ],
   installationNotes:
-    'Provisions DaVinci Resolve inside your dedicated remote workstation image from Blackmagic Design official installers.',
-  resourceRequirements: {
-    minCpuCores: 8,
-    minRamGb: 32,
-    recommendedRamGb: 64,
-    minGpuVramGb: 16,
-    gpuNote: 'Dedicated GPU required (NVIDIA L4 / RTX A4000+ in cloud; Apple Silicon Metal locally)',
-  },
+    'Connects to DaVinci Resolve installed locally on your own computer. Video decoding, GPU effects, RAM cache and rendering use your local machine.',
   licenseRequirements:
-    'Dedicated single-user session allocation per licensed workstation VM/host (respects Blackmagic Design EULA & Studio activation).',
-  launchCommand: '/opt/resolve/bin/resolve',
-  localDevPath: '/Applications/DaVinci Resolve/DaVinci Resolve.app',
-  automationCapabilities: davinciAdapter.reportCapabilities(),
-  workerCompatibility: ['local-mac-dev', 'cloud-gpu-webrtc'],
+    'Requires your own legitimately installed copy of DaVinci Resolve on your computer. Full external scripting API automation requires DaVinci Resolve Studio with Preferences > System > General > External scripting set to Local.',
   visibility: 'public',
   enabled: true,
   sortOrder: 1,
 };
 
-export function createWorkspaceService({ db, JWT_SECRET, jwt }) {
+function hashToken(raw) {
+  return crypto.createHash('sha256').update(String(raw || '')).digest('hex');
+}
+
+export function createWorkspaceService({ db }) {
   if (!db) {
     throw new Error('MongoDB db instance required for Creative Workspace service.');
   }
 
   const appsCol = db.collection('workspace_apps');
-  const installsCol = db.collection('workspace_user_installs');
-  const sessionsCol = db.collection('workspace_sessions');
-  const projectsCol = db.collection('workspace_projects');
+  const connectorsCol = db.collection('workspace_connectors');
+  const pairingCodesCol = db.collection('workspace_pairing_codes');
   const agentLogsCol = db.collection('workspace_agent_logs');
 
+  let seedPromise = null;
+
   async function ensureSeededRegistry() {
-    const existing = await appsCol.findOne({ appId: 'davinci-resolve' });
-    const liveInstall = await davinciAdapter.checkInstallation().catch(() => null);
-    if (!existing) {
-      await appsCol.insertOne({
-        ...DEFAULT_DAVINCI_APP,
-        version: liveInstall?.version || DEFAULT_DAVINCI_APP.version,
-        createdAt: now(),
-        updatedAt: now(),
-      });
-    } else if (liveInstall?.version && existing.version !== liveInstall.version) {
-      await appsCol.updateOne(
-        { appId: 'davinci-resolve' },
-        { $set: { version: liveInstall.version, updatedAt: now() } }
-      );
-    }
-  }
+    if (seedPromise) return seedPromise;
+    seedPromise = (async () => {
+      // Remove any obsolete AW Studio replacement or roadmap placeholders
+      await appsCol.deleteMany({ appId: { $ne: 'davinci-resolve' } });
 
-  function signSessionStreamToken(session) {
-    return jwt.sign(
-      {
-        purpose: 'workspace_stream',
-        sessionId: session.id,
-        userId: session.userId,
-        appId: session.appId,
-      },
-      JWT_SECRET,
-      { expiresIn: '2h' }
-    );
-  }
+      const existing = await appsCol.findOne({ appId: 'davinci-resolve' });
+      if (!existing) {
+        await appsCol.insertOne({
+          ...DAVINCI_APP_SPEC,
+          createdAt: now(),
+          updatedAt: now(),
+        });
+      } else if (existing.executionModel !== 'local-user-workstation-connector') {
+        await appsCol.updateOne(
+          { appId: 'davinci-resolve' },
+          {
+            $set: {
+              ...DAVINCI_APP_SPEC,
+              updatedAt: now(),
+            },
+          }
+        );
+      }
+    })();
 
-  function verifySessionStreamToken(token, expectedSessionId = null) {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    if (decoded?.purpose !== 'workspace_stream') {
-      throw new Error('Invalid workspace stream token.');
+    try {
+      await seedPromise;
+    } catch (err) {
+      seedPromise = null;
+      throw err;
     }
-    if (expectedSessionId && decoded.sessionId !== expectedSessionId) {
-      throw new Error('Token does not match requested workspace session.');
-    }
-    return decoded;
   }
 
   return {
     ensureSeededRegistry,
-    signSessionStreamToken,
-    verifySessionStreamToken,
 
     async getAppsForUser(userId, { includeHidden = false } = {}) {
       await ensureSeededRegistry();
-      const filter = includeHidden ? {} : { enabled: true, visibility: { $ne: 'hidden' } };
-      const [apps, userInstalls, activeSessions, providerReadiness] = await Promise.all([
+      const filter = includeHidden
+        ? { appId: 'davinci-resolve' }
+        : { appId: 'davinci-resolve', visibility: { $ne: 'hidden' } };
+      const [apps, userConnectors] = await Promise.all([
         appsCol.find(filter).sort({ sortOrder: 1 }).toArray(),
-        userId ? installsCol.find({ userId }).toArray() : [],
-        userId ? sessionsCol.find({ userId, status: { $in: ['running', 'suspended', 'disconnected'] } }).toArray() : [],
-        selectWorkstationProvider('auto').getReadiness(),
+        userId ? connectorsCol.find({ userId, revoked: { $ne: true } }).toArray() : Promise.resolve([]),
       ]);
 
-      return apps.map((app) => {
-        const inst = userInstalls.find((u) => u.appId === app.appId);
-        const sess = activeSessions.find((s) => s.appId === app.appId);
-        let effectiveState = inst?.status || 'not_installed';
-        if (sess?.status === 'running') effectiveState = 'running';
-        else if (sess?.status === 'suspended' || sess?.status === 'disconnected') effectiveState = 'suspended';
-        else if (inst?.status === 'installed') effectiveState = 'ready';
+      return apps.map((app) => ({
+        ...app,
+        pairedConnectorCount: userConnectors.length,
+        userState: userConnectors.length > 0 ? 'paired_ready' : 'connector_required',
+      }));
+    },
 
-        return {
-          id: app.id || app.appId,
-          appId: app.appId,
-          name: app.name,
-          developer: app.developer,
-          tagline: app.tagline,
-          category: app.category,
-          version: app.version,
-          supportedPlatforms: app.supportedPlatforms,
-          installationNotes: app.installationNotes,
-          resourceRequirements: app.resourceRequirements,
-          licenseRequirements: app.licenseRequirements,
-          automationCapabilities: app.automationCapabilities,
-          workerCompatibility: app.workerCompatibility,
-          visibility: app.visibility,
-          enabled: app.enabled !== false,
-          userState: effectiveState,
-          installedAt: inst?.installedAt || null,
-          activeSessionId: sess?.id || null,
-          hostReady: Boolean(providerReadiness.ready),
-          streamingProtocol: providerReadiness.streamingProtocol,
-          installError: inst?.error || null,
-        };
+    // Issue a short-lived user-scoped pairing code + direct loopback token so user can pair their Mac connector
+    async createPairingChallenge(userId, { deviceName = 'My Workstation' } = {}) {
+      const code = `AWP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      const challenge = {
+        id: id('wspair'),
+        userId,
+        code,
+        deviceName: String(deviceName || 'My Workstation').trim().slice(0, 80),
+        used: false,
+        expiresAt,
+        createdAt: now(),
+      };
+      await pairingCodesCol.insertOne(challenge);
+      return {
+        pairingCode: code,
+        expiresAt,
+        deviceName: challenge.deviceName,
+      };
+    },
+
+    // Exchanges pairing code (called by local connector or browser) -> issues isolated connectorSecret bound strictly to userId
+    async completePairing({ code, deviceName = '', platform = 'macOS', appVersion = '' }) {
+      const cleanCode = String(code || '').trim().toUpperCase();
+      if (!cleanCode) throw new Error('Pairing code is required.');
+
+      const challenge = await pairingCodesCol.findOne({ code: cleanCode, used: false });
+      if (!challenge) {
+        throw new Error('Invalid or already-used pairing code.');
+      }
+      if (new Date(challenge.expiresAt).getTime() < Date.now()) {
+        throw new Error('Pairing code has expired. Generate a fresh code inside Creative Workspace.');
+      }
+
+      await pairingCodesCol.updateOne(
+        { id: challenge.id },
+        { $set: { used: true, usedAt: now() } }
+      );
+
+      const rawSecret = `awconn_${crypto.randomBytes(24).toString('hex')}`;
+      const connector = {
+        id: id('wsconn'),
+        userId: challenge.userId,
+        deviceName: String(deviceName || challenge.deviceName || 'Local Mac').trim().slice(0, 80),
+        platform: String(platform || 'macOS').slice(0, 40),
+        resolveVersion: String(appVersion || '').slice(0, 40),
+        secretHash: hashToken(rawSecret),
+        revoked: false,
+        pairedAt: now(),
+        lastSeenAt: now(),
+      };
+      await connectorsCol.insertOne(connector);
+
+      return {
+        connectorId: connector.id,
+        userId: connector.userId,
+        deviceName: connector.deviceName,
+        connectorToken: rawSecret,
+        pairedAt: connector.pairedAt,
+      };
+    },
+
+    // Allows authenticated user in browser to mint a direct connector token for quick 1-click local setup
+    async issueDirectConnectorToken(userId, { deviceName = 'Local Workstation', platform = 'macOS' } = {}) {
+      const rawSecret = `awconn_${crypto.randomBytes(24).toString('hex')}`;
+      const connector = {
+        id: id('wsconn'),
+        userId,
+        deviceName: String(deviceName || 'Local Workstation').trim().slice(0, 80),
+        platform: String(platform || 'macOS').slice(0, 40),
+        secretHash: hashToken(rawSecret),
+        revoked: false,
+        pairedAt: now(),
+        lastSeenAt: now(),
+      };
+      await connectorsCol.insertOne(connector);
+      return {
+        connectorId: connector.id,
+        deviceName: connector.deviceName,
+        connectorToken: rawSecret,
+        pairedAt: connector.pairedAt,
+      };
+    },
+
+    async verifyConnectorToken(connectorToken) {
+      if (!connectorToken) return null;
+      const secretHash = hashToken(connectorToken);
+      const doc = await connectorsCol.findOne({ secretHash, revoked: { $ne: true } });
+      if (!doc) return null;
+      await connectorsCol.updateOne({ id: doc.id }, { $set: { lastSeenAt: now() } });
+      return doc;
+    },
+
+    async listUserConnectors(userId) {
+      const rows = await connectorsCol
+        .find({ userId, revoked: { $ne: true } })
+        .sort({ pairedAt: -1 })
+        .toArray();
+      return rows.map(({ secretHash: _omit, ...safe }) => safe);
+    },
+
+    async revokeConnector(userId, connectorId) {
+      const doc = await connectorsCol.findOne({ id: connectorId });
+      if (!doc) return { revoked: false };
+      if (doc.userId !== userId) throw new Error('FORBIDDEN_CONNECTOR');
+      await connectorsCol.updateOne(
+        { id: connectorId, userId },
+        { $set: { revoked: true, revokedAt: now() } }
+      );
+      return { revoked: true, id: connectorId };
+    },
+
+    async logAgentAction(entry) {
+      await agentLogsCol.insertOne({
+        id: id('wslog'),
+        ...entry,
+        createdAt: now(),
       });
+    },
+
+    async listAgentLogs(userId, limit = 40) {
+      return agentLogsCol.find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
     },
 
     async updateAdminApp(appId, patch = {}) {
       await ensureSeededRegistry();
-      const safePatch = {};
-      if (patch.version !== undefined) safePatch.version = String(patch.version).trim();
-      if (patch.enabled !== undefined) safePatch.enabled = Boolean(patch.enabled);
-      if (patch.visibility !== undefined && ['public', 'beta', 'hidden'].includes(patch.visibility)) {
-        safePatch.visibility = patch.visibility;
+      const allowed = {};
+      for (const key of ['name', 'tagline', 'version', 'installationNotes', 'licenseRequirements', 'visibility', 'enabled', 'sortOrder']) {
+        if (patch[key] !== undefined) allowed[key] = patch[key];
       }
-      if (patch.installationNotes !== undefined) safePatch.installationNotes = String(patch.installationNotes);
-      if (patch.licenseRequirements !== undefined) safePatch.licenseRequirements = String(patch.licenseRequirements);
-      if (patch.supportedPlatforms !== undefined && Array.isArray(patch.supportedPlatforms)) {
-        safePatch.supportedPlatforms = patch.supportedPlatforms.map((s) => String(s).trim()).filter(Boolean);
-      }
-      if (patch.resourceRequirements && typeof patch.resourceRequirements === 'object') {
-        safePatch.resourceRequirements = patch.resourceRequirements;
-      }
-      safePatch.updatedAt = now();
-      await appsCol.updateOne({ appId }, { $set: safePatch });
+      allowed.updatedAt = now();
+      await appsCol.updateOne({ appId }, { $set: allowed });
       return appsCol.findOne({ appId });
-    },
-
-    async installAppToWorkspace(userId, appId, preferredMode = 'auto') {
-      await ensureSeededRegistry();
-      const app = await appsCol.findOne({ appId, enabled: true });
-      if (!app) throw new Error(`Application "${appId}" is not available in the registry.`);
-
-      await installsCol.updateOne(
-        { userId, appId },
-        { $set: { userId, appId, status: 'installing', updatedAt: now() } },
-        { upsert: true }
-      );
-
-      const provider = selectWorkstationProvider(preferredMode);
-      const readiness = await provider.getReadiness();
-
-      if (!readiness.ready) {
-        const errMsg =
-          provider.providerId === 'cloud-gpu-webrtc'
-            ? `Cloud GPU workstation not provisioned (${(readiness.missingRequirements || []).join(', ')}).`
-            : 'DaVinci Resolve is not installed at expected local path.';
-        await installsCol.updateOne(
-          { userId, appId },
-          { $set: { status: 'error', error: errMsg, updatedAt: now() } }
-        );
-        throw new Error(errMsg);
-      }
-
-      // Initialize isolated persistent user workspace directory
-      getUserWorkspaceDir(userId);
-
-      const record = {
-        userId,
-        appId,
-        status: 'installed',
-        providerId: provider.providerId,
-        installedVersion: readiness.resolveInstall?.version || app.version,
-        error: null,
-        installedAt: now(),
-        updatedAt: now(),
-      };
-      await installsCol.updateOne({ userId, appId }, { $set: record }, { upsert: true });
-      return { ...record, userState: 'ready', readiness };
-    },
-
-    async listUserProjects(userId) {
-      const rows = await projectsCol.find({ userId }).sort({ updatedAt: -1 }).toArray();
-      return rows.map((p) => ({
-        id: p.id,
-        name: p.name,
-        appId: p.appId,
-        status: p.status || 'active',
-        notes: p.notes || '',
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt,
-      }));
-    },
-
-    async createUserProject(userId, { name, appId = 'davinci-resolve', notes = '' }) {
-      const cleanName = String(name || '').trim();
-      if (!cleanName) throw new Error('Project name is required.');
-      const pid = id('wproj');
-      const dir = getProjectWorkspaceDir(userId, pid);
-      const projectDoc = {
-        id: pid,
-        _id: pid,
-        userId,
-        appId,
-        name: cleanName,
-        notes: String(notes || '').trim(),
-        storageDir: dir,
-        status: 'active',
-        createdAt: now(),
-        updatedAt: now(),
-      };
-      await projectsCol.insertOne(projectDoc);
-      fs.writeFileSync(
-        path.join(dir, 'project.json'),
-        JSON.stringify({ id: pid, name: cleanName, appId, userId, createdAt: projectDoc.createdAt }, null, 2)
-      );
-      return projectDoc;
-    },
-
-    async deleteUserProject(userId, projectId) {
-      const existing = await projectsCol.findOne({ id: projectId, userId });
-      if (!existing) throw new Error('Project not found.');
-      await projectsCol.deleteOne({ id: projectId, userId });
-      return true;
-    },
-
-    async getUserFiles(userId, projectId = '') {
-      if (projectId) {
-        const proj = await projectsCol.findOne({ id: projectId, userId });
-        if (!proj) throw new Error('Project not found or access denied.');
-      }
-      return listUserWorkspaceFiles(userId, projectId);
-    },
-
-    async listSessionsForUser(userId) {
-      return sessionsCol.find({ userId }).sort({ createdAt: -1 }).limit(25).toArray();
-    },
-
-    async getSessionForUser(sessionId, userId, { isAdmin = false } = {}) {
-      const sess = await sessionsCol.findOne({ id: sessionId });
-      if (!sess) return null;
-      if (!isAdmin && sess.userId !== userId) {
-        throw new Error('FORBIDDEN_SESSION');
-      }
-      return sess;
-    },
-
-    async launchSession(userId, { appId = 'davinci-resolve', projectId = null, resolution = '1280x720', providerMode = 'auto' } = {}) {
-      await ensureSeededRegistry();
-      const inst = await installsCol.findOne({ userId, appId });
-      if (!inst || inst.status === 'error' || inst.status === 'not_installed') {
-        throw new Error('Install DaVinci Resolve to your workspace before launching a session.');
-      }
-
-      // License compliance: enforce 1 dedicated session at a time on single-host dev or per allocated VM
-      const existingUserSession = await sessionsCol.findOne({
-        userId,
-        appId,
-        status: { $in: ['running', 'suspended', 'disconnected'] },
-      });
-      if (existingUserSession) {
-        return this.resumeSession(existingUserSession.id, userId, { resolution });
-      }
-
-      const provider = selectWorkstationProvider(providerMode);
-      if (provider.providerId === 'local-mac-dev') {
-        const otherActive = await sessionsCol.findOne({
-          providerId: 'local-mac-dev',
-          userId: { $ne: userId },
-          status: 'running',
-        });
-        if (otherActive) {
-          throw new Error(
-            'License & isolation rule: Local dev workstation currently has an active single-user session. Stop that session before starting another user session.'
-          );
-        }
-      }
-
-      const sid = id('wsess');
-      const allocation = await provider.allocateWorkstation({ userId, sessionId: sid, appId });
-      const scratchDir = getSessionScratchDir(sid);
-      const userRoot = getUserWorkspaceDir(userId);
-      const launchInfo = await provider.startApplication({ appId, projectId });
-
-      const sessionDoc = {
-        id: sid,
-        _id: sid,
-        userId,
-        appId,
-        projectId: projectId || null,
-        workstationId: allocation.workstationId,
-        providerId: allocation.providerId,
-        streamingProtocol: allocation.streamingProtocol,
-        singleUserLocked: true,
-        resolution,
-        userWorkspaceRoot: userRoot,
-        scratchDir,
-        appPid: launchInfo?.pid || null,
-        status: 'running',
-        durationSeconds: 0,
-        startedAt: now(),
-        lastHeartbeatAt: now(),
-        stoppedAt: null,
-        createdAt: now(),
-        updatedAt: now(),
-      };
-
-      await sessionsCol.insertOne(sessionDoc);
-      const streamToken = signSessionStreamToken(sessionDoc);
-      return { session: sessionDoc, streamToken, launchInfo };
-    },
-
-    async suspendSession(sessionId, userId) {
-      const sess = await this.getSessionForUser(sessionId, userId);
-      if (!sess) throw new Error('Session not found.');
-      const elapsed = Math.max(0, Math.round((Date.now() - new Date(sess.lastHeartbeatAt || sess.startedAt).getTime()) / 1000));
-      const nextDuration = (sess.durationSeconds || 0) + Math.min(elapsed, 3600);
-      await sessionsCol.updateOne(
-        { id: sessionId },
-        { $set: { status: 'suspended', durationSeconds: nextDuration, updatedAt: now() } }
-      );
-      return sessionsCol.findOne({ id: sessionId });
-    },
-
-    async resumeSession(sessionId, userId, { resolution } = {}) {
-      const sess = await this.getSessionForUser(sessionId, userId);
-      if (!sess) throw new Error('Session not found.');
-      if (sess.status === 'stopped') {
-        throw new Error('Stopped session cannot be resumed. Launch a fresh session.');
-      }
-      const provider = selectWorkstationProvider(sess.providerId === 'cloud-gpu-webrtc' ? 'cloud' : 'local');
-      await provider.startApplication({ appId: sess.appId, projectId: sess.projectId });
-      await sessionsCol.updateOne(
-        { id: sessionId },
-        {
-          $set: {
-            status: 'running',
-            ...(resolution ? { resolution } : {}),
-            lastHeartbeatAt: now(),
-            updatedAt: now(),
-          },
-        }
-      );
-      const updated = await sessionsCol.findOne({ id: sessionId });
-      return {
-        session: updated,
-        streamToken: signSessionStreamToken(updated),
-      };
-    },
-
-    async stopSession(sessionId, userId, { isAdmin = false } = {}) {
-      const sess = await this.getSessionForUser(sessionId, userId, { isAdmin });
-      if (!sess) throw new Error('Session not found.');
-      const elapsed = Math.max(0, Math.round((Date.now() - new Date(sess.lastHeartbeatAt || sess.startedAt).getTime()) / 1000));
-      const nextDuration = (sess.durationSeconds || 0) + Math.min(elapsed, 3600);
-      await sessionsCol.updateOne(
-        { id: sessionId },
-        { $set: { status: 'stopped', durationSeconds: nextDuration, stoppedAt: now(), updatedAt: now() } }
-      );
-      return sessionsCol.findOne({ id: sessionId });
-    },
-
-    async markDisconnected(sessionId) {
-      await sessionsCol.updateOne(
-        { id: sessionId, status: 'running' },
-        { $set: { status: 'disconnected', updatedAt: now() } }
-      );
-    },
-
-    async recordHeartbeat(sessionId, userId) {
-      const sess = await this.getSessionForUser(sessionId, userId);
-      if (!sess || sess.status !== 'running') return sess;
-      const elapsed = Math.max(0, Math.round((Date.now() - new Date(sess.lastHeartbeatAt || sess.startedAt).getTime()) / 1000));
-      const nextDuration = (sess.durationSeconds || 0) + Math.min(elapsed, 120);
-      await sessionsCol.updateOne(
-        { id: sessionId },
-        { $set: { durationSeconds: nextDuration, lastHeartbeatAt: now(), updatedAt: now() } }
-      );
-      return { ...sess, durationSeconds: nextDuration };
-    },
-
-    async logAgentAction(entry) {
-      const doc = {
-        id: id('wlog'),
-        _id: crypto.randomUUID(),
-        ...entry,
-        createdAt: now(),
-      };
-      await agentLogsCol.insertOne(doc);
-      return doc;
-    },
-
-    async listAgentLogs(userId, limit = 30) {
-      return agentLogsCol.find({ userId }).sort({ createdAt: -1 }).limit(limit).toArray();
     },
   };
 }

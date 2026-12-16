@@ -518,26 +518,18 @@ export const api = {
   getGoogleDriveAuthUrl: () => request('/api/storage/gdrive/auth-url'),
   testGoogleDriveConnection: () => request('/api/storage/gdrive/test', { method: 'POST' }),
 
-  // ── Creative Workspace (Remote Desktop Apps & DaVinci Resolve) ──
+  // ── Creative Workspace (Local DaVinci Resolve + Paired Connector + Claude Agent) ──
   getWorkspaceCatalog: () => request('/api/workspace/catalog'),
   getWorkspaceOverview: () => request('/api/workspace/overview'),
-  installWorkspaceApp: (appId, providerMode = 'auto') =>
-    request(`/api/workspace/apps/${encodeURIComponent(appId)}/install`, { method: 'POST', body: { providerMode } }),
-  getWorkspaceProjects: () => request('/api/workspace/projects'),
-  createWorkspaceProject: (payload) => request('/api/workspace/projects', { method: 'POST', body: payload }),
-  deleteWorkspaceProject: (id) => request(`/api/workspace/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  getWorkspaceFiles: (projectId = '') =>
-    request(`/api/workspace/files${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`),
-  uploadWorkspaceFile: (formData) => request('/api/workspace/files/upload', { method: 'POST', body: formData }),
-  launchWorkspaceSession: (payload) => request('/api/workspace/sessions/launch', { method: 'POST', body: payload }),
-  suspendWorkspaceSession: (id) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/suspend`, { method: 'POST' }),
-  resumeWorkspaceSession: (id, payload = {}) =>
-    request(`/api/workspace/sessions/${encodeURIComponent(id)}/resume`, { method: 'POST', body: payload }),
-  stopWorkspaceSession: (id) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
-  heartbeatWorkspaceSession: (id) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/heartbeat`, { method: 'POST' }),
-  getWorkspaceSessionState: (id) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/state`),
-  runWorkspaceAction: (id, payload) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/action`, { method: 'POST', body: payload }),
+  createWorkspacePairingCode: (payload = {}) =>
+    request('/api/workspace/connector/pairing-code', { method: 'POST', body: payload }),
+  createWorkspaceConnectorToken: (payload = {}) =>
+    request('/api/workspace/connector/token', { method: 'POST', body: payload }),
+  listWorkspaceConnectors: () => request('/api/workspace/connector/list'),
+  revokeWorkspaceConnector: (id) =>
+    request(`/api/workspace/connector/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   sendCreativeAgentMessage: (payload) => request('/api/workspace/agent/message', { method: 'POST', body: payload }),
+  confirmCreativeAgentExecution: (payload) => request('/api/workspace/agent/confirm', { method: 'POST', body: payload }),
   getCreativeAgentLogs: () => request('/api/workspace/agent/logs'),
   getAdminWorkspaceRegistry: () => request('/api/workspace/admin/registry'),
   updateAdminWorkspaceApp: (appId, payload) =>

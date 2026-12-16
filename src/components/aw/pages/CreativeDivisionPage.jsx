@@ -193,7 +193,7 @@ export function CreativeDivisionPage({
               </div>
               <div style={{ marginTop: 18 }}>
                 <MagneticButton variant="primary" onClick={() => onNavigate('creative-workspace', '/creative-workspace')}>
-                  <span>OPEN CLOUD CREATIVE WORKSPACE</span>
+                  <span>OPEN CREATIVE WORKSPACE</span>
                   <ArrowRight size={15} />
                 </MagneticButton>
               </div>
