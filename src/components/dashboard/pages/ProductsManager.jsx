@@ -18,6 +18,7 @@ import { GlassModal } from '../ui/GlassModal.jsx';
 import { playClickSound, playHoverSound } from '../../../utils/audio.js';
 import { api, mediaUrl, isGoogleDriveUrl, getGoogleDriveThumbnailUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
+import { formatProductPriceDisplay } from '../../../utils/productPricing.js';
 
 const DIVISIONS = [
   { id: 'software', label: 'Software', icon: Layers },
@@ -38,8 +39,13 @@ const INITIAL_FORM = {
   features: '',
   techStack: '',
   docsUrl: '',
-  pricingType: 'custom',
+  pricingType: 'starting_from',
   price: '',
+  originalPrice: '',
+  plusSuffix: false,
+  billingCycle: 'one_time',
+  gstNote: 'Exclusive of 18% GST',
+  packages: [],
   published: true,
   productUrl: '',
   appStoreUrl: '',
@@ -96,20 +102,42 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
   const openEditModal = (item) => {
     playClickSound();
     setEditingItem(item);
+    const p = item.pricing || {};
+    const rawType = p.type || item.pricingType || (Number(p.currentPrice || item.price) > 0 ? 'starting_from' : 'custom_quote');
+    const normalizedType = rawType === 'custom' ? 'custom_quote' : rawType;
+    const rawCurrentPrice = p.currentPrice !== undefined && p.currentPrice !== null && Number(p.currentPrice) > 0
+      ? String(p.currentPrice)
+      : (item.price ? String(item.price).replace(/[^0-9.]/g, '') : '');
+    const rawTech = Array.isArray(item.technologies) && item.technologies.length > 0
+      ? item.technologies
+      : (Array.isArray(item.techStack) ? item.techStack : []);
+    const rawPackages = Array.isArray(p.packages) && p.packages.length > 0
+      ? p.packages
+      : (Array.isArray(item.plans) ? item.plans : []);
     setForm({
       name: item.name || item.title || '',
       division: item.division || 'software',
       subGroup: item.subGroup || '',
       category: item.category || '',
       status: item.status || 'Live',
-      tagline: item.tagline || '',
-      description: item.description || '',
+      tagline: item.subtitle || item.tagline || '',
+      description: item.description || item.shortDescription || '',
       features: Array.isArray(item.features) ? item.features.join(', ') : '',
-      techStack: Array.isArray(item.techStack) ? item.techStack.join(', ') : '',
+      techStack: rawTech.join(', '),
       docsUrl: item.docsUrl || '',
-      pricingType: item.pricingType || 'custom',
-      price: item.price ? String(item.price) : '',
-      published: item.published !== false,
+      pricingType: normalizedType,
+      price: rawCurrentPrice === '0' ? '' : rawCurrentPrice,
+      originalPrice: p.originalPrice ? String(p.originalPrice) : '',
+      plusSuffix: Boolean(p.plusSuffix),
+      billingCycle: p.billingCycle || 'one_time',
+      gstNote: p.gstNote ?? 'Exclusive of 18% GST',
+      packages: rawPackages.map((pk) => ({
+        name: pk.name || '',
+        price: pk.price || '',
+        description: pk.description || '',
+        features: Array.isArray(pk.features) ? pk.features : [],
+      })),
+      published: item.published !== false && item.publishStatus !== 'draft' && item.publishStatus !== 'archived',
       productUrl: item.productUrl || '',
       appStoreUrl: item.appStoreUrl || '',
       playStoreUrl: item.playStoreUrl || '',
@@ -161,6 +189,7 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
       fd.append('category', form.category.trim());
       fd.append('status', form.status);
       fd.append('tagline', form.tagline.trim());
+      fd.append('subtitle', form.tagline.trim());
       fd.append('description', form.description.trim());
       const featArr = form.features
         .split(/[\n,]/)
@@ -172,9 +201,30 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
         .map((s) => s.trim())
         .filter(Boolean);
       fd.append('techStack', JSON.stringify(stackArr));
+      fd.append('technologies', JSON.stringify(stackArr));
       fd.append('docsUrl', form.docsUrl.trim());
-      fd.append('pricingType', form.pricingType || 'custom');
-      fd.append('price', form.pricingType === 'fixed' ? String(Number(form.price) || 0) : '0');
+      const normalizedPricingType = form.pricingType === 'custom' ? 'custom_quote' : (form.pricingType || 'custom_quote');
+      const numericPrice = normalizedPricingType === 'custom_quote'
+        ? 0
+        : (Number(String(form.price || '').replace(/[^0-9.]/g, '')) || 0);
+      const numericOrig = normalizedPricingType === 'custom_quote'
+        ? null
+        : (Number(String(form.originalPrice || '').replace(/[^0-9.]/g, '')) || null);
+      const pricingPayload = {
+        ...(editingItem?.pricing || {}),
+        type: normalizedPricingType,
+        currency: 'INR',
+        currentPrice: numericPrice,
+        originalPrice: numericOrig,
+        plusSuffix: Boolean(form.plusSuffix),
+        billingCycle: form.billingCycle || 'one_time',
+        gstNote: form.gstNote.trim(),
+        packages: Array.isArray(form.packages) ? form.packages : (editingItem?.pricing?.packages || []),
+      };
+      fd.append('pricing', JSON.stringify(pricingPayload));
+      fd.append('pricingType', normalizedPricingType);
+      fd.append('price', numericPrice > 0 ? String(numericPrice) : '0');
+      fd.append('publishStatus', form.published !== false ? 'published' : 'draft');
       fd.append('published', String(form.published !== false));
       fd.append('productUrl', form.productUrl.trim());
       fd.append('appStoreUrl', form.appStoreUrl.trim());
@@ -490,9 +540,25 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                     <h3 style={{ margin: '2px 0 4px', fontSize: '1.1rem', color: '#FFFFFF', fontWeight: 700 }}>
                       {item.name}
                     </h3>
-                    {(item.tagline || item.description) && (
+                    {(() => {
+                      const pInfo = formatProductPriceDisplay(item);
+                      return (
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
+                          <strong style={{ color: '#FF7096', fontSize: '0.96rem' }}>{pInfo.main}</strong>
+                          {pInfo.compareAt && (
+                            <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.78rem', textDecoration: 'line-through' }}>
+                              {pInfo.compareAt}
+                            </span>
+                          )}
+                          <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.66rem', color: 'rgba(255,255,255,0.55)' }}>
+                            {pInfo.label}
+                          </span>
+                        </div>
+                      );
+                    })()}
+                    {(item.tagline || item.subtitle || item.description) && (
                       <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.45, color: 'rgba(255,255,255,0.68)' }}>
-                        {item.tagline || item.description}
+                        {item.tagline || item.subtitle || item.description}
                       </p>
                     )}
                   </div>
@@ -714,7 +780,7 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12 }}>
             <div>
               <label style={labelStyle}>Tech Stack (comma separated)</label>
               <input
@@ -726,29 +792,6 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
               />
             </div>
             <div>
-              <label style={labelStyle}>Pricing Mode</label>
-              <select
-                value={form.pricingType}
-                onChange={(e) => setForm((f) => ({ ...f, pricingType: e.target.value }))}
-                style={inputStyle}
-              >
-                <option value="custom">Custom Quote</option>
-                <option value="fixed">Fixed Price (INR)</option>
-              </select>
-            </div>
-            {form.pricingType === 'fixed' && (
-              <div>
-                <label style={labelStyle}>Price (INR)</label>
-                <input
-                  type="number"
-                  value={form.price}
-                  onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                  placeholder="e.g. 4999"
-                  style={inputStyle}
-                />
-              </div>
-            )}
-            <div>
               <label style={labelStyle}>Publish Status</label>
               <select
                 value={form.published ? 'true' : 'false'}
@@ -759,6 +802,132 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                 <option value="false">Draft (Unpublished)</option>
               </select>
             </div>
+          </div>
+
+          {/* Pricing Configuration Box */}
+          <div
+            style={{
+              padding: 14,
+              borderRadius: 10,
+              backgroundColor: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.1)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.72rem', fontWeight: 700, color: '#FF7096', letterSpacing: '0.08em' }}>
+              PRICING CONFIGURATION
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+              <div>
+                <label style={labelStyle}>Pricing Mode</label>
+                <select
+                  value={form.pricingType}
+                  onChange={(e) => setForm((f) => ({ ...f, pricingType: e.target.value }))}
+                  style={inputStyle}
+                >
+                  <option value="starting_from">Starting From (INR)</option>
+                  <option value="fixed">Fixed Price (INR)</option>
+                  <option value="custom_quote">Custom Quote</option>
+                </select>
+              </div>
+
+              {form.pricingType !== 'custom_quote' && (
+                <>
+                  <div>
+                    <label style={labelStyle}>Current Price (INR)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.price}
+                      onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                      placeholder="e.g. 14999"
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Original Price (Optional)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={form.originalPrice}
+                      onChange={(e) => setForm((f) => ({ ...f, originalPrice: e.target.value }))}
+                      placeholder="e.g. 19999"
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Billing Cycle</label>
+                    <select
+                      value={form.billingCycle}
+                      onChange={(e) => setForm((f) => ({ ...f, billingCycle: e.target.value }))}
+                      style={inputStyle}
+                    >
+                      <option value="one_time">One-Time Build</option>
+                      <option value="monthly">Monthly</option>
+                      <option value="yearly">Yearly</option>
+                    </select>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {form.pricingType !== 'custom_quote' && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, alignItems: 'center' }}>
+                <div>
+                  <label style={labelStyle}>GST / Pricing Note</label>
+                  <input
+                    type="text"
+                    value={form.gstNote}
+                    onChange={(e) => setForm((f) => ({ ...f, gstNote: e.target.value }))}
+                    placeholder="Exclusive of 18% GST"
+                    style={inputStyle}
+                  />
+                </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, paddingTop: 18, fontSize: '0.82rem', color: 'rgba(255,255,255,0.82)', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.plusSuffix)}
+                    onChange={(e) => setForm((f) => ({ ...f, plusSuffix: e.target.checked }))}
+                  />
+                  Show &quot;+&quot; suffix (e.g. ₹99,999+)
+                </label>
+              </div>
+            )}
+
+            {Array.isArray(form.packages) && form.packages.length > 0 && (
+              <div style={{ paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                <div style={{ ...labelStyle, marginBottom: 8 }}>Package Tiers ({form.packages.length})</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+                  {form.packages.map((pk, idx) => (
+                    <div key={idx} style={{ padding: 10, borderRadius: 8, backgroundColor: '#0A0A0E', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <input
+                        type="text"
+                        value={pk.name}
+                        onChange={(e) => setForm((f) => ({
+                          ...f,
+                          packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, name: e.target.value } : itemPk)),
+                        }))}
+                        placeholder="Tier Name"
+                        style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.8rem' }}
+                      />
+                      <input
+                        type="text"
+                        value={pk.price}
+                        onChange={(e) => setForm((f) => ({
+                          ...f,
+                          packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, price: e.target.value } : itemPk)),
+                        }))}
+                        placeholder="e.g. ₹14,999"
+                        style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.8rem' }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {form.division === 'creative' && (
