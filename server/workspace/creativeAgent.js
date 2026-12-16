@@ -13,7 +13,16 @@ const ALLOWED_TOOL_SCHEMAS = {
     'open_in_gui',
     ...DESTRUCTIVE_OPS,
   ]),
-  'davinci-resolve': new Set(['open_in_gui', 'inspect_projects', 'open_page', 'create_project']),
+  'davinci-resolve': new Set([
+    'open_in_gui',
+    'inspect_projects',
+    'open_page',
+    'create_project',
+    'import_media',
+    'create_timeline',
+    'save_project',
+    'start_render',
+  ]),
 };
 
 export function getAgentConfigStatus() {
@@ -101,6 +110,10 @@ For "davinci-resolve":
 - "inspect_projects": {}
 - "open_page": { "page": "media"|"cut"|"edit"|"fusion"|"color"|"fairlight"|"deliver" }
 - "create_project": { "name": string }
+- "import_media": {} (imports all assets from project Input_Assets/ into Resolve Media Pool)
+- "create_timeline": { "name": string }
+- "save_project": {}
+- "start_render": {}
 
 STRICT RULES:
 1. NEVER emit arbitrary shell code. Choose ONLY documented operations from the allowlist above.

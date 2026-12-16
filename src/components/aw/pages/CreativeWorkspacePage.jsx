@@ -232,6 +232,31 @@ export function CreativeWorkspacePage({ user, onOpenAuth }) {
     }
   };
 
+  // Auto-flush any assets uploaded before AW Local Agent finished pairing
+  useEffect(() => {
+    if (!agentToken || !agentHealth?.agentRunning) return;
+    const pending = uploadedRefs.filter((r) => !r.syncedToLocal && r.dataUrl);
+    if (!pending.length) return;
+    (async () => {
+      for (const item of pending) {
+        try {
+          const res = await agentFetch('/api/agent/projects/upload-asset', {
+            method: 'POST',
+            body: { projectSlug, filename: item.filename, base64Data: item.dataUrl },
+          });
+          if (res?.asset) {
+            setUploadedRefs((prev) =>
+              prev.map((x) => (x.filename === item.filename ? { ...x, ...res.asset, syncedToLocal: true } : x))
+            );
+          }
+        } catch {
+          // Ignore transient upload error
+        }
+      }
+      await refreshState();
+    })();
+  }, [agentToken, agentHealth?.agentRunning, uploadedRefs, projectSlug, agentFetch, refreshState]);
+
   // Upload assets -> saved strictly inside project's local Input_Assets/ directory!
   const handleUploadFiles = async (fileList) => {
     const files = Array.from(fileList || []);
@@ -244,25 +269,35 @@ export function CreativeWorkspacePage({ user, onOpenAuth }) {
         reader.readAsDataURL(file);
       });
       let stored = { filename: file.name, relativePath: file.name, sizeBytes: file.size };
+      let syncedToLocal = false;
       if (agentToken && agentHealth?.agentRunning) {
         try {
           const res = await agentFetch('/api/agent/projects/upload-asset', {
             method: 'POST',
             body: { projectSlug, filename: file.name, base64Data: dataUrl },
           });
-          if (res?.asset) stored = res.asset;
+          if (res?.asset) {
+            stored = res.asset;
+            syncedToLocal = true;
+          }
         } catch {
-          // Keep ref in chat even if local agent not connected yet
+          // Keep ref in chat and sync once agent connects
         }
       }
       newRefs.push({
         ...stored,
+        syncedToLocal,
+        dataUrl,
         mimeType: file.type || 'application/octet-stream',
         base64Inline: file.type?.startsWith('image/') && file.size < 2 * 1024 * 1024 ? dataUrl : null,
       });
     }
     setUploadedRefs((prev) => [...prev, ...newRefs]);
-    setStatusNote(`Attached ${newRefs.length} file(s) to project Input_Assets.`);
+    setStatusNote(
+      agentToken && agentHealth?.agentRunning
+        ? `Saved ${newRefs.length} file(s) to Input_Assets.`
+        : `Queued ${newRefs.length} file(s) locally — will sync into Input_Assets when AW Local Agent connects.`
+    );
     await refreshState();
   };
 
@@ -520,6 +555,12 @@ export function CreativeWorkspacePage({ user, onOpenAuth }) {
                     {isPaired ? 'PAIRED' : agentHealth?.agentRunning ? 'READY' : 'OFFLINE'}
                   </span>
                 </div>
+                {!agentHealth?.agentRunning && (
+                  <div style={{ fontSize: 10, fontFamily: 'monospace', color: '#FF963D', background: '#050508', padding: '6px 8px', borderRadius: 5, border: '1px solid rgba(255,150,61,0.35)' }}>
+                    Run in Mac Terminal:<br />
+                    <code style={{ color: '#fff' }}>./local_agent/start-agent.sh</code>
+                  </div>
+                )}
                 <button type="button" onClick={handlePairComputer} className="aw-ca-btn-secondary" style={{ width: '100%', fontSize: 10 }}>
                   <KeyRound size={11} color="#00D5FF" /> {isPaired ? 'Re-Pair Computer' : 'Pair Local Agent'}
                 </button>

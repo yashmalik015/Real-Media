@@ -48,7 +48,16 @@ class DaVinciResolveAdapter(CreativeAppAdapter):
             "executable": str(DEFAULT_APP / "Contents/MacOS/Resolve") if installed else None,
             "scriptingAvailable": (SCRIPT_MODULES / "DaVinciResolveScript.py").exists(),
             "nativeExtension": self.native_extension,
-            "capabilities": ["launch_app", "inspect_projects", "create_project", "import_media", "open_page", "save_project"],
+            "capabilities": [
+                "open_in_gui",
+                "inspect_projects",
+                "create_project",
+                "import_media",
+                "create_timeline",
+                "open_page",
+                "save_project",
+                "start_render",
+            ],
         }
 
     def launch(self, project_file=None):
@@ -76,13 +85,47 @@ class DaVinciResolveAdapter(CreativeAppAdapter):
                 "error": "DaVinci Resolve External Scripting returned None. Ensure Resolve Studio is running with Preferences > System > General > External scripting = Local.",
             }
         pm = resolve.GetProjectManager()
+        proj = pm.GetCurrentProject() if pm else None
         if operation == "inspect_projects":
-            return {"ok": True, "projects": list(pm.GetProjectListInCurrentFolder() or []), "activePage": resolve.GetCurrentPage()}
+            return {
+                "ok": True,
+                "projects": list(pm.GetProjectListInCurrentFolder() or []),
+                "currentProject": proj.GetName() if proj else None,
+                "activePage": resolve.GetCurrentPage(),
+            }
         if operation == "open_page":
             ok = bool(resolve.OpenPage(str((params or {}).get("page", "edit")).lower()))
             return {"ok": ok, "page": (params or {}).get("page", "edit")}
         if operation == "create_project":
             name = str((params or {}).get("name") or manifest.get("name") or "AW_Resolve_Project")
-            ok = bool(pm.CreateProject(name))
-            return {"ok": ok, "projectName": name}
-        return {"ok": False, "error": f"Operation '{operation}' queued for Phase 5 full Resolve automation."}
+            created = pm.CreateProject(name)
+            return {"ok": bool(created), "projectName": name}
+        if operation == "save_project":
+            ok = bool(pm.SaveProject())
+            return {"ok": ok, "action": "save_project"}
+        if not proj:
+            return {"ok": False, "error": "No DaVinci Resolve project open. Create or open a project first."}
+        if operation == "import_media":
+            in_dir = proj_dir / "Input_Assets"
+            files = [str(p) for p in sorted(in_dir.iterdir()) if p.is_file()] if in_dir.exists() else []
+            if not files:
+                return {"ok": False, "error": "No uploaded assets found in project Input_Assets."}
+            ms = resolve.GetMediaStorage()
+            added = ms.AddItemListToMediaPool(files)
+            return {"ok": bool(added), "importedCount": len(added) if added else 0}
+        if operation == "create_timeline":
+            mp = proj.GetMediaPool()
+            tl_name = str((params or {}).get("name") or f"{manifest.get('slug', 'AW')}_Timeline")
+            tl = mp.CreateEmptyTimeline(tl_name) if mp else None
+            if tl and mp:
+                root = mp.GetRootFolder()
+                clips = root.GetClipList() or []
+                if clips:
+                    mp.AppendToTimeline(clips)
+            return {"ok": bool(tl), "timelineName": tl_name}
+        if operation == "start_render":
+            resolve.OpenPage("deliver")
+            job_id = proj.AddRenderJob()
+            started = bool(proj.StartRendering(job_id) if job_id else proj.StartRendering())
+            return {"ok": started, "jobId": job_id}
+        return {"ok": False, "error": f"Operation '{operation}' unsupported on DaVinci Resolve adapter."}
