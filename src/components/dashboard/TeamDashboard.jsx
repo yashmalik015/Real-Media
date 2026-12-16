@@ -19,10 +19,12 @@ import { CourseManager } from './pages/CourseManager.jsx';
 import { MediaLibrary } from './pages/MediaLibrary.jsx';
 import { TestimonialManager } from './pages/TestimonialManager.jsx';
 import { SettingsPanel } from './pages/SettingsPanel.jsx';
+import { WorkspaceRegistryManager } from './pages/WorkspaceRegistryManager.jsx';
 
 const MENU_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'software-catalogue', label: 'Software Catalogue', icon: Layers },
+  { id: 'creative-workspace', label: 'Creative Workspace', icon: Package },
   { id: 'clients', label: 'Clients CRM', icon: Users },
   { id: 'enquiries', label: 'Enquiries & Quotes', icon: Inbox },
   { id: 'projects', label: 'Projects', icon: FolderKanban },
@@ -294,6 +296,10 @@ export function TeamDashboard({
               onProductsChanged={onProductsChanged}
               onConvertToProject={loadAll}
             />
+          )}
+
+          {activeTab === 'creative-workspace' && (
+            <WorkspaceRegistryManager showToast={showToast} />
           )}
 
           {activeTab === 'clients' && (

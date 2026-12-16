@@ -517,6 +517,31 @@ export const api = {
   clearGoogleDriveConfig: () => request('/api/storage/gdrive/config', { method: 'DELETE' }),
   getGoogleDriveAuthUrl: () => request('/api/storage/gdrive/auth-url'),
   testGoogleDriveConnection: () => request('/api/storage/gdrive/test', { method: 'POST' }),
+
+  // ── Creative Workspace (Remote Desktop Apps & DaVinci Resolve) ──
+  getWorkspaceCatalog: () => request('/api/workspace/catalog'),
+  getWorkspaceOverview: () => request('/api/workspace/overview'),
+  installWorkspaceApp: (appId, providerMode = 'auto') =>
+    request(`/api/workspace/apps/${encodeURIComponent(appId)}/install`, { method: 'POST', body: { providerMode } }),
+  getWorkspaceProjects: () => request('/api/workspace/projects'),
+  createWorkspaceProject: (payload) => request('/api/workspace/projects', { method: 'POST', body: payload }),
+  deleteWorkspaceProject: (id) => request(`/api/workspace/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  getWorkspaceFiles: (projectId = '') =>
+    request(`/api/workspace/files${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`),
+  uploadWorkspaceFile: (formData) => request('/api/workspace/files/upload', { method: 'POST', body: formData }),
+  launchWorkspaceSession: (payload) => request('/api/workspace/sessions/launch', { method: 'POST', body: payload }),
+  suspendWorkspaceSession: (id) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/suspend`, { method: 'POST' }),
+  resumeWorkspaceSession: (id, payload = {}) =>
+    request(`/api/workspace/sessions/${encodeURIComponent(id)}/resume`, { method: 'POST', body: payload }),
+  stopWorkspaceSession: (id) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
+  heartbeatWorkspaceSession: (id) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/heartbeat`, { method: 'POST' }),
+  getWorkspaceSessionState: (id) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/state`),
+  runWorkspaceAction: (id, payload) => request(`/api/workspace/sessions/${encodeURIComponent(id)}/action`, { method: 'POST', body: payload }),
+  sendCreativeAgentMessage: (payload) => request('/api/workspace/agent/message', { method: 'POST', body: payload }),
+  getCreativeAgentLogs: () => request('/api/workspace/agent/logs'),
+  getAdminWorkspaceRegistry: () => request('/api/workspace/admin/registry'),
+  updateAdminWorkspaceApp: (appId, payload) =>
+    request(`/api/workspace/admin/registry/${encodeURIComponent(appId)}`, { method: 'PUT', body: payload }),
 }
 
 export function isGoogleDriveUrl(url) {

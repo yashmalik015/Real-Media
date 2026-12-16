@@ -29,6 +29,12 @@ export const ROUTES = [
     queryAliases: ['creative-technology', 'creative-tech', 'creative', 'studio'],
   },
   {
+    path: '/creative-workspace',
+    pageKey: 'creative-workspace',
+    aliases: ['/workspace'],
+    queryAliases: ['creative-workspace', 'workspace'],
+  },
+  {
     path: '/work',
     pageKey: 'work',
     aliases: ['/portfolio', '/projects', '/case-studies'],

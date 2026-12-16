@@ -24,6 +24,7 @@ import { ProductDetailPage } from "./components/aw/pages/ProductDetailPage.jsx";
 import { SoftwareDivisionPage } from "./components/aw/pages/SoftwareDivisionPage.jsx";
 import { HardwareDivisionPage } from "./components/aw/pages/HardwareDivisionPage.jsx";
 import { CreativeDivisionPage } from "./components/aw/pages/CreativeDivisionPage.jsx";
+import { CreativeWorkspacePage } from "./components/aw/pages/CreativeWorkspacePage.jsx";
 import { WorkPage } from "./components/aw/pages/WorkPage.jsx";
 import { StudentProfilePage } from "./components/aw/pages/StudentProfilePage.jsx";
 import { CustomEnquiryModal } from "./components/aw/CustomEnquiryModal.jsx";
@@ -3447,6 +3448,13 @@ export default function App() {
               onOpenPortal={() => (session ? requestPage("client-portal", "/client-portal") : setShowAuth(true))}
             />
             <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "creative-workspace" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <CreativeWorkspacePage
+              user={session}
+              onOpenAuth={() => setShowAuth(true)}
+            />
           </div>
         ) : page === "work" || page === "work-detail" ? (
           <div className="page" style={{ paddingTop: 0 }}>

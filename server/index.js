@@ -19,6 +19,7 @@ import { buildGoogleDriveUrls, deleteFromGoogleDrive, extractGoogleDriveId, isGo
 import { isCloudinaryConfigured, uploadFile, uploadsDirectory } from './fileStorage.js'
 import { registerV2Routes } from './v2Routes.js';
 import { registerAiRoutes } from './aiChat.js';
+import { registerWorkspaceRoutes } from './workspace/workspaceRoutes.js';
 import { verifyJwt, requireRoles, firebaseLoginHandler } from './middleware/auth.js';
 import { signAccessToken, signRefreshToken, hashRefreshToken, verifyToken } from './utils/jwt.js';
 import { sendPurchaseNotifications } from './utils/notifications.js';
@@ -1198,6 +1199,15 @@ async function startServer() {
     JWT_SECRET,
     jwt,
     io
+  })
+
+  registerWorkspaceRoutes(app, {
+    repository,
+    upload,
+    requireAuth,
+    JWT_SECRET,
+    jwt,
+    io,
   })
 
   // Central error handling middleware for Multer, body size limits, and uncaught route errors

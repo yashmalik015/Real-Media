@@ -23,6 +23,7 @@ const CASES = [
   ['/software-technology', 'software-technology'],
   ['/hardware-technology', 'hardware-technology'],
   ['/creative-technology', 'creative-technology'],
+  ['/creative-workspace', 'creative-workspace'],
   ['/work', 'work'],
   ['/academy', 'academy'],
   ['/about', 'about'],
