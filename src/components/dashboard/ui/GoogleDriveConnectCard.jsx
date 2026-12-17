@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Cloud, ExternalLink, KeyRound, RefreshCw, Unlink, AlertTriangle, Copy } from 'lucide-react';
 import { api } from '../../../api.js';
 
@@ -13,17 +13,22 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
+  const onStatusChangeRef = useRef(onStatusChange);
+  useEffect(() => {
+    onStatusChangeRef.current = onStatusChange;
+  }, [onStatusChange]);
+
   const loadStatus = useCallback(async () => {
     try {
       const s = await api.getStorageStatus();
       setStatus(s);
       if (s?.folderId) setFolderUrlOrId((prev) => prev || s.folderId);
       if (s?.rootName) setRootName(s.rootName);
-      if (onStatusChange) onStatusChange(s);
+      onStatusChangeRef.current?.(s);
     } catch {
       // ignore if offline
     }
-  }, [onStatusChange]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -33,13 +38,13 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
         setStatus(s);
         if (s?.folderId) setFolderUrlOrId((prev) => prev || s.folderId);
         if (s?.rootName) setRootName(s.rootName);
-        if (onStatusChange) onStatusChange(s);
+        onStatusChangeRef.current?.(s);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [onStatusChange]);
+  }, []);
 
   useEffect(() => {
     const onMsg = (evt) => {
@@ -68,7 +73,7 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
         rootName: rootName.trim() || 'AssetsWeber',
       });
       setStatus((prev) => ({ ...(prev || {}), ...saved }));
-      if (onStatusChange) onStatusChange(saved);
+      onStatusChangeRef.current?.(saved);
 
       if (connectOAuth && !manualRefreshToken.trim()) {
         const authRes = await api.getGoogleDriveAuthUrl();
@@ -117,7 +122,7 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
       setStatus(s);
       setClientSecret('');
       setManualRefreshToken('');
-      if (onStatusChange) onStatusChange(s);
+      onStatusChangeRef.current?.(s);
       setMsg({ ok: true, text: 'Disconnected stored Google Drive credentials.' });
     } catch (err) {
       setMsg({ ok: false, text: err.message || 'Could not disconnect.' });

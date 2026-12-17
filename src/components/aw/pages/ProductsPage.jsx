@@ -191,7 +191,7 @@ export function ProductsPage({ products = [], onRequestEarlyAccess, onNavigate }
                             e.currentTarget.style.display = 'none';
                           }}
                         />
-                      ) : prod.videoUrl && !isGoogleDriveUrl(prod.videoUrl) ? (
+                      ) : prod.videoUrl ? (
                         <video
                           src={mediaUrl(prod.videoUrl)}
                           muted

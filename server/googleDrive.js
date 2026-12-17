@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 
 const DRIVE_UPLOAD_URL = 'https://www.googleapis.com/upload/drive/v3/files'
 const DRIVE_FILES_URL = 'https://www.googleapis.com/drive/v3/files'
@@ -412,6 +413,52 @@ export async function uploadToGoogleDrive(file, folder = 'uploads') {
     viewUrl: urls.viewUrl,
     thumbnailUrl: urls.thumbnailUrl,
     mediaType: isVideo ? 'video' : 'image',
+  }
+}
+
+export async function streamGoogleDriveFile(fileId, rangeHeader = '') {
+  if (!/^[a-zA-Z0-9_-]{10,120}$/.test(String(fileId || ''))) {
+    const err = new Error('Invalid Google Drive file ID.')
+    err.status = 400
+    throw err
+  }
+
+  let upstream = null
+  const cfg = getDriveConfig()
+
+  if (cfg.clientId && cfg.clientSecret && cfg.refreshToken) {
+    const accessToken = await getAccessToken()
+    const headers = { Authorization: `Bearer ${accessToken}` }
+    if (rangeHeader) headers.Range = rangeHeader
+    upstream = await fetch(`${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`, {
+      headers,
+    })
+  } else {
+    const headers = {}
+    if (rangeHeader) headers.Range = rangeHeader
+    upstream = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`, {
+      headers,
+    })
+  }
+
+  if (!upstream || (!upstream.ok && upstream.status !== 206)) {
+    const status = upstream?.status || 502
+    const err = new Error(`Google Drive stream returned HTTP ${status}`)
+    err.status = status
+    throw err
+  }
+
+  const contentType = upstream.headers.get('content-type') || 'video/mp4'
+  return {
+    status: upstream.status,
+    headers: {
+      'Content-Type': contentType === 'application/octet-stream' ? 'video/mp4' : contentType,
+      ...(upstream.headers.get('content-length') ? { 'Content-Length': upstream.headers.get('content-length') } : {}),
+      ...(upstream.headers.get('content-range') ? { 'Content-Range': upstream.headers.get('content-range') } : {}),
+      'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
+      'Cache-Control': 'public, max-age=3600',
+    },
+    stream: upstream.body ? Readable.fromWeb(upstream.body) : null,
   }
 }
 

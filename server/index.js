@@ -74,6 +74,7 @@ let repository = null
 let dbAvailable = false
 const app = express()
 
+app.set('trust proxy', 1)
 app.disable('x-powered-by')
 app.use(helmet({
   crossOriginResourcePolicy: false,
@@ -109,7 +110,8 @@ app.use(express.urlencoded({ extended: true, limit: '100mb' }))
 app.use(cookieParser())
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 1000,
+  max: 2000,
+  skip: (req) => req.path.startsWith('/storage/gdrive/stream/'),
   standardHeaders: true,
   legacyHeaders: false,
 }))

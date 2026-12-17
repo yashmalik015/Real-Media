@@ -15,6 +15,7 @@ import {
   isGoogleDriveConfigured,
   isGoogleDriveUrl,
   setDriveRuntimeConfig,
+  streamGoogleDriveFile,
   verifyGoogleDriveConnection,
 } from './googleDrive.js'
 import { isCloudinaryConfigured, uploadsDirectory } from './fileStorage.js'
@@ -827,6 +828,26 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       return sendResultHtml(true, `Connected${tokens.connectedEmail ? ` as ${tokens.connectedEmail}` : ''}. Uploads now stream directly to your Google Drive.`)
     } catch (err) {
       return sendResultHtml(false, err.message || 'OAuth exchange failed.')
+    }
+  })
+
+  app.get('/api/storage/gdrive/stream/:fileId', async (req, res) => {
+    try {
+      const result = await streamGoogleDriveFile(req.params.fileId, req.headers.range || '')
+      res.status(result.status)
+      for (const [k, v] of Object.entries(result.headers)) {
+        if (v) res.setHeader(k, v)
+      }
+      if (!result.stream) {
+        return res.end()
+      }
+      result.stream.on('error', () => {
+        if (!res.headersSent) res.status(502).end()
+        else res.end()
+      })
+      result.stream.pipe(res)
+    } catch (err) {
+      res.status(err.status || 502).json({ message: err.message || 'Could not stream video from Google Drive.' })
     }
   })
 

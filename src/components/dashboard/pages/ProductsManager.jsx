@@ -483,7 +483,7 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                         e.currentTarget.style.display = 'none';
                       }}
                     />
-                  ) : item.videoUrl && !isGoogleDriveUrl(item.videoUrl) ? (
+                  ) : item.videoUrl ? (
                     <video
                       src={mediaUrl(item.videoUrl)}
                       muted

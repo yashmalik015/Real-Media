@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Play, X } from 'lucide-react';
 import {
-  getGoogleDrivePreviewUrl,
   getGoogleDriveThumbnailUrl,
   isGoogleDriveUrl,
   mediaUrl,
@@ -40,28 +39,18 @@ export function ProductMockupCover({ product, height = 210, enableVideo = true }
           borderBottom: '1px solid rgba(255,255,255,0.06)',
         }}
       >
-        {isDriveVideo ? (
-          <iframe
-            src={getGoogleDrivePreviewUrl(rawVideo)}
-            title={`${product?.name || 'Product'} UI Demo Video`}
-            allow="autoplay; fullscreen"
-            allowFullScreen
-            style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
-          />
-        ) : (
-          <video
-            src={mediaUrl(rawVideo)}
-            controls
-            autoPlay
-            muted
-            playsInline
-            onError={() => {
-              setVideoFailed(true);
-              setPlayingVideo(false);
-            }}
-            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-          />
-        )}
+        <video
+          src={mediaUrl(rawVideo)}
+          controls
+          autoPlay
+          muted
+          playsInline
+          onError={() => {
+            setVideoFailed(true);
+            setPlayingVideo(false);
+          }}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
         <button
           type="button"
           onClick={(e) => {

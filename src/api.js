@@ -573,8 +573,13 @@ function safeEncodeUri(raw) {
 
 export function mediaUrl(url) {
   if (!url) return ''
-  if (url.startsWith('http')) return safeEncodeUri(url)
-  let cleanUrl = url
+  const str = String(url).trim()
+  if (isGoogleDriveUrl(str)) {
+    const driveId = extractGoogleDriveId(str)
+    if (driveId) return `${API_BASE}/api/storage/gdrive/stream/${encodeURIComponent(driveId)}`
+  }
+  if (str.startsWith('http')) return safeEncodeUri(str)
+  let cleanUrl = str
   if (cleanUrl.startsWith('/src/assets/')) {
     cleanUrl = cleanUrl.replace(/^\/src\/assets\//, '/assets/')
   }

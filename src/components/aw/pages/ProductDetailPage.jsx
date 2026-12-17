@@ -4,7 +4,7 @@ import {
   FileText, CheckCircle2, Cpu, Sparkles, Clock, Wrench,
   ChevronDown, ChevronUp, ShieldCheck,
 } from 'lucide-react';
-import { api, getGoogleDrivePreviewUrl, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
+import { api, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ProductEnquiryModal } from '../ProductEnquiryModal.jsx';
@@ -216,22 +216,12 @@ export function ProductDetailPage({
               }}
             >
               {showingVideo ? (
-                isGoogleDriveUrl(product.videoUrl) ? (
-                  <iframe
-                    src={getGoogleDrivePreviewUrl(product.videoUrl)}
-                    title={product.name || product.title}
-                    style={{ width: '100%', height: '100%', border: 'none' }}
-                    allow="autoplay; fullscreen"
-                    allowFullScreen
-                  />
-                ) : (
-                  <FuturisticVideoPlayer
-                    src={mediaUrl(product.videoUrl)}
-                    title={product.name || product.title}
-                    autoPlay
-                    style={{ width: '100%', height: '100%', aspectRatio: '16 / 10', borderRadius: 0, border: 'none' }}
-                  />
-                )
+                <FuturisticVideoPlayer
+                  src={mediaUrl(product.videoUrl)}
+                  title={product.name || product.title}
+                  autoPlay
+                  style={{ width: '100%', height: '100%', aspectRatio: '16 / 10', borderRadius: 0, border: 'none' }}
+                />
               ) : activeImg ? (
                 <img
                   src={isGoogleDriveUrl(activeImg) ? getGoogleDriveThumbnailUrl(activeImg) : mediaUrl(activeImg)}

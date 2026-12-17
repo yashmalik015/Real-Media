@@ -130,44 +130,74 @@ Respond strictly in valid JSON:
   ]
 }`;
 
-  const parts = [{ text: `${systemPrompt}\n\nUSER PROMPT:\n${cleanPrompt}` }];
-  for (const ref of references.slice(0, 4)) {
-    if (ref?.mimeType?.startsWith('image/') && ref?.base64Inline) {
-      const cleanB64 = ref.base64Inline.includes(',') ? ref.base64Inline.split(',')[1] : ref.base64Inline;
-      parts.push({ inlineData: { mimeType: ref.mimeType, data: cleanB64 } });
-    }
-  }
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
+  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  const isVercelGateway = apiKey.startsWith('vcp_');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
 
   let apiJson = {};
+  let rawText = '';
   try {
-    const apiRes = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': process.env.GEMINI_API_KEY,
-      },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.35 },
-      }),
-      signal: controller.signal,
-    });
-    apiJson = await apiRes.json().catch(() => ({}));
-    if (!apiRes.ok) {
-      throw new Error(apiJson?.error?.message || `Gemini API returned HTTP ${apiRes.status}`);
+    if (isVercelGateway) {
+      const contentParts = [{ type: 'text', text: `${systemPrompt}\n\nUSER PROMPT:\n${cleanPrompt}` }];
+      for (const ref of references.slice(0, 4)) {
+        if (ref?.mimeType?.startsWith('image/') && ref?.base64Inline) {
+          contentParts.push({ type: 'image_url', image_url: { url: ref.base64Inline } });
+        }
+      }
+      const modelName = cfg.model.includes('/') ? cfg.model : `google/${cfg.model}`;
+      const apiRes = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: modelName,
+          messages: [{ role: 'user', content: contentParts }],
+          response_format: { type: 'json_object' },
+          temperature: 0.35,
+        }),
+        signal: controller.signal,
+      });
+      apiJson = await apiRes.json().catch(() => ({}));
+      if (!apiRes.ok) {
+        throw new Error(apiJson?.error?.message || `Vercel AI Gateway returned HTTP ${apiRes.status}`);
+      }
+      rawText = String(apiJson?.choices?.[0]?.message?.content || '').trim();
+    } else {
+      const parts = [{ text: `${systemPrompt}\n\nUSER PROMPT:\n${cleanPrompt}` }];
+      for (const ref of references.slice(0, 4)) {
+        if (ref?.mimeType?.startsWith('image/') && ref?.base64Inline) {
+          const cleanB64 = ref.base64Inline.includes(',') ? ref.base64Inline.split(',')[1] : ref.base64Inline;
+          parts.push({ inlineData: { mimeType: ref.mimeType, data: cleanB64 } });
+        }
+      }
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
+      const apiRes = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.35 },
+        }),
+        signal: controller.signal,
+      });
+      apiJson = await apiRes.json().catch(() => ({}));
+      if (!apiRes.ok) {
+        throw new Error(apiJson?.error?.message || `Gemini API returned HTTP ${apiRes.status}`);
+      }
+      rawText = (apiJson?.candidates?.[0]?.content?.parts || [])
+        .map((p) => p.text || '')
+        .join('\n')
+        .trim();
     }
   } finally {
     clearTimeout(timeout);
   }
-
-  const rawText = (apiJson?.candidates?.[0]?.content?.parts || [])
-    .map((p) => p.text || '')
-    .join('\n')
-    .trim();
 
   let parsed = { selectedAppId: 'blender', reply: rawText, plan: [], operations: [] };
   try {
@@ -183,8 +213,8 @@ Respond strictly in valid JSON:
   const pendingConfirmations = validOps.filter((op) => DESTRUCTIVE_OPS.has(op.operation));
 
   const usage = {
-    inputTokens: apiJson?.usageMetadata?.promptTokenCount || 0,
-    outputTokens: apiJson?.usageMetadata?.candidatesTokenCount || 0,
+    inputTokens: apiJson?.usageMetadata?.promptTokenCount || apiJson?.usage?.prompt_tokens || 0,
+    outputTokens: apiJson?.usageMetadata?.candidatesTokenCount || apiJson?.usage?.completion_tokens || 0,
   };
 
   await workspaceService.logAgentAction({

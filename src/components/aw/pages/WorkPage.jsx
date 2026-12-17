@@ -2,7 +2,7 @@ import { lazy, useEffect, useState } from 'react';
 import {
   ArrowRight, ArrowLeft, ExternalLink, Play, Calendar, Layers, X, Sparkles, FolderGit2,
 } from 'lucide-react';
-import { api, getGoogleDrivePreviewUrl, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
+import { api, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
@@ -91,17 +91,7 @@ export function WorkPage({
       Boolean(project.videoUrl) ||
       (rawMedia && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(rawMedia));
     if (isVideo && rawMedia) {
-      return isGoogleDriveUrl(rawMedia) ? (
-        <iframe
-          src={getGoogleDrivePreviewUrl(rawMedia)}
-          title={project.title}
-          style={{ width: '100%', height: '100%', border: 'none' }}
-          allow="autoplay; fullscreen"
-          allowFullScreen
-        />
-      ) : (
-        <FuturisticVideoPlayer src={mediaUrl(rawMedia)} title={project.title} />
-      );
+      return <FuturisticVideoPlayer src={mediaUrl(rawMedia)} title={project.title} />;
     }
     const imgSrc = project.thumbnailUrl || project.mediaUrl;
     if (imgSrc) {
