@@ -77,6 +77,12 @@ export const ROUTES = [
     queryAliases: ['profile', 'student-profile', 'learner-profile'],
   },
   {
+    path: '/orders',
+    pageKey: 'order-status',
+    aliases: ['/order-confirmation', '/my-orders'],
+    queryAliases: ['order-status', 'order-confirmation', 'my-orders'],
+  },
+  {
     path: '/team',
     pageKey: 'team',
     aliases: ['/admin', '/team-dashboard', '/dashboard'],
@@ -100,6 +106,7 @@ export function normalizePageKey(pageKey) {
 export function pageKeyForPath(pathname) {
   const clean = (pathname || '/').replace(/\/+$/, '') || '/';
   if (clean.startsWith('/products/') && clean.length > '/products/'.length) return 'product-detail';
+  if (clean.startsWith('/orders/') && clean.length > '/orders/'.length) return 'order-status';
   if (clean.startsWith('/work/') && clean.length > '/work/'.length) return 'work-detail';
   if (clean.startsWith('/verify/') && clean.length > '/verify/'.length) return 'verify-certificate';
   const route = ROUTES.find((r) => r.path === clean || (r.aliases || []).includes(clean));

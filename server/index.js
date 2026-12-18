@@ -20,6 +20,7 @@ import { isCloudinaryConfigured, uploadFile, uploadsDirectory } from './fileStor
 import { registerV2Routes } from './v2Routes.js';
 import { registerAiRoutes } from './aiChat.js';
 import { registerWorkspaceRoutes } from './workspace/workspaceRoutes.js';
+import { registerCommerceRoutes } from './commerceRoutes.js';
 import { verifyJwt, requireRoles, firebaseLoginHandler } from './middleware/auth.js';
 import { signAccessToken, signRefreshToken, hashRefreshToken, verifyToken } from './utils/jwt.js';
 import { sendPurchaseNotifications } from './utils/notifications.js';
@@ -64,10 +65,12 @@ const MAX_UPLOAD_GB = Number(process.env.MAX_UPLOAD_GB || 3)
 const CORS_ORIGIN = process.env.CORS_ORIGIN
 const FRONTEND_ONLY = (process.env.FRONTEND_ONLY === 'true' || process.env.FRONTEND_ONLY === '1')
 
+const isValidRzpCred = (v) => Boolean(v && !String(v).includes('<') && !String(v).includes('>') && String(v).trim().length >= 10)
+
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET
 
-const razorpay = (RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET) ? new Razorpay({
+const razorpay = (isValidRzpCred(RAZORPAY_KEY_ID) && isValidRzpCred(RAZORPAY_KEY_SECRET)) ? new Razorpay({
   key_id: RAZORPAY_KEY_ID,
   key_secret: RAZORPAY_KEY_SECRET,
 }) : null;
@@ -107,7 +110,12 @@ app.use(cors({
   },
   credentials: true,
 }))
-app.use(express.json({ limit: '100mb' }))
+app.use(express.json({
+  limit: '100mb',
+  verify: (req, _res, buf) => {
+    req.rawBody = buf
+  },
+}))
 app.use(express.urlencoded({ extended: true, limit: '100mb' }))
 app.use(cookieParser())
 app.use('/api', rateLimit({
@@ -1234,6 +1242,28 @@ async function startServer() {
     JWT_SECRET,
     jwt,
     io,
+  })
+
+  registerCommerceRoutes(app, {
+    repository,
+    requireAuth,
+    optionalUserFromReq: async (req) => {
+      const auth = String(req.headers.authorization || '')
+      const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : null
+      if (!token) return null
+      try {
+        const payload = jwt.verify(token, JWT_SECRET)
+        return await repository?.findUserById?.(payload.sub)
+      } catch {
+        return null
+      }
+    },
+    getRazorpayClient: () => razorpay,
+    getRazorpayCredentials: () => ({
+      keyId: RAZORPAY_KEY_ID,
+      keySecret: RAZORPAY_KEY_SECRET,
+      webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+    }),
   })
 
   // Central error handling middleware for Multer, body size limits, and uncaught route errors

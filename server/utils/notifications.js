@@ -184,3 +184,85 @@ export const sendVerificationSMS = async (phone, otp) => {
     return false;
   }
 };
+
+export const sendOrderConfirmationNotifications = async ({ order, orderUrl = '' } = {}) => {
+  if (!order) return { customerSent: false, adminSent: false };
+  const results = { customerSent: false, adminSent: false };
+  try {
+    const itemsText = (order.items || [])
+      .map(
+        (it, i) =>
+          `${i + 1}. ${it.productName} (${it.packageName}) — Base: ₹${Number(it.subtotalInr || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, GST (${it.taxRatePercent || 0}%): ₹${Number(it.taxInr || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, Total: ₹${Number(it.lineTotalInr || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      )
+      .join('\n');
+
+    const totalFormatted = `₹${Number(order.pricingSummary?.totalInr || 0).toLocaleString('en-IN', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+
+    if (process.env.SMTP_PASSWORD && order.customer?.email) {
+      await transporter.sendMail({
+        from: process.env.SMTP_EMAIL || 'yashmalik015@gmail.com',
+        to: order.customer.email,
+        subject: `Order Confirmed (${order.orderCode}) — Assets Weber`,
+        text: `Hello ${order.customer.name || 'Customer'},
+
+Thank you for your verified purchase with Assets Weber!
+
+Order Reference: ${order.orderCode}
+Payment ID: ${order.razorpayPaymentId || 'Verified'}
+Amount Paid: ${totalFormatted}
+
+Items Purchased:
+${itemsText}
+
+${orderUrl ? `Track your order & receipt: ${orderUrl}\n\n` : ''}Our engineering team has queued your project onboarding and will reach out shortly via WhatsApp/Email (${order.customer.phone || order.customer.email}).
+
+Best regards,
+Assets Weber Engineering`,
+      });
+      results.customerSent = true;
+    }
+
+    if (process.env.SMTP_PASSWORD) {
+      await transporter.sendMail({
+        from: process.env.SMTP_EMAIL || 'yashmalik015@gmail.com',
+        to: 'yashmalik015@gmail.com, assetsweber@assetsweber.com',
+        subject: `New Verified Order: ${order.orderCode} (${totalFormatted})`,
+        text: `New verified Razorpay product purchase received!
+
+Order Code: ${order.orderCode}
+Internal ID: ${order.id}
+Razorpay Order ID: ${order.razorpayOrderId}
+Razorpay Payment ID: ${order.razorpayPaymentId}
+Amount Paid: ${totalFormatted}
+
+Customer:
+- Name: ${order.customer?.name}
+- Email: ${order.customer?.email}
+- Phone: ${order.customer?.phone}
+- Company: ${order.customer?.company || 'N/A'}
+
+Items:
+${itemsText}
+
+Requirements:
+${order.requirements || 'None provided'}`,
+      });
+      results.adminSent = true;
+    }
+
+    if (twilioClient && process.env.TWILIO_WHATSAPP_NUMBER) {
+      const waMessage = `*New Verified Order (${order.orderCode})!*\n\n*Amount:* ${totalFormatted}\n*Customer:* ${order.customer?.name} (${order.customer?.phone})\n*Items:* ${(order.items || []).map((it) => `${it.productName} [${it.packageName}]`).join(', ')}`;
+      await twilioClient.messages.create({
+        body: waMessage,
+        from: `whatsapp:${process.env.TWILIO_WHATSAPP_NUMBER}`,
+        to: 'whatsapp:+919416085060',
+      });
+    }
+  } catch (err) {
+    console.error('[Order Notification Error]:', err.message || err);
+  }
+  return results;
+};

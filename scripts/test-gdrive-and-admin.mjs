@@ -917,14 +917,22 @@ test('7. Admin package tier edits persist to both pricing.packages and plans via
   assert.equal(putBody.product.pricing['0'], undefined);
   assert.equal(putBody.product.pricing.type, 'starting_from');
   assert.equal(putBody.product.pricing.currentPrice, 12000);
-  assert.deepEqual(putBody.product.pricing.packages, updatedPackages);
-  assert.deepEqual(putBody.product.plans, updatedPackages);
+  assert.equal(putBody.product.pricing.packages.length, 3);
+  assert.deepEqual(
+    putBody.product.pricing.packages.map((p) => ({ name: p.name, price: p.price, priceInr: p.priceInr, description: p.description, features: p.features })),
+    [
+      { name: 'Starter', price: '₹9,999', priceInr: 9999, description: 'Updated starter', features: ['Custom Hero', 'SEO'] },
+      { name: 'Growth', price: '₹19,999', priceInr: 19999, description: 'Updated growth', features: ['Multi Page', 'Motion'] },
+      { name: 'Scale', price: '₹49,999', priceInr: 49999, description: 'Full suite', features: ['CRM', 'Priority Support'] },
+    ]
+  );
+  assert.deepEqual(putBody.product.plans, putBody.product.pricing.packages);
 
   // Re-fetch via public endpoint to confirm persistence in MongoDB
   const getRes = await originalFetch(`${baseUrl}/api/products/editable-package-product`);
   assert.equal(getRes.status, 200);
   const getBody = await getRes.json();
-  assert.deepEqual(getBody.product.pricing.packages, updatedPackages);
-  assert.deepEqual(getBody.product.plans, updatedPackages);
+  assert.deepEqual(getBody.product.pricing.packages, putBody.product.pricing.packages);
+  assert.deepEqual(getBody.product.plans, putBody.product.pricing.packages);
   assert.equal(getBody.product.price, '12000');
 });

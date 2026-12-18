@@ -3,11 +3,13 @@ import {
   LayoutDashboard, FolderGit2, FileSpreadsheet, MessageSquare, Bell,
   Receipt, CreditCard, Download, CheckCircle2, XCircle, Send, Paperclip,
   Mic, Square, Sparkles, ArrowRight, ExternalLink, Upload, ShieldCheck,
-  Clock, Layers, User,
+  Clock, Layers, User, ShoppingBag,
 } from 'lucide-react';
 import { io } from 'socket.io-client';
 import { api, mediaUrl } from '../api.js';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from './aw/AWPrimitives.jsx';
+import { formatInrFromPaise } from '../../shared/pricingCalculator.js';
+import { loadRazorpaySdk } from '../utils/commerceHelpers.js';
 
 export function ClientPortal({
   user,
@@ -19,6 +21,7 @@ export function ClientPortal({
   const [loading, setLoading] = useState(true);
 
   const [projects, setProjects] = useState([]);
+  const [productOrders, setProductOrders] = useState([]);
   const [enquiries, setEnquiries] = useState([]);
   const [quotations, setQuotations] = useState([]);
   const [invoices, setInvoices] = useState([]);
@@ -58,8 +61,9 @@ export function ClientPortal({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [projRes, enqRes, quoteRes, invRes, notifRes, testRes] = await Promise.all([
+      const [projRes, poRes, enqRes, quoteRes, invRes, notifRes, testRes] = await Promise.all([
         api.getProjects().catch(() => ({ projects: [] })),
+        api.getProductOrders({ scope: 'mine' }).catch(() => ({ orders: [] })),
         api.getEnquiries().catch(() => []),
         api.getQuotations().catch(() => ({ quotations: [] })),
         api.getInvoices().catch(() => ({ invoices: [] })),
@@ -67,6 +71,7 @@ export function ClientPortal({
         api.getMyTestimonials().catch(() => ({ testimonials: [] })),
       ]);
       setProjects(projRes?.projects || []);
+      setProductOrders(poRes?.orders || []);
       setEnquiries(Array.isArray(enqRes) ? enqRes : enqRes?.enquiries || []);
       setQuotations(quoteRes?.quotations || []);
       setInvoices(invRes?.invoices || []);
@@ -317,8 +322,59 @@ export function ClientPortal({
 
   const DELIVERABLES = projects.filter((p) => p.deliveryLink || (p.files && p.files.length > 0));
 
+  const handleRetryProductOrder = async (ord) => {
+    setProcessingPayment(true);
+    try {
+      const sdkLoaded = await loadRazorpaySdk();
+      if (!sdkLoaded) throw new Error('Razorpay checkout SDK failed to load.');
+      const res = await api.createCheckoutOrder({
+        retryOrderId: ord.id,
+        items: ord.items.map((it) => ({ productId: it.productId, packageId: it.packageId, requirements: it.requirements || '' })),
+        customer: ord.customer,
+        requirements: ord.requirements || '',
+      });
+      const rzp = new window.Razorpay({
+        key: res.razorpayOrder.keyId,
+        amount: String(res.razorpayOrder.amount),
+        currency: 'INR',
+        name: 'Assets Weber',
+        description: `${ord.orderCode}`,
+        order_id: res.razorpayOrder.id,
+        prefill: { name: ord.customer?.name || user?.name, email: ord.customer?.email || user?.email, contact: ord.customer?.phone },
+        theme: { color: '#FF174F' },
+        handler: async (resp) => {
+          try {
+            await api.verifyCheckoutPayment({
+              orderId: res.order.id,
+              orderToken: res.accessToken,
+              razorpay_order_id: resp.razorpay_order_id,
+              razorpay_payment_id: resp.razorpay_payment_id,
+              razorpay_signature: resp.razorpay_signature,
+            });
+            notify(`Payment verified for ${ord.orderCode}!`);
+            await loadAll();
+          } catch (vErr) {
+            notify(vErr.message || 'Verification failed.');
+          } finally {
+            setProcessingPayment(false);
+          }
+        },
+        modal: { ondismiss: () => setProcessingPayment(false) },
+      });
+      rzp.on('payment.failed', () => {
+        notify('Payment declined or cancelled.');
+        setProcessingPayment(false);
+      });
+      rzp.open();
+    } catch (err) {
+      notify(err.message || 'Retry failed.');
+      setProcessingPayment(false);
+    }
+  };
+
   const tabs = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'purchases', label: `Purchases (${productOrders.length})`, icon: ShoppingBag },
     { id: 'enquiries', label: `Enquiries (${enquiries.length})`, icon: Layers },
     { id: 'quotations', label: `Quotations (${quotations.length})`, icon: FileSpreadsheet },
     { id: 'projects', label: `Projects & Orders (${projects.length})`, icon: FolderGit2 },
@@ -590,6 +646,69 @@ export function ClientPortal({
             ) : (
               <ArchitecturalCard style={{ padding: 36, textAlign: 'center', color: '#92929B' }}>
                 No tailored quotations yet. Once our team scopes an enquiry, your quotation will appear here for approval.
+              </ArchitecturalCard>
+            )}
+          </div>
+        )}
+
+        {/* PURCHASES */}
+        {activeTab === 'purchases' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <h2 style={{ margin: 0, color: '#fff', fontSize: '1.3rem' }}>Software &amp; Product Purchases</h2>
+            {productOrders.length > 0 ? (
+              productOrders.map((ord) => {
+                const isPaid = ord.paymentStatus === 'paid';
+                return (
+                  <ArchitecturalCard key={ord.id} style={{ padding: 20 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                      <div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                          <TechnicalTag tone="red">{ord.orderCode}</TechnicalTag>
+                          <TechnicalTag>{ord.orderStatus}</TechnicalTag>
+                        </div>
+                        <div style={{ color: '#fff', fontWeight: 700, fontSize: '1.05rem' }}>
+                          {(ord.items || []).map((i) => `${i.productName} (${i.packageName})`).join(' + ')}
+                        </div>
+                        <div style={{ color: '#92929B', fontSize: '0.8rem', marginTop: 4 }}>
+                          Ordered {new Date(ord.createdAt).toLocaleString('en-IN')}
+                          {ord.razorpayPaymentId ? ` • Payment Ref: ${ord.razorpayPaymentId}` : ''}
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '1.3rem', fontWeight: 700, color: isPaid ? '#34D399' : '#FBBF24' }}>
+                          {formatInrFromPaise(ord.pricingSummary?.totalPaise, { alwaysDecimals: true })}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#92929B' }}>
+                          Base {formatInrFromPaise(ord.pricingSummary?.subtotalPaise)} + GST {formatInrFromPaise(ord.pricingSummary?.taxPaise, { alwaysDecimals: true })}
+                        </div>
+                        {!isPaid && ord.paymentStatus !== 'refunded' && (
+                          <button
+                            type="button"
+                            disabled={processingPayment}
+                            onClick={() => handleRetryProductOrder(ord)}
+                            style={{
+                              marginTop: 8,
+                              padding: '7px 14px',
+                              borderRadius: 6,
+                              border: 'none',
+                              background: '#FF174F',
+                              color: '#fff',
+                              fontSize: '0.76rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Complete Payment
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </ArchitecturalCard>
+                );
+              })
+            ) : (
+              <ArchitecturalCard style={{ padding: 36, textAlign: 'center', color: '#92929B' }}>
+                No software package purchases yet. Explore Software Technology to order with instant Razorpay verification.
               </ArchitecturalCard>
             )}
           </div>

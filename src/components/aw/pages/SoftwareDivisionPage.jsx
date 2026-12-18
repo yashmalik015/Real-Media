@@ -1530,7 +1530,7 @@ export function SoftwareDivisionPage({
         </div>
       )}
 
-      {/* Product Enquiry Modal */}
+      {/* Purchase & Custom Quotation Modal */}
       {enquiryTarget?.product && (
         <ProductEnquiryModal
           open={true}
@@ -1539,6 +1539,12 @@ export function SoftwareDivisionPage({
           user={user}
           onClose={() => setEnquiryTarget(null)}
           onOpenPortal={onOpenPortal}
+          onViewOrder={(ord, token) => {
+            setEnquiryTarget(null);
+            if (onNavigate) {
+              onNavigate('order-status', `/orders/${encodeURIComponent(ord.id)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
+            }
+          }}
         />
       )}
 

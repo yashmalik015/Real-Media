@@ -45,6 +45,11 @@ import { ClientPortal } from "./components/ClientPortal.jsx";
 import GlobalErrorBoundary from "./components/ErrorBoundary.jsx";
 import NotFound from "./components/NotFound.jsx";
 import { FuturisticVideoPlayer } from "./components/ui/FuturisticVideoPlayer.jsx";
+import { CartProvider } from "./context/CartContext.jsx";
+import { useCart } from "./utils/commerceHelpers.js";
+import { CartDrawer } from "./components/aw/CartDrawer.jsx";
+import { OrderStatusPage } from "./components/aw/OrderStatusView.jsx";
+import { ProductEnquiryModal } from "./components/aw/ProductEnquiryModal.jsx";
 
 // ── Error Boundary ──────────────────────────────────────────────────────────
 class ErrorBoundary extends React.Component {
@@ -3289,7 +3294,7 @@ export default function App() {
     }
     setPage(normalized);
     const nextUrl = explicitPath || pathForPageKey(normalized) || "/";
-    if (typeof window !== "undefined" && window.location.pathname !== nextUrl) {
+    if (typeof window !== "undefined" && (window.location.pathname + window.location.search) !== nextUrl) {
       window.history.pushState({}, "", nextUrl);
     }
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -3309,6 +3314,7 @@ export default function App() {
 
   return (
     <GlobalErrorBoundary>
+    <CartProvider products={products} showToast={showToast}>
     <>
       <style>{styles}</style>
       <style>{`
@@ -3366,6 +3372,15 @@ export default function App() {
               initialCourseId={deepLinkCourseId}
               initialLessonId={deepLinkLessonId}
               onRequireAuth={() => setShowAuth(true)}
+            />
+            <FuturisticFooter onNavigate={requestPage} />
+          </div>
+        ) : page === "order-status" ? (
+          <div className="page" style={{ paddingTop: 0 }}>
+            <OrderStatusPage
+              user={session}
+              showToast={showToast}
+              onNavigate={requestPage}
             />
             <FuturisticFooter onNavigate={requestPage} />
           </div>
@@ -3470,6 +3485,7 @@ export default function App() {
               initialProduct={selectedProductObj}
               relatedWork={portfolio}
               user={session}
+              showToast={showToast}
               onNavigate={requestPage}
               onOpenPortal={() => (session ? requestPage("client-portal", "/client-portal") : setShowAuth(true))}
             />
@@ -3635,8 +3651,34 @@ export default function App() {
           onClose={() => setShowVerification(false)}
           showToast={showToast}
         />
-      )}    </>
+      )}
+      <CartDrawer onBrowseMarketplace={() => requestPage("software-technology", "/software-technology")} />
+      <CartCheckoutOverlay
+        user={session}
+        showToast={showToast}
+        onOpenPortal={() => (session ? requestPage("client-portal", "/client-portal") : setShowAuth(true))}
+        onViewOrder={(order, token) => requestPage("order-status", `/orders/${encodeURIComponent(order.id)}${token ? `?token=${encodeURIComponent(token)}` : ""}`)}
+      />
+    </>
+    </CartProvider>
     </GlobalErrorBoundary>
+  );
+}
+
+function CartCheckoutOverlay({ user, showToast, onOpenPortal, onViewOrder }) {
+  const cart = useCart();
+  if (!cart || !cart.checkoutCartOpen || cart.items.length === 0) return null;
+  return (
+    <ProductEnquiryModal
+      open={true}
+      cartItems={cart.items}
+      initialMode="purchase"
+      user={user}
+      showToast={showToast}
+      onClose={cart.closeCartCheckout}
+      onOpenPortal={onOpenPortal}
+      onViewOrder={onViewOrder}
+    />
   );
 }
 

@@ -45,6 +45,9 @@ const INITIAL_FORM = {
   plusSuffix: false,
   billingCycle: 'one_time',
   gstNote: 'Exclusive of 18% GST',
+  taxMode: 'exclusive',
+  taxRatePercent: 18,
+  requireRequirements: false,
   packages: [],
   published: true,
   productUrl: '',
@@ -127,6 +130,9 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
     const rawPackages = Array.isArray(p.packages) && p.packages.length > 0
       ? p.packages
       : (Array.isArray(item.plans) ? item.plans : []);
+    const rawTax = p.taxConfig || {};
+    const inferredTaxMode = rawTax.mode || (/exempt|0\s*%/i.test(p.gstNote || '') ? 'exempt' : /inclusive/i.test(p.gstNote || '') ? 'inclusive' : 'exclusive');
+    const inferredTaxRate = rawTax.ratePercent ?? (inferredTaxMode === 'exempt' ? 0 : 18);
     setForm({
       name: item.name || item.title || '',
       division: item.division || 'software',
@@ -144,12 +150,19 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
       plusSuffix: Boolean(p.plusSuffix),
       billingCycle: p.billingCycle || 'one_time',
       gstNote: p.gstNote ?? 'Exclusive of 18% GST',
-      packages: rawPackages.map((pk) => {
+      taxMode: inferredTaxMode,
+      taxRatePercent: inferredTaxRate,
+      requireRequirements: Boolean(item.requireRequirements),
+      packages: rawPackages.map((pk, idx) => {
         const featList = Array.isArray(pk.features) ? pk.features : [];
         return {
+          id: pk.id || '',
           name: pk.name || '',
-          price: pk.price || '',
+          price: pk.priceInr ? String(pk.priceInr) : (pk.price || ''),
+          originalPrice: pk.originalPriceInr ? String(pk.originalPriceInr) : (pk.originalPrice ? String(pk.originalPrice) : ''),
           description: pk.description || '',
+          displayOrder: pk.displayOrder ?? idx,
+          active: pk.active !== false,
           features: featList,
           featuresText: featList.join('\n'),
         };
@@ -232,18 +245,35 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
         ? null
         : (Number(String(form.originalPrice || '').replace(/[^0-9.]/g, '')) || null);
       const normalizedPackages = (Array.isArray(form.packages) ? form.packages : [])
-        .map((pk) => {
+        .map((pk, idx) => {
           const features = typeof pk.featuresText === 'string'
             ? pk.featuresText.split('\n').map((s) => s.trim()).filter(Boolean)
             : (Array.isArray(pk.features) ? pk.features : []);
+          const priceNum = Number(String(pk.price || '').replace(/[^0-9.]/g, '')) || 0;
+          const origNum = Number(String(pk.originalPrice || '').replace(/[^0-9.]/g, '')) || 0;
+          const slugKey = String(pk.id || pk.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/(^_|_$)/g, '');
+          const pkgId = slugKey ? (slugKey.startsWith('pkg_') ? slugKey : `pkg_${slugKey}`) : `pkg_tier_${idx + 1}`;
           return {
+            id: pkgId,
             name: String(pk.name || '').trim(),
-            price: String(pk.price || '').trim(),
+            priceInr: priceNum,
+            price: priceNum > 0 ? `₹${priceNum.toLocaleString('en-IN')}` : String(pk.price || '').trim(),
+            originalPriceInr: origNum > priceNum ? origNum : null,
             description: String(pk.description || '').trim(),
+            displayOrder: Number.isFinite(Number(pk.displayOrder)) ? Number(pk.displayOrder) : idx,
+            active: pk.active !== false,
             features,
           };
         })
         .filter((pk) => pk.name || pk.price || pk.description || pk.features.length > 0);
+      const taxRateNum = form.taxMode === 'exempt' ? 0 : Math.max(0, Math.min(100, Number(form.taxRatePercent ?? 18) || 0));
+      const defaultTaxNote =
+        form.taxMode === 'exempt'
+          ? 'GST Exempt'
+          : form.taxMode === 'inclusive'
+            ? `Inclusive of ${taxRateNum}% GST`
+            : `Exclusive of ${taxRateNum}% GST`;
+      const finalGstNote = form.gstNote.trim() || defaultTaxNote;
       const pricingPayload = {
         ...(editingItem?.pricing || {}),
         type: normalizedPricingType,
@@ -252,13 +282,19 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
         originalPrice: numericOrig,
         plusSuffix: Boolean(form.plusSuffix),
         billingCycle: form.billingCycle || 'one_time',
-        gstNote: form.gstNote.trim(),
+        gstNote: finalGstNote,
+        taxConfig: {
+          mode: form.taxMode || 'exclusive',
+          ratePercent: taxRateNum,
+          note: finalGstNote,
+        },
         packages: normalizedPackages,
       };
       fd.append('pricing', JSON.stringify(pricingPayload));
       fd.append('plans', JSON.stringify(normalizedPackages));
       fd.append('pricingType', normalizedPricingType);
       fd.append('price', numericPrice > 0 ? String(numericPrice) : '0');
+      fd.append('requireRequirements', String(Boolean(form.requireRequirements)));
       fd.append('publishStatus', form.published !== false ? 'published' : 'draft');
       fd.append('published', String(form.published !== false));
       fd.append('productUrl', form.productUrl.trim());
@@ -988,7 +1024,52 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
             </div>
 
             {form.pricingType !== 'custom_quote' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, alignItems: 'center' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, alignItems: 'center' }}>
+                <div>
+                  <label style={labelStyle}>Tax / GST Mode</label>
+                  <select
+                    value={form.taxMode || 'exclusive'}
+                    onChange={(e) => {
+                      const nextMode = e.target.value;
+                      const rate = nextMode === 'exempt' ? 0 : (form.taxRatePercent || 18);
+                      setForm((f) => ({
+                        ...f,
+                        taxMode: nextMode,
+                        taxRatePercent: rate,
+                        gstNote: nextMode === 'exempt'
+                          ? 'GST Exempt'
+                          : nextMode === 'inclusive'
+                            ? `Inclusive of ${rate}% GST`
+                            : `Exclusive of ${rate}% GST`,
+                      }));
+                    }}
+                    style={inputStyle}
+                  >
+                    <option value="exclusive">Exclusive of GST (+18%)</option>
+                    <option value="inclusive">Inclusive of GST</option>
+                    <option value="exempt">Tax Exempt (0%)</option>
+                  </select>
+                </div>
+                {form.taxMode !== 'exempt' && (
+                  <div>
+                    <label style={labelStyle}>GST Rate (%)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={form.taxRatePercent ?? 18}
+                      onChange={(e) => {
+                        const rate = Number(e.target.value || 0);
+                        setForm((f) => ({
+                          ...f,
+                          taxRatePercent: rate,
+                          gstNote: f.taxMode === 'inclusive' ? `Inclusive of ${rate}% GST` : `Exclusive of ${rate}% GST`,
+                        }));
+                      }}
+                      style={inputStyle}
+                    />
+                  </div>
+                )}
                 <div>
                   <label style={labelStyle}>GST / Pricing Note</label>
                   <input
@@ -999,13 +1080,13 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                     style={inputStyle}
                   />
                 </div>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, paddingTop: 18, fontSize: '0.82rem', color: 'rgba(255,255,255,0.82)', cursor: 'pointer' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, paddingTop: 18, fontSize: '0.8rem', color: 'rgba(255,255,255,0.82)', cursor: 'pointer' }}>
                   <input
                     type="checkbox"
-                    checked={Boolean(form.plusSuffix)}
-                    onChange={(e) => setForm((f) => ({ ...f, plusSuffix: e.target.checked }))}
+                    checked={Boolean(form.requireRequirements)}
+                    onChange={(e) => setForm((f) => ({ ...f, requireRequirements: e.target.checked }))}
                   />
-                  Show &quot;+&quot; suffix (e.g. ₹99,999+)
+                  Require Project Brief on Checkout
                 </label>
               </div>
             )}
@@ -1021,7 +1102,17 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                     ...f,
                     packages: [
                       ...(Array.isArray(f.packages) ? f.packages : []),
-                      { name: '', price: '', description: '', features: [], featuresText: '' },
+                      {
+                        id: '',
+                        name: '',
+                        price: '',
+                        originalPrice: '',
+                        description: '',
+                        displayOrder: Array.isArray(f.packages) ? f.packages.length : 0,
+                        active: true,
+                        features: [],
+                        featuresText: '',
+                      },
                     ],
                   }))}
                   style={{
@@ -1040,32 +1131,45 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                 </button>
               </div>
               {Array.isArray(form.packages) && form.packages.length > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 10 }}>
                   {form.packages.map((pk, idx) => (
-                    <div key={idx} style={{ padding: 10, borderRadius: 8, backgroundColor: '#0A0A0E', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div key={idx} style={{ padding: 10, borderRadius: 8, backgroundColor: '#0A0A0E', border: pk.active === false ? '1px solid rgba(255,255,255,0.04)' : '1px solid rgba(255,255,255,0.08)', opacity: pk.active === false ? 0.65 : 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                         <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.64rem', color: 'rgba(255,255,255,0.45)' }}>
-                          TIER 0{idx + 1}
+                          TIER 0{idx + 1} {pk.id ? `(${pk.id})` : ''}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => setForm((f) => ({
-                            ...f,
-                            packages: f.packages.filter((_, i) => i !== idx),
-                          }))}
-                          title="Remove tier"
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: '#FF7096',
-                            cursor: 'pointer',
-                            fontSize: '0.78rem',
-                            lineHeight: 1,
-                            padding: '2px 4px',
-                          }}
-                        >
-                          Remove
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.68rem', color: '#D4D4DC', cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={pk.active !== false}
+                              onChange={(e) => setForm((f) => ({
+                                ...f,
+                                packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, active: e.target.checked } : itemPk)),
+                              }))}
+                            />
+                            Active
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setForm((f) => ({
+                              ...f,
+                              packages: f.packages.filter((_, i) => i !== idx),
+                            }))}
+                            title="Remove tier"
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: '#FF7096',
+                              cursor: 'pointer',
+                              fontSize: '0.74rem',
+                              lineHeight: 1,
+                              padding: '2px 4px',
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
                       </div>
                       <input
                         type="text"
@@ -1077,16 +1181,53 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                         placeholder="Tier Name (e.g. Basic)"
                         style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.8rem' }}
                       />
-                      <input
-                        type="text"
-                        value={pk.price}
-                        onChange={(e) => setForm((f) => ({
-                          ...f,
-                          packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, price: e.target.value } : itemPk)),
-                        }))}
-                        placeholder="Price (e.g. ₹14,999)"
-                        style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.8rem' }}
-                      />
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                        <input
+                          type="number"
+                          min="0"
+                          value={String(pk.price || '').replace(/[^0-9.]/g, '')}
+                          onChange={(e) => setForm((f) => ({
+                            ...f,
+                            packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, price: e.target.value } : itemPk)),
+                          }))}
+                          placeholder="Price INR (5999)"
+                          style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.8rem' }}
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          value={String(pk.originalPrice || '').replace(/[^0-9.]/g, '')}
+                          onChange={(e) => setForm((f) => ({
+                            ...f,
+                            packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, originalPrice: e.target.value } : itemPk)),
+                          }))}
+                          placeholder="Orig Price (opt)"
+                          style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.78rem' }}
+                        />
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 6 }}>
+                        <input
+                          type="text"
+                          value={pk.id || ''}
+                          onChange={(e) => setForm((f) => ({
+                            ...f,
+                            packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, id: e.target.value } : itemPk)),
+                          }))}
+                          placeholder="Package ID (pkg_basic)"
+                          style={{ ...inputStyle, padding: '5px 8px', fontSize: '0.74rem' }}
+                        />
+                        <input
+                          type="number"
+                          value={pk.displayOrder ?? idx}
+                          onChange={(e) => setForm((f) => ({
+                            ...f,
+                            packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, displayOrder: Number(e.target.value) } : itemPk)),
+                          }))}
+                          placeholder="Order"
+                          title="Display order"
+                          style={{ ...inputStyle, padding: '5px 8px', fontSize: '0.74rem' }}
+                        />
+                      </div>
                       <input
                         type="text"
                         value={pk.description || ''}

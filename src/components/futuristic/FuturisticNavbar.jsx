@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { LOGO_URL, COMPANY_NAME } from '../../data/siteData.js';
 import { playHoverSound, playClickSound, toggleAudioMute, isAudioMuted } from '../../utils/audio.js';
-import { LogOut, Volume2, VolumeX, Menu, X, ArrowUpRight } from 'lucide-react';
+import { LogOut, Volume2, VolumeX, Menu, X, ArrowUpRight, ShoppingBag } from 'lucide-react';
+import { useCart } from '../../utils/commerceHelpers.js';
 
 const navLinkStyle = (active) => ({
   position: 'relative',
@@ -42,6 +43,8 @@ export function FuturisticNavbar({
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [audioMuted, setAudioMuted] = useState(isAudioMuted());
+  const cart = useCart();
+  const cartCount = cart?.itemCount || 0;
 
   useEffect(() => {
     const handleScroll = () => {
@@ -225,6 +228,56 @@ export function FuturisticNavbar({
 
           {/* Right Actions: Audio, Session/Login, Primary CTA */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => {
+                playClickSound();
+                if (cart) cart.openDrawer();
+              }}
+              onMouseEnter={playHoverSound}
+              aria-label={`Open shopping cart (${cartCount} items)`}
+              title={`Cart (${cartCount})`}
+              style={{
+                position: 'relative',
+                width: 36,
+                height: 36,
+                borderRadius: 6,
+                backgroundColor: cartCount > 0 ? 'rgba(255, 23, 79, 0.14)' : 'rgba(255, 255, 255, 0.04)',
+                border: cartCount > 0 ? '1px solid rgba(255, 23, 79, 0.45)' : '1px solid rgba(255, 255, 255, 0.1)',
+                display: 'grid',
+                placeItems: 'center',
+                color: cartCount > 0 ? '#FFFFFF' : '#92929B',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+              }}
+            >
+              <ShoppingBag size={15} />
+              {cartCount > 0 && (
+                <span
+                  data-testid="nav-cart-count"
+                  style={{
+                    position: 'absolute',
+                    top: -6,
+                    right: -6,
+                    minWidth: 18,
+                    height: 18,
+                    padding: '0 4px',
+                    borderRadius: 999,
+                    background: '#FF174F',
+                    color: '#fff',
+                    fontFamily: 'var(--aw-font-mono)',
+                    fontSize: '0.62rem',
+                    fontWeight: 700,
+                    display: 'grid',
+                    placeItems: 'center',
+                    boxShadow: '0 0 10px rgba(255, 23, 79, 0.65)',
+                  }}
+                >
+                  {cartCount}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={handleAudioToggle}
@@ -484,6 +537,18 @@ export function FuturisticNavbar({
               onClick={() => {
                 playClickSound();
                 setMobileOpen(false);
+                if (cart) cart.openDrawer();
+              }}
+              className="aw-btn-secondary"
+              style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+            >
+              <ShoppingBag size={16} /> View Cart ({cartCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playClickSound();
+                setMobileOpen(false);
                 onStartProject();
               }}
               className="aw-btn-primary"
@@ -508,13 +573,12 @@ export function FuturisticNavbar({
             ) : (
               <button
                 type="button"
-                className="nav-auth-btn"
                 onClick={() => {
                   playClickSound();
                   setMobileOpen(false);
                   onNavigate(session.role === 'team' ? 'team' : session.role === 'client' ? 'client-portal' : 'profile');
                 }}
-                className="aw-btn-secondary"
+                className="aw-btn-secondary nav-auth-btn"
                 style={{ width: '100%' }}
               >
                 Open Dashboard ({session.name || 'Account'})

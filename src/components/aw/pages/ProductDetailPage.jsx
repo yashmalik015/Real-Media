@@ -2,23 +2,26 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, ExternalLink, Play, Globe, Smartphone,
   FileText, CheckCircle2, Cpu, Sparkles, Clock, Wrench,
-  ChevronDown, ChevronUp, ShieldCheck,
+  ChevronDown, ChevronUp, ShieldCheck, ShoppingBag, CreditCard,
 } from 'lucide-react';
 import { api, getGoogleDriveThumbnailUrl, getProductDemoVideoUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ProductEnquiryModal } from '../ProductEnquiryModal.jsx';
 import { ProductMockupCover } from '../ProductMockupCover.jsx';
-import { formatProductPriceDisplay } from '../../../utils/productPricing.js';
+import { calculateProductLinePricing, formatProductPriceDisplay, normalizePackages } from '../../../utils/productPricing.js';
+import { useCart } from '../../../utils/commerceHelpers.js';
 
 export function ProductDetailPage({
   productId,
   initialProduct = null,
   relatedWork = [],
   user = null,
+  showToast,
   onNavigate,
   onOpenPortal,
 }) {
+  const cart = useCart();
   const [product, setProduct] = useState(initialProduct);
   const [workItems, setWorkItems] = useState(relatedWork || []);
   const [relatedProducts, setRelatedProducts] = useState([]);
@@ -27,7 +30,11 @@ export function ProductDetailPage({
   const [activeMedia, setActiveMedia] = useState(null); // null -> auto video if present, else 'video' | number index
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
   const [enquiryOpen, setEnquiryOpen] = useState(false);
-  const [selectedPkgName, setSelectedPkgName] = useState('');
+  const [modalInitialMode, setModalInitialMode] = useState('purchase');
+  const [manualPkgId, setManualPkgId] = useState('');
+  const pkgs = normalizePackages(product, { includeInactive: false });
+  const selectedPkgId = manualPkgId && pkgs.some((pk) => pk.id === manualPkgId) ? manualPkgId : (pkgs[0]?.id || '');
+  const setSelectedPkgId = setManualPkgId;
 
   useEffect(() => {
     let active = true;
@@ -143,15 +150,32 @@ export function ProductDetailPage({
       ? galleryImages[resolvedMedia]
       : galleryImages[0] || '';
 
-  const priceInfo = formatProductPriceDisplay(product);
+  const packages = normalizePackages(product, { includeInactive: false });
+  const selectedPkg = packages.find((pk) => pk.id === selectedPkgId) || packages[0] || null;
+  const linePricing = calculateProductLinePricing(product, selectedPkg?.id || '', 1);
+  const priceInfo = formatProductPriceDisplay(product, selectedPkg?.id || '');
   const technologies = Array.isArray(product.technologies) && product.technologies.length > 0
     ? product.technologies
     : (Array.isArray(product.techStack) ? product.techStack : []);
-  const packages = Array.isArray(product.pricing?.packages) && product.pricing.packages.length > 0
-    ? product.pricing.packages
-    : (Array.isArray(product.plans) ? product.plans : []);
   const inclusions = Array.isArray(product.inclusions) ? product.inclusions : [];
   const faqs = Array.isArray(product.faqs) ? product.faqs : [];
+
+  const handleOpenPurchaseModal = (nextMode = 'purchase', pkgOverride = null) => {
+    if (pkgOverride?.id) setSelectedPkgId(pkgOverride.id);
+    setModalInitialMode(nextMode);
+    setEnquiryOpen(true);
+  };
+
+  const handleQuickAddToCart = (pkgOverride = null) => {
+    if (!cart) return;
+    const targetPkg = pkgOverride || selectedPkg;
+    cart.addToCart({
+      product,
+      packageId: targetPkg?.id || '',
+      packageName: targetPkg?.name || '',
+      openCartDrawer: true,
+    });
+  };
 
   const linkedWork = workItems.filter((w) => {
     if (Array.isArray(product.relatedWorkIds) && product.relatedWorkIds.length > 0) {
@@ -320,7 +344,7 @@ export function ProductDetailPage({
               {product.description || product.shortDescription}
             </p>
 
-            {/* Pricing + Get This Product Box */}
+            {/* Pricing + Interactive Package Selector + Purchase CTAs */}
             <div
               style={{
                 padding: '18px 20px',
@@ -330,13 +354,50 @@ export function ProductDetailPage({
                 marginBottom: 20,
               }}
             >
+              {packages.length > 0 && (
+                <div style={{ marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.64rem', color: '#92929B', letterSpacing: '0.11em', marginBottom: 8 }}>
+                    SELECT PACKAGE TIER TO UPDATE PRICING
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {packages.map((pk) => {
+                      const active = selectedPkg?.id === pk.id;
+                      return (
+                        <button
+                          key={pk.id}
+                          type="button"
+                          onClick={() => setSelectedPkgId(pk.id)}
+                          style={{
+                            padding: '8px 13px',
+                            borderRadius: 6,
+                            border: active ? '1px solid #FF174F' : '1px solid rgba(255,255,255,0.12)',
+                            background: active ? 'rgba(255,23,79,0.18)' : '#07070A',
+                            color: '#fff',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            fontSize: '0.82rem',
+                          }}
+                        >
+                          <span style={{ fontWeight: 700 }}>{pk.name}</span>
+                          <span style={{ color: active ? '#FF7096' : '#92929B', fontWeight: 600 }}>{pk.price}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
                 <div>
-                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.66rem', color: '#92929B', letterSpacing: '0.12em' }}>
+                  <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.66rem', color: '#FF7096', letterSpacing: '0.12em' }}>
                     {priceInfo.label.toUpperCase()}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
-                    <span style={{ fontSize: '1.75rem', fontWeight: 700, color: '#FFFFFF' }}>{priceInfo.main}</span>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4, flexWrap: 'wrap' }}>
+                    <span data-testid="hero-package-price" style={{ fontSize: '1.85rem', fontWeight: 700, color: '#FFFFFF' }}>
+                      {priceInfo.main}
+                    </span>
                     {priceInfo.compareAt && (
                       <span style={{ fontSize: '1rem', color: '#787882', textDecoration: 'line-through' }}>
                         {priceInfo.compareAt}
@@ -344,24 +405,86 @@ export function ProductDetailPage({
                     )}
                     {priceInfo.cycle && <span style={{ fontSize: '0.82rem', color: '#92929B' }}>{priceInfo.cycle}</span>}
                   </div>
-                  {priceInfo.gst && <div style={{ fontSize: '0.75rem', color: '#92929B', marginTop: 3 }}>{priceInfo.gst}</div>}
+                  {linePricing?.isPurchasable && (
+                    <div style={{ fontSize: '0.78rem', color: '#C4C4CE', marginTop: 4 }}>
+                      {linePricing.taxMode === 'exempt'
+                        ? 'Tax Exempt'
+                        : linePricing.taxMode === 'inclusive'
+                          ? `Includes ${linePricing.formatted.tax} GST (${linePricing.taxRatePercent}%) • Total ${linePricing.formatted.total}`
+                          : `+ ${linePricing.formatted.tax} GST (${linePricing.taxRatePercent}%) = ${linePricing.formatted.total} Total`}
+                    </div>
+                  )}
                 </div>
 
-                <MagneticButton
-                  variant="primary"
-                  onClick={() => {
-                    setSelectedPkgName('');
-                    setEnquiryOpen(true);
-                  }}
-                >
-                  <Sparkles size={15} />
-                  <span>{(product.enquiryButtonLabel || 'Get This Product').toUpperCase()}</span>
-                  <ArrowRight size={15} />
-                </MagneticButton>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  {linePricing?.isPurchasable && (
+                    <button
+                      type="button"
+                      onClick={() => handleQuickAddToCart()}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 7,
+                        padding: '11px 16px',
+                        borderRadius: 6,
+                        border: '1px solid rgba(255,23,79,0.45)',
+                        background: 'rgba(255,23,79,0.12)',
+                        color: '#fff',
+                        fontFamily: 'var(--aw-font-mono)',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <ShoppingBag size={14} /> ADD TO CART
+                    </button>
+                  )}
+
+                  <MagneticButton
+                    variant="primary"
+                    onClick={() => handleOpenPurchaseModal('purchase')}
+                  >
+                    {linePricing?.isPurchasable ? <CreditCard size={15} /> : <Sparkles size={15} />}
+                    <span>
+                      {linePricing?.isPurchasable
+                        ? `BUY NOW • ${linePricing.formatted.total}`
+                        : (product.enquiryButtonLabel || 'REQUEST CUSTOM QUOTE').toUpperCase()}
+                    </span>
+                    <ArrowRight size={15} />
+                  </MagneticButton>
+                </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.06)', color: '#92929B', fontSize: '0.78rem' }}>
-                <ShieldCheck size={14} color="#FF174F" />
-                <span>Custom-developed to your exact specifications. Enquiries generate an engineering proposal rather than generic downloads.</span>
+
+              {selectedPkg && (
+                <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                  {selectedPkg.description && (
+                    <p style={{ margin: '0 0 8px', color: '#C4C4CE', fontSize: '0.82rem', lineHeight: 1.5 }}>
+                      <strong style={{ color: '#fff' }}>{selectedPkg.name}:</strong> {selectedPkg.description}
+                    </p>
+                  )}
+                  {Array.isArray(selectedPkg.features) && selectedPkg.features.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px' }}>
+                      {selectedPkg.features.map((sf, sIdx) => (
+                        <span key={sIdx} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.76rem', color: '#D4D4DC' }}>
+                          <CheckCircle2 size={12} color="#FF174F" /> {sf}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 12, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.06)', color: '#92929B', fontSize: '0.76rem' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldCheck size={14} color="#FF174F" /> Instant Razorpay verification • Database-locked GST &amp; pricing
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleOpenPurchaseModal('enquiry')}
+                  style={{ background: 'none', border: 'none', color: '#FF7096', fontSize: '0.76rem', cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
+                >
+                  Request a custom quotation
+                </button>
               </div>
             </div>
 
@@ -532,19 +655,28 @@ export function ProductDetailPage({
               </h2>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 18 }}>
-              {packages.map((pk, idx) => (
+              {packages.map((pk, idx) => {
+                const isSelected = selectedPkg?.id === pk.id;
+                return (
                 <ArchitecturalCard
-                  key={pk.name + idx}
+                  key={pk.id || pk.name + idx}
+                  onClick={() => setSelectedPkgId(pk.id)}
                   style={{
                     padding: 24,
                     display: 'flex',
                     flexDirection: 'column',
-                    borderColor: idx === 1 ? 'rgba(255,23,79,0.45)' : 'rgba(255,255,255,0.1)',
+                    cursor: 'pointer',
+                    borderColor: isSelected ? '#FF174F' : 'rgba(255,255,255,0.1)',
+                    boxShadow: isSelected ? '0 0 28px rgba(255, 23, 79, 0.18)' : 'none',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                     <span style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.72rem', color: '#FF174F' }}>TIER 0{idx + 1}</span>
-                    {idx === 1 && <TechnicalTag tone="red">RECOMMENDED</TechnicalTag>}
+                    {isSelected ? (
+                      <TechnicalTag tone="red">SELECTED</TechnicalTag>
+                    ) : idx === 1 ? (
+                      <TechnicalTag>RECOMMENDED</TechnicalTag>
+                    ) : null}
                   </div>
                   <h3 style={{ margin: '0 0 6px', fontSize: '1.35rem', color: '#fff' }}>{pk.name}</h3>
                   <div style={{ fontSize: '1.65rem', fontWeight: 700, color: '#fff', marginBottom: 10 }}>{pk.price}</div>
@@ -559,29 +691,54 @@ export function ProductDetailPage({
                       ))}
                     </ul>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedPkgName(pk.name);
-                      setEnquiryOpen(true);
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: '11px 14px',
-                      borderRadius: 6,
-                      border: idx === 1 ? 'none' : '1px solid rgba(255,23,79,0.45)',
-                      background: idx === 1 ? '#FF174F' : 'rgba(255,23,79,0.1)',
-                      color: '#fff',
-                      fontFamily: 'var(--aw-font-mono)',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    SELECT {pk.name?.toUpperCase()} &amp; ENQUIRE
-                  </button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 'auto' }}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedPkgId(pk.id);
+                        handleOpenPurchaseModal('purchase', pk);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '11px 14px',
+                        borderRadius: 6,
+                        border: isSelected ? 'none' : '1px solid rgba(255,23,79,0.45)',
+                        background: isSelected ? '#FF174F' : 'rgba(255,23,79,0.1)',
+                        color: '#fff',
+                        fontFamily: 'var(--aw-font-mono)',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isSelected ? `BUY ${pk.name.toUpperCase()} NOW` : `SELECT ${pk.name.toUpperCase()} (${pk.price})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedPkgId(pk.id);
+                        handleQuickAddToCart(pk);
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '8px 12px',
+                        borderRadius: 6,
+                        border: '1px solid rgba(255,255,255,0.14)',
+                        background: '#0A0A0F',
+                        color: '#D4D4DC',
+                        fontFamily: 'var(--aw-font-mono)',
+                        fontSize: '0.68rem',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      + ADD {pk.name.toUpperCase()} TO CART
+                    </button>
+                  </div>
                 </ArchitecturalCard>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -657,7 +814,7 @@ export function ProductDetailPage({
               </p>
 
               <div style={{ padding: '14px 16px', borderRadius: 8, background: '#050507', border: '1px solid rgba(255,255,255,0.08)', marginBottom: 18 }}>
-                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.62rem', color: '#92929B', letterSpacing: '0.1em' }}>
+                <div style={{ fontFamily: 'var(--aw-font-mono)', fontSize: '0.62rem', color: '#FF7096', letterSpacing: '0.1em' }}>
                   {priceInfo.label.toUpperCase()}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
@@ -669,8 +826,19 @@ export function ProductDetailPage({
                   )}
                   {priceInfo.cycle && <span style={{ fontSize: '0.78rem', color: '#92929B' }}>{priceInfo.cycle}</span>}
                 </div>
-                {priceInfo.gst && (
-                  <div style={{ fontSize: '0.74rem', color: '#92929B', marginTop: 4 }}>{priceInfo.gst}</div>
+                {linePricing?.isPurchasable ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: '0.76rem', color: '#92929B', marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>GST ({linePricing.taxRatePercent}%)</span>
+                      <span>{linePricing.formatted.tax}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fff', fontWeight: 700 }}>
+                      <span>Final Total</span>
+                      <span>{linePricing.formatted.total}</span>
+                    </div>
+                  </div>
+                ) : (
+                  priceInfo.gst && <div style={{ fontSize: '0.74rem', color: '#92929B', marginTop: 4 }}>{priceInfo.gst}</div>
                 )}
               </div>
 
@@ -683,28 +851,56 @@ export function ProductDetailPage({
                 )}
                 {packages.length > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ color: '#92929B' }}>Available Tiers</span>
-                    <strong style={{ color: '#FF7096' }}>{packages.length} Packages</strong>
+                    <span style={{ color: '#92929B' }}>Selected Tier</span>
+                    <strong style={{ color: '#FF7096' }}>{selectedPkg?.name}</strong>
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <span style={{ color: '#92929B' }}>Portal Tracking</span>
-                  <strong style={{ color: '#fff' }}>Client Portal + Enquiry ID</strong>
+                  <span style={{ color: '#92929B' }}>Checkout</span>
+                  <strong style={{ color: '#fff' }}>Razorpay + Order Tracking</strong>
                 </div>
               </div>
 
-              <MagneticButton
-                variant="primary"
-                onClick={() => {
-                  setSelectedPkgName('');
-                  setEnquiryOpen(true);
-                }}
-                style={{ width: '100%', justifyContent: 'center' }}
-              >
-                <Sparkles size={15} />
-                <span>{(product.enquiryButtonLabel || 'Get This Product').toUpperCase()}</span>
-                <ArrowRight size={15} />
-              </MagneticButton>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {linePricing?.isPurchasable && (
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAddToCart()}
+                    style={{
+                      width: '100%',
+                      padding: '11px 14px',
+                      borderRadius: 6,
+                      border: '1px solid rgba(255,23,79,0.45)',
+                      background: 'rgba(255,23,79,0.12)',
+                      color: '#fff',
+                      fontFamily: 'var(--aw-font-mono)',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 7,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <ShoppingBag size={14} /> ADD TO CART
+                  </button>
+                )}
+
+                <MagneticButton
+                  variant="primary"
+                  onClick={() => handleOpenPurchaseModal('purchase')}
+                  style={{ width: '100%', justifyContent: 'center' }}
+                >
+                  {linePricing?.isPurchasable ? <CreditCard size={15} /> : <Sparkles size={15} />}
+                  <span>
+                    {linePricing?.isPurchasable
+                      ? `BUY NOW • ${linePricing.formatted.total}`
+                      : (product.enquiryButtonLabel || 'Get This Product').toUpperCase()}
+                  </span>
+                  <ArrowRight size={15} />
+                </MagneticButton>
+              </div>
             </ArchitecturalCard>
           </aside>
         </div>
@@ -805,16 +1001,25 @@ export function ProductDetailPage({
         )}
       </div>
 
-      {/* Product Enquiry Modal */}
+      {/* Purchase & Custom Quotation Modal */}
       <ProductEnquiryModal
         open={enquiryOpen}
         product={product}
-        selectedPackage={selectedPkgName}
+        selectedPackage={selectedPkg?.id || ''}
+        initialMode={modalInitialMode}
         user={user}
+        showToast={showToast}
+        onSelectPackage={(pk) => {
+          if (pk?.id) setSelectedPkgId(pk.id);
+        }}
         onClose={() => setEnquiryOpen(false)}
         onOpenPortal={() => {
           setEnquiryOpen(false);
           if (onOpenPortal) onOpenPortal();
+        }}
+        onViewOrder={(ord, token) => {
+          setEnquiryOpen(false);
+          onNavigate('order-status', `/orders/${encodeURIComponent(ord.id)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
         }}
       />
     </div>

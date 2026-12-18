@@ -57,6 +57,9 @@ const EMPTY_PRODUCT_FORM = {
   plusSuffix: false,
   billingCycle: 'one_time',
   gstNote: 'Exclusive of 18% GST',
+  taxMode: 'exclusive',
+  taxRatePercent: 18,
+  requireRequirements: false,
   packages: [],
   publishStatus: 'draft',
   featured: false,
@@ -273,10 +276,17 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
       plusSuffix: Boolean(pricing.plusSuffix),
       billingCycle: pricing.billingCycle || 'one_time',
       gstNote: pricing.gstNote || 'Exclusive of 18% GST',
-      packages: pkgs.map((pk) => ({
+      taxMode: pricing.taxConfig?.mode || (/exempt|0\s*%/i.test(pricing.gstNote || '') ? 'exempt' : /inclusive/i.test(pricing.gstNote || '') ? 'inclusive' : 'exclusive'),
+      taxRatePercent: pricing.taxConfig?.ratePercent ?? 18,
+      requireRequirements: Boolean(p.requireRequirements),
+      packages: pkgs.map((pk, idx) => ({
+        id: pk.id || '',
         name: pk.name || '',
-        price: pk.price || '',
+        price: pk.priceInr ? String(pk.priceInr) : (pk.price || ''),
+        originalPrice: pk.originalPriceInr ? String(pk.originalPriceInr) : (pk.originalPrice ? String(pk.originalPrice) : ''),
         description: pk.description || '',
+        displayOrder: pk.displayOrder ?? idx,
+        active: pk.active !== false,
         featuresText: Array.isArray(pk.features) ? pk.features.join('\n') : '',
       })),
       publishStatus: p.publishStatus || 'draft',
@@ -347,12 +357,26 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
 
       const pkgs = (form.packages || [])
         .filter((pk) => pk.name.trim())
-        .map((pk) => ({
-          name: pk.name.trim(),
-          price: pk.price.trim(),
-          description: pk.description.trim(),
-          features: (pk.featuresText || '').split('\n').map((s) => s.trim()).filter(Boolean),
-        }));
+        .map((pk, idx) => {
+          const priceNum = Number(String(pk.price || '').replace(/[^0-9.]/g, '')) || 0;
+          const origNum = Number(String(pk.originalPrice || '').replace(/[^0-9.]/g, '')) || 0;
+          const slugKey = String(pk.id || pk.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/(^_|_$)/g, '');
+          const pkgId = slugKey ? (slugKey.startsWith('pkg_') ? slugKey : `pkg_${slugKey}`) : `pkg_tier_${idx + 1}`;
+          return {
+            id: pkgId,
+            name: pk.name.trim(),
+            priceInr: priceNum,
+            price: priceNum > 0 ? `₹${priceNum.toLocaleString('en-IN')}` : pk.price.trim(),
+            originalPriceInr: origNum > priceNum ? origNum : null,
+            description: pk.description.trim(),
+            displayOrder: Number.isFinite(Number(pk.displayOrder)) ? Number(pk.displayOrder) : idx,
+            active: pk.active !== false,
+            features: (pk.featuresText || '').split('\n').map((s) => s.trim()).filter(Boolean),
+          };
+        });
+
+      const taxRateNum = form.taxMode === 'exempt' ? 0 : Math.max(0, Math.min(100, Number(form.taxRatePercent ?? 18) || 0));
+      const gstNoteClean = form.gstNote.trim() || (form.taxMode === 'exempt' ? 'GST Exempt' : form.taxMode === 'inclusive' ? `Inclusive of ${taxRateNum}% GST` : `Exclusive of ${taxRateNum}% GST`);
 
       fd.append('pricing', JSON.stringify({
         type: form.pricingType,
@@ -361,9 +385,16 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
         originalPrice: form.originalPrice ? Number(form.originalPrice) : null,
         plusSuffix: Boolean(form.plusSuffix),
         billingCycle: form.billingCycle,
-        gstNote: form.gstNote.trim(),
+        gstNote: gstNoteClean,
+        taxConfig: {
+          mode: form.taxMode || 'exclusive',
+          ratePercent: taxRateNum,
+          note: gstNoteClean,
+        },
         packages: pkgs,
       }));
+      fd.append('plans', JSON.stringify(pkgs));
+      fd.append('requireRequirements', String(Boolean(form.requireRequirements)));
 
       fd.append('publishStatus', nextStatus);
       fd.append('published', String(nextStatus === 'published'));
@@ -918,7 +949,7 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
               <h4 style={{ margin: 0, color: '#fff' }}>Pricing Configuration &amp; Packages</h4>
               <button
                 type="button"
-                onClick={() => setForm((f) => ({ ...f, packages: [...(f.packages || []), { name: '', price: '', description: '', featuresText: '' }] }))}
+                onClick={() => setForm((f) => ({ ...f, packages: [...(f.packages || []), { id: '', name: '', price: '', originalPrice: '', description: '', displayOrder: (f.packages || []).length, active: true, featuresText: '' }] }))}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 12px', borderRadius: 6, border: '1px solid rgba(255,23,79,0.4)', background: 'rgba(255,23,79,0.1)', color: '#FF174F', fontSize: '0.78rem', cursor: 'pointer' }}
               >
                 <Plus size={13} /> Add Package Tier (Basic/Pro/Enterprise)
@@ -951,24 +982,79 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
                 </select>
               </div>
               <div>
+                <label style={labelStyle}>Tax / GST Mode</label>
+                <select
+                  style={fieldStyle}
+                  value={form.taxMode || 'exclusive'}
+                  onChange={(e) => {
+                    const nextMode = e.target.value;
+                    const rate = nextMode === 'exempt' ? 0 : (form.taxRatePercent || 18);
+                    setForm((f) => ({
+                      ...f,
+                      taxMode: nextMode,
+                      taxRatePercent: rate,
+                      gstNote: nextMode === 'exempt' ? 'GST Exempt' : nextMode === 'inclusive' ? `Inclusive of ${rate}% GST` : `Exclusive of ${rate}% GST`,
+                    }));
+                  }}
+                >
+                  <option value="exclusive">Exclusive of GST (+18%)</option>
+                  <option value="inclusive">Inclusive of GST</option>
+                  <option value="exempt">Tax Exempt (0%)</option>
+                </select>
+              </div>
+              {form.taxMode !== 'exempt' && (
+                <div>
+                  <label style={labelStyle}>GST Rate (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    style={fieldStyle}
+                    value={form.taxRatePercent ?? 18}
+                    onChange={(e) => {
+                      const rate = Number(e.target.value || 0);
+                      setForm((f) => ({
+                        ...f,
+                        taxRatePercent: rate,
+                        gstNote: f.taxMode === 'inclusive' ? `Inclusive of ${rate}% GST` : `Exclusive of ${rate}% GST`,
+                      }));
+                    }}
+                  />
+                </div>
+              )}
+              <div>
                 <label style={labelStyle}>GST Information</label>
                 <input style={fieldStyle} value={form.gstNote} onChange={(e) => setForm((f) => ({ ...f, gstNote: e.target.value }))} />
               </div>
             </div>
 
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', color: '#D4D4DC', cursor: 'pointer' }}>
-              <input type="checkbox" checked={form.plusSuffix} onChange={(e) => setForm((f) => ({ ...f, plusSuffix: e.target.checked }))} />
-              Show &ldquo;+&rdquo; suffix next to price (e.g. ₹99,999+)
-            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', color: '#D4D4DC', cursor: 'pointer' }}>
+                <input type="checkbox" checked={form.plusSuffix} onChange={(e) => setForm((f) => ({ ...f, plusSuffix: e.target.checked }))} />
+                Show &ldquo;+&rdquo; suffix next to price (e.g. ₹99,999+)
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', color: '#D4D4DC', cursor: 'pointer' }}>
+                <input type="checkbox" checked={Boolean(form.requireRequirements)} onChange={(e) => setForm((f) => ({ ...f, requireRequirements: e.target.checked }))} />
+                Require Project Requirements on Checkout
+              </label>
+            </div>
 
             {(form.packages || []).map((pk, idx) => (
-              <div key={idx} style={{ padding: 14, borderRadius: 8, background: '#07070A', border: '1px solid rgba(255,255,255,0.08)', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 10, alignItems: 'start' }}>
+              <div key={idx} style={{ padding: 14, borderRadius: 8, background: '#07070A', border: '1px solid rgba(255,255,255,0.08)', opacity: pk.active === false ? 0.65 : 1, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, alignItems: 'start' }}>
                 <input style={fieldStyle} value={pk.name} onChange={(e) => setForm((f) => ({ ...f, packages: f.packages.map((r, i) => i === idx ? { ...r, name: e.target.value } : r) }))} placeholder="Tier (Basic/Pro/Enterprise)" />
-                <input style={fieldStyle} value={pk.price} onChange={(e) => setForm((f) => ({ ...f, packages: f.packages.map((r, i) => i === idx ? { ...r, price: e.target.value } : r) }))} placeholder="₹29,999" />
+                <input type="number" min="0" style={fieldStyle} value={String(pk.price || '').replace(/[^0-9.]/g, '')} onChange={(e) => setForm((f) => ({ ...f, packages: f.packages.map((r, i) => i === idx ? { ...r, price: e.target.value } : r) }))} placeholder="Price INR (5999)" />
+                <input type="number" min="0" style={fieldStyle} value={String(pk.originalPrice || '').replace(/[^0-9.]/g, '')} onChange={(e) => setForm((f) => ({ ...f, packages: f.packages.map((r, i) => i === idx ? { ...r, originalPrice: e.target.value } : r) }))} placeholder="Orig Price (optional)" />
+                <input style={fieldStyle} value={pk.id || ''} onChange={(e) => setForm((f) => ({ ...f, packages: f.packages.map((r, i) => i === idx ? { ...r, id: e.target.value } : r) }))} placeholder="ID (pkg_basic)" />
                 <input style={fieldStyle} value={pk.description} onChange={(e) => setForm((f) => ({ ...f, packages: f.packages.map((r, i) => i === idx ? { ...r, description: e.target.value } : r) }))} placeholder="Short tier summary" />
-                <button type="button" onClick={() => setForm((f) => ({ ...f, packages: f.packages.filter((_, i) => i !== idx) }))} style={{ background: 'none', border: 'none', color: '#FF7096', cursor: 'pointer', paddingTop: 8 }}>
-                  <X size={15} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingTop: 6 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.78rem', color: '#D4D4DC', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={pk.active !== false} onChange={(e) => setForm((f) => ({ ...f, packages: f.packages.map((r, i) => i === idx ? { ...r, active: e.target.checked } : r) }))} />
+                    Active
+                  </label>
+                  <button type="button" onClick={() => setForm((f) => ({ ...f, packages: f.packages.filter((_, i) => i !== idx) }))} style={{ background: 'none', border: 'none', color: '#FF7096', cursor: 'pointer' }}>
+                    <X size={15} />
+                  </button>
+                </div>
                 <textarea rows={2} style={{ ...fieldStyle, gridColumn: '1 / -1' }} value={pk.featuresText} onChange={(e) => setForm((f) => ({ ...f, packages: f.packages.map((r, i) => i === idx ? { ...r, featuresText: e.target.value } : r) }))} placeholder="Package features (one per line)" />
               </div>
             ))}

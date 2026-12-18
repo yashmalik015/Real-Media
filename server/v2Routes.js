@@ -2528,6 +2528,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         featured: req.body.featured === 'true' || req.body.featured === true,
         showOnHomepage: req.body.showOnHomepage === 'true' || req.body.showOnHomepage === true,
         showInMarketplace: req.body.showInMarketplace !== undefined ? (req.body.showInMarketplace === 'true' || req.body.showInMarketplace === true) : true,
+        requireRequirements: req.body.requireRequirements === 'true' || req.body.requireRequirements === true,
         displayOrder: req.body.displayOrder !== undefined ? Number(req.body.displayOrder) || 0 : 0,
         availabilityStatus: String(req.body.availabilityStatus || 'Custom-Developed Solution (Built to Order)').trim(),
         enquiryButtonLabel: String(req.body.enquiryButtonLabel || 'Get This Product').trim(),
@@ -2662,6 +2663,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         displayOrder: req.body.displayOrder !== undefined ? Number(req.body.displayOrder) || 0 : existing.displayOrder,
         availabilityStatus: req.body.availabilityStatus !== undefined ? String(req.body.availabilityStatus).trim() : existing.availabilityStatus,
         enquiryButtonLabel: req.body.enquiryButtonLabel !== undefined ? String(req.body.enquiryButtonLabel).trim() : existing.enquiryButtonLabel,
+        requireRequirements: req.body.requireRequirements !== undefined ? (req.body.requireRequirements === 'true' || req.body.requireRequirements === true) : existing.requireRequirements,
       })
 
       await repository.logAudit?.({

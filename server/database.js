@@ -3,6 +3,7 @@ import { MongoClient } from 'mongodb'
 import { SOFTWARE_CATEGORIES_SEED, SOFTWARE_PRODUCTS_SEED } from './softwareCatalogueSeed.js'
 import { isAdminEmail } from './utils/adminAllowlist.js'
 import { decryptSecret, encryptSecret } from './utils/cryptoSecrets.js'
+import { normalizePackages, resolveTaxConfig } from '../shared/pricingCalculator.js'
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://yashmalik015_db_user:TIHJvglnODWAHuah@cluster0.dqhp8cg.mongodb.net/assetsweber?retryWrites=true&w=majority&appName=Cluster0'
 const MONGODB_DB = process.env.MONGODB_DB || 'assetsweber'
@@ -69,6 +70,9 @@ export async function createDatabase() {
   const certificates = db.collection('certificates')
   const auditLogs = db.collection('audit_logs')
   const oauthStates = db.collection('oauth_states')
+  const productOrders = db.collection('product_orders')
+  const webhookEvents = db.collection('webhook_events')
+  const carts = db.collection('carts')
 
   // Automatic migration for outdated team_id_1_role_1 index & data backfill
   try {
@@ -146,6 +150,15 @@ export async function createDatabase() {
     auditLogs.createIndex({ created_at: -1 }),
     oauthStates.createIndex({ nonce: 1, purpose: 1 }, { unique: true }),
     oauthStates.createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
+    productOrders.createIndex({ id: 1 }, { unique: true }),
+    productOrders.createIndex({ order_code: 1 }, { unique: true }),
+    productOrders.createIndex({ razorpay_order_id: 1 }, { sparse: true }),
+    productOrders.createIndex({ user_id: 1, created_at: -1 }),
+    productOrders.createIndex({ customer_email: 1, created_at: -1 }),
+    productOrders.createIndex({ payment_status: 1, order_status: 1, created_at: -1 }),
+    webhookEvents.createIndex({ event_key: 1 }, { unique: true }),
+    webhookEvents.createIndex({ created_at: -1 }),
+    carts.createIndex({ session_key: 1 }, { unique: true }),
   ])
 
   await seedDefaultSettings(siteSettings)
@@ -188,6 +201,9 @@ export async function createDatabase() {
     certificates,
     auditLogs,
     oauthStates,
+    productOrders,
+    webhookEvents,
+    carts,
   })
 
   return {
@@ -407,6 +423,9 @@ function makeRepository(client, collections) {
     certificates,
     auditLogs,
     oauthStates,
+    productOrders,
+    webhookEvents,
+    carts,
   } = collections
 
   async function hydrateProject(row) {
@@ -1766,6 +1785,7 @@ function makeRepository(client, collections) {
         display_order: Number.isFinite(Number(data.displayOrder)) ? Number(data.displayOrder) : 0,
         availability_status: data.availabilityStatus || 'Custom-Developed Solution (Built to Order)',
         enquiry_button_label: data.enquiryButtonLabel || 'Get This Product',
+        require_requirements: data.requireRequirements === true,
         created_by: data.createdBy || null,
         created_at: data.createdAt || now(),
         updated_at: data.updatedAt || now(),
@@ -1890,6 +1910,7 @@ function makeRepository(client, collections) {
         display_order: data.displayOrder !== undefined ? Number(data.displayOrder) || 0 : (existing.display_order || 0),
         availability_status: data.availabilityStatus !== undefined ? data.availabilityStatus : (existing.availability_status || 'Custom-Developed Solution (Built to Order)'),
         enquiry_button_label: data.enquiryButtonLabel !== undefined ? data.enquiryButtonLabel : (existing.enquiry_button_label || 'Get This Product'),
+        require_requirements: data.requireRequirements !== undefined ? Boolean(data.requireRequirements) : Boolean(existing.require_requirements),
         updated_at: now(),
       }
       await products.updateOne({ id: targetId }, { $set: payload })
@@ -2450,13 +2471,16 @@ function makeRepository(client, collections) {
       const activeProjects = allProjectsList.filter((p) => p.project_state !== 'finished' && p.project_state !== 'stopped' && p.status !== 'Completed' && p.status !== 'Delivered' && p.status !== 'Cancelled')
       const completedProjects = allProjectsList.filter((p) => p.status === 'Completed' || p.status === 'Delivered' || p.project_state === 'finished')
       const revenue = allProjectsList.reduce((s, p) => s + (Number(p.amount_paid) || 0), 0)
+      const allPaidProductOrders = await productOrders.find({ payment_status: 'paid' }).toArray()
+      const ecommerceRevenue = allPaidProductOrders.reduce((s, o) => s + (Number(o.pricing_summary?.totalInr) || 0), 0)
+      const combinedRevenue = revenue + ecommerceRevenue
       const pendingPayments = allProjectsList.reduce((s, p) => {
         const due = Math.max(0, (Number(p.total_amount) || 0) - (Number(p.amount_paid) || 0))
         return s + due
       }, 0)
       const pendingEnquiries = allInqsList.filter((i) => i.status === 'New' || i.status === 'New Enquiry' || i.status === 'Under Review').length
       const publishedProducts = allProductsList.filter((p) => p.published !== false && p.status !== 'Archived').length
-      const activeOrders = allProjectsList.filter((p) => (Number(p.total_amount) || 0) > 0 && p.project_state === 'active').length
+      const activeOrders = allProjectsList.filter((p) => (Number(p.total_amount) || 0) > 0 && p.project_state === 'active').length + allPaidProductOrders.length
 
       const projectStatusCounts = {}
       for (const p of allProjectsList) {
@@ -2512,13 +2536,360 @@ function makeRepository(client, collections) {
         ...kpis,
         projectsByDivision,
         enquiriesByDivision,
-        kpis,
+        kpis: { ...kpis, revenue: combinedRevenue, ecommerceRevenue, ecommerceOrdersCount: allPaidProductOrders.length },
         charts: {
           projectsByDivision,
           enquiriesByDivision,
           projectStatusCounts,
           monthlyRevenue,
         },
+      }
+    },
+
+    // ── E-Commerce Product Orders, Persistent Carts & Idempotent Razorpay Webhooks ──
+    getCart: async (sessionKey) => {
+      if (!sessionKey) return { sessionKey: '', items: [], updatedAt: null }
+      const doc = await carts.findOne({ session_key: String(sessionKey) })
+      return doc
+        ? { sessionKey: doc.session_key, items: Array.isArray(doc.items) ? doc.items : [], updatedAt: doc.updated_at }
+        : { sessionKey: String(sessionKey), items: [], updatedAt: null }
+    },
+    upsertCart: async (sessionKey, items = []) => {
+      if (!sessionKey) return { sessionKey: '', items: [], updatedAt: now() }
+      const stamped = now()
+      await carts.updateOne(
+        { session_key: String(sessionKey) },
+        { $set: { session_key: String(sessionKey), items: Array.isArray(items) ? items : [], updated_at: stamped } },
+        { upsert: true }
+      )
+      return { sessionKey: String(sessionKey), items: Array.isArray(items) ? items : [], updatedAt: stamped }
+    },
+    clearCart: async (sessionKey) => {
+      if (!sessionKey) return
+      await carts.deleteOne({ session_key: String(sessionKey) })
+    },
+
+    createProductOrder: async (data) => {
+      const oid = data.id || id('ord')
+      const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+      const randPart = crypto.randomBytes(3).toString('hex').toUpperCase()
+      const orderCode = data.orderCode || `AW-ORD-${datePart}-${randPart}`
+      const accessToken = data.accessToken || crypto.randomBytes(24).toString('hex')
+      const stamped = now()
+      const customerEmail = String(data.customer?.email || '').trim().toLowerCase()
+      const doc = {
+        id: oid,
+        _id: oid,
+        order_code: orderCode,
+        access_token: accessToken,
+        user_id: data.userId || null,
+        cart_session_key: data.cartSessionKey || null,
+        customer: {
+          name: String(data.customer?.name || '').trim(),
+          email: customerEmail,
+          phone: String(data.customer?.phone || '').trim(),
+          company: String(data.customer?.company || '').trim(),
+        },
+        customer_email: customerEmail,
+        items: Array.isArray(data.items) ? data.items : [],
+        pricing_summary: data.pricingSummary || {},
+        requirements: String(data.requirements || '').trim(),
+        razorpay_order_id: data.razorpayOrderId || '',
+        razorpay_payment_id: data.razorpayPaymentId || '',
+        razorpay_signature_verified: Boolean(data.razorpaySignatureVerified),
+        payment_status: data.paymentStatus || 'pending_payment',
+        order_status: data.orderStatus || 'Pending Payment',
+        failure_reason: '',
+        refunds: [],
+        admin_notes: '',
+        invoice_id: null,
+        confirmation_email_sent: false,
+        status_history: [
+          {
+            status: data.orderStatus || 'Pending Payment',
+            paymentStatus: data.paymentStatus || 'pending_payment',
+            note: 'Order initialized for Razorpay checkout',
+            at: stamped,
+          },
+        ],
+        created_at: stamped,
+        updated_at: stamped,
+        paid_at: null,
+      }
+      await productOrders.insertOne(doc)
+      return productOrderRow(doc, { includeAccessToken: true })
+    },
+
+    getProductOrderById: async (idOrCode, { includeAccessToken = false } = {}) => {
+      if (!idOrCode) return null
+      const doc = await productOrders.findOne({ $or: [{ id: idOrCode }, { order_code: idOrCode }] })
+      return productOrderRow(doc, { includeAccessToken })
+    },
+
+    getProductOrderByRazorpayOrderId: async (rzpOrderId, { includeAccessToken = false } = {}) => {
+      if (!rzpOrderId) return null
+      const doc = await productOrders.findOne({ razorpay_order_id: rzpOrderId })
+      return productOrderRow(doc, { includeAccessToken })
+    },
+
+    getProductOrders: async (query = {}) => {
+      const filter = {}
+      if (query.userId && query.customerEmail) {
+        filter.$or = [{ user_id: query.userId }, { customer_email: String(query.customerEmail).toLowerCase().trim() }]
+      } else if (query.userId) {
+        filter.user_id = query.userId
+      } else if (query.customerEmail) {
+        filter.customer_email = String(query.customerEmail).toLowerCase().trim()
+      }
+      if (query.paymentStatus && query.paymentStatus !== 'all') {
+        filter.payment_status = query.paymentStatus
+      }
+      if (query.orderStatus && query.orderStatus !== 'all') {
+        filter.order_status = query.orderStatus
+      }
+      if (query.fromDate || query.toDate) {
+        filter.created_at = {}
+        if (query.fromDate) filter.created_at.$gte = new Date(query.fromDate).toISOString()
+        if (query.toDate) {
+          const end = new Date(query.toDate)
+          end.setHours(23, 59, 59, 999)
+          filter.created_at.$lte = end.toISOString()
+        }
+      }
+      if (query.search) {
+        const rx = new RegExp(escapeRegExp(String(query.search).trim()), 'i')
+        const searchOr = [
+          { order_code: rx },
+          { id: rx },
+          { 'customer.name': rx },
+          { customer_email: rx },
+          { 'customer.phone': rx },
+          { 'customer.company': rx },
+          { razorpay_order_id: rx },
+          { razorpay_payment_id: rx },
+        ]
+        if (filter.$or) {
+          filter.$and = [{ $or: filter.$or }, { $or: searchOr }]
+          delete filter.$or
+        } else {
+          filter.$or = searchOr
+        }
+      }
+      const docs = await productOrders.find(filter).sort({ created_at: -1 }).toArray()
+      return docs.map((d) => productOrderRow(d, { includeAccessToken: false }))
+    },
+
+    attachRazorpayRetryOrder: async (orderId, nextRazorpayOrderId) => {
+      const existing = await productOrders.findOne({ id: orderId })
+      if (!existing) return null
+      if (existing.payment_status === 'paid') {
+        const err = new Error('Order has already been paid.')
+        err.status = 409
+        throw err
+      }
+      const stamped = now()
+      await productOrders.updateOne(
+        { id: orderId },
+        {
+          $set: {
+            razorpay_order_id: nextRazorpayOrderId,
+            payment_status: 'pending_payment',
+            order_status: 'Pending Payment',
+            failure_reason: '',
+            updated_at: stamped,
+          },
+          $push: {
+            status_history: {
+              status: 'Pending Payment',
+              paymentStatus: 'pending_payment',
+              note: `New Razorpay checkout attempt initialized (${nextRazorpayOrderId})`,
+              at: stamped,
+            },
+          },
+        }
+      )
+      return productOrderRow(await productOrders.findOne({ id: orderId }), { includeAccessToken: true })
+    },
+
+    markProductOrderPaid: async ({
+      orderId,
+      razorpayOrderId,
+      razorpayPaymentId,
+      signatureVerified = false,
+      verifiedVia = 'checkout',
+      invoiceId = null,
+    }) => {
+      const filter = orderId ? { id: orderId } : { razorpay_order_id: razorpayOrderId }
+      const existing = await productOrders.findOne(filter)
+      if (!existing) return { order: null, newlyPaid: false }
+      if (existing.payment_status === 'paid') {
+        const setExtra = {}
+        if (signatureVerified && !existing.razorpay_signature_verified) setExtra.razorpay_signature_verified = true
+        if (invoiceId && !existing.invoice_id) setExtra.invoice_id = invoiceId
+        if (Object.keys(setExtra).length > 0) {
+          setExtra.updated_at = now()
+          await productOrders.updateOne({ id: existing.id }, { $set: setExtra })
+        }
+        return {
+          order: productOrderRow(await productOrders.findOne({ id: existing.id }), { includeAccessToken: true }),
+          newlyPaid: false,
+        }
+      }
+      const stamped = now()
+      const nextStatus = ['Processing', 'In Progress', 'Completed'].includes(existing.order_status)
+        ? existing.order_status
+        : 'Paid'
+      await productOrders.updateOne(
+        { id: existing.id },
+        {
+          $set: {
+            razorpay_order_id: razorpayOrderId || existing.razorpay_order_id,
+            razorpay_payment_id: razorpayPaymentId || existing.razorpay_payment_id,
+            razorpay_signature_verified: Boolean(signatureVerified || existing.razorpay_signature_verified),
+            payment_status: 'paid',
+            order_status: nextStatus,
+            failure_reason: '',
+            paid_at: existing.paid_at || stamped,
+            updated_at: stamped,
+            ...(invoiceId ? { invoice_id: invoiceId } : {}),
+          },
+          $push: {
+            status_history: {
+              status: nextStatus,
+              paymentStatus: 'paid',
+              note: `Verified payment via ${verifiedVia} (${razorpayPaymentId || 'webhook'})`,
+              at: stamped,
+            },
+          },
+        }
+      )
+      return {
+        order: productOrderRow(await productOrders.findOne({ id: existing.id }), { includeAccessToken: true }),
+        newlyPaid: true,
+      }
+    },
+
+    markProductOrderFailed: async ({ orderId, razorpayOrderId, razorpayPaymentId = '', reason = 'Payment failed or cancelled' }) => {
+      const filter = orderId ? { id: orderId } : { razorpay_order_id: razorpayOrderId }
+      const existing = await productOrders.findOne(filter)
+      if (!existing || existing.payment_status === 'paid') {
+        return productOrderRow(existing, { includeAccessToken: false })
+      }
+      const stamped = now()
+      await productOrders.updateOne(
+        { id: existing.id },
+        {
+          $set: {
+            payment_status: 'payment_failed',
+            order_status: 'Payment Failed',
+            failure_reason: String(reason || 'Payment failed or cancelled').slice(0, 300),
+            ...(razorpayPaymentId ? { razorpay_payment_id: razorpayPaymentId } : {}),
+            updated_at: stamped,
+          },
+          $push: {
+            status_history: {
+              status: 'Payment Failed',
+              paymentStatus: 'payment_failed',
+              note: String(reason || 'Payment attempt failed'),
+              at: stamped,
+            },
+          },
+        }
+      )
+      return productOrderRow(await productOrders.findOne({ id: existing.id }), { includeAccessToken: false })
+    },
+
+    claimOrderConfirmationEmail: async (orderId) => {
+      const res = await productOrders.findOneAndUpdate(
+        { id: orderId, confirmation_email_sent: { $ne: true } },
+        { $set: { confirmation_email_sent: true, updated_at: now() } },
+        { returnDocument: 'after' }
+      )
+      return Boolean(res)
+    },
+
+    updateProductOrderAdmin: async (orderId, data = {}) => {
+      const existing = await productOrders.findOne({ id: orderId })
+      if (!existing) return null
+      const stamped = now()
+      const allowedStatuses = ['Pending Payment', 'Payment Failed', 'Paid', 'Processing', 'In Progress', 'Completed', 'Cancelled', 'Refunded']
+      const set = { updated_at: stamped }
+      let nextStatus = existing.order_status
+      if (data.orderStatus && allowedStatuses.includes(data.orderStatus)) {
+        set.order_status = data.orderStatus
+        nextStatus = data.orderStatus
+      }
+      if (data.adminNotes !== undefined) {
+        set.admin_notes = String(data.adminNotes || '')
+      }
+      const updateOp = { $set: set }
+      if (data.orderStatus && data.orderStatus !== existing.order_status) {
+        updateOp.$push = {
+          status_history: {
+            status: nextStatus,
+            paymentStatus: existing.payment_status,
+            note: data.note || `Admin updated delivery status to ${nextStatus}`,
+            at: stamped,
+          },
+        }
+      }
+      await productOrders.updateOne({ id: orderId }, updateOp)
+      return productOrderRow(await productOrders.findOne({ id: orderId }), { includeAccessToken: false })
+    },
+
+    recordProductOrderRefund: async ({ orderId, razorpayOrderId, razorpayPaymentId, refundRecord }) => {
+      const filter = orderId
+        ? { id: orderId }
+        : razorpayPaymentId
+          ? { razorpay_payment_id: razorpayPaymentId }
+          : { razorpay_order_id: razorpayOrderId }
+      const existing = await productOrders.findOne(filter)
+      if (!existing) return null
+      const alreadyRecorded = (existing.refunds || []).some((r) => r.refundId && r.refundId === refundRecord.refundId)
+      if (alreadyRecorded) {
+        return productOrderRow(existing, { includeAccessToken: false })
+      }
+      const nextRefunds = [...(existing.refunds || []), refundRecord]
+      const totalRefundedPaise = nextRefunds.reduce((s, r) => s + (Number(r.amountPaise) || 0), 0)
+      const orderTotalPaise = Number(existing.pricing_summary?.totalPaise) || 0
+      const fullyRefunded = orderTotalPaise > 0 && totalRefundedPaise >= orderTotalPaise
+      const stamped = now()
+      await productOrders.updateOne(
+        { id: existing.id },
+        {
+          $set: {
+            payment_status: fullyRefunded ? 'refunded' : 'partially_refunded',
+            order_status: fullyRefunded ? 'Refunded' : existing.order_status,
+            refunds: nextRefunds,
+            updated_at: stamped,
+          },
+          $push: {
+            status_history: {
+              status: fullyRefunded ? 'Refunded' : existing.order_status,
+              paymentStatus: fullyRefunded ? 'refunded' : 'partially_refunded',
+              note: `Refund processed (${refundRecord.refundId || 'manual'})`,
+              at: stamped,
+            },
+          },
+        }
+      )
+      return productOrderRow(await productOrders.findOne({ id: existing.id }), { includeAccessToken: false })
+    },
+
+    recordWebhookEventOnce: async (eventKey, summary = {}) => {
+      if (!eventKey) return { duplicate: false }
+      try {
+        await webhookEvents.insertOne({
+          event_key: String(eventKey),
+          ...summary,
+          created_at: now(),
+        })
+        return { duplicate: false }
+      } catch (err) {
+        if (err.code === 11000) {
+          return { duplicate: true }
+        }
+        throw err
       }
     },
   }
@@ -3097,6 +3468,15 @@ function productRow(doc, enquiryCount = 0) {
   const pricingObj = cleanedDocPricing
     ? { ...defaultPricing, ...cleanedDocPricing }
     : defaultPricing
+  const normalizedBase = { pricing: pricingObj, plans: pricingObj.packages || doc.plans || [], shortDescription: doc.short_description || '' }
+  const normalizedPackages = normalizePackages(normalizedBase, { includeInactive: true })
+  const taxConfig = resolveTaxConfig(normalizedBase)
+  const enrichedPricing = {
+    ...pricingObj,
+    gstNote: taxConfig.note || pricingObj.gstNote || '',
+    taxConfig,
+    packages: normalizedPackages.length > 0 ? normalizedPackages : (pricingObj.packages || []),
+  }
 
   return {
     id: doc.id || doc._id,
@@ -3124,10 +3504,11 @@ function productRow(doc, enquiryCount = 0) {
     faqs: doc.faqs || [],
     seo: doc.seo || { title: doc.name || '', description: doc.short_description || '' },
     specs: doc.specs || [],
-    plans: pricingObj.packages || doc.plans || [],
-    pricing: pricingObj,
-    pricingType: pricingObj.type || doc.pricing_type || 'custom_quote',
-    price: pricingObj.currentPrice ? String(pricingObj.currentPrice) : (doc.price || ''),
+    plans: enrichedPricing.packages || doc.plans || [],
+    pricing: enrichedPricing,
+    pricingType: enrichedPricing.type || doc.pricing_type || 'custom_quote',
+    price: enrichedPricing.currentPrice ? String(enrichedPricing.currentPrice) : (doc.price || ''),
+    requireRequirements: Boolean(doc.require_requirements),
     docsUrl: doc.docs_url || '',
     logo: doc.logo || '',
     gallery: doc.gallery || doc.screenshots || [],
@@ -3282,3 +3663,44 @@ const DEFAULT_INITIAL_SKILLS = [
     tiers: []
   }
 ];
+
+function productOrderRow(doc, { includeAccessToken = false } = {}) {
+  if (!doc) return null
+  return {
+    id: doc.id || doc._id,
+    orderCode: doc.order_code || doc.id,
+    ...(includeAccessToken ? { accessToken: doc.access_token || '' } : {}),
+    userId: doc.user_id || null,
+    customer: {
+      name: doc.customer?.name || '',
+      email: doc.customer?.email || doc.customer_email || '',
+      phone: doc.customer?.phone || '',
+      company: doc.customer?.company || '',
+    },
+    items: Array.isArray(doc.items) ? doc.items : [],
+    pricingSummary: doc.pricing_summary || {
+      currency: 'INR',
+      subtotalPaise: 0,
+      taxPaise: 0,
+      totalPaise: 0,
+      subtotalInr: 0,
+      taxInr: 0,
+      totalInr: 0,
+    },
+    requirements: doc.requirements || '',
+    razorpayOrderId: doc.razorpay_order_id || '',
+    razorpayPaymentId: doc.razorpay_payment_id || '',
+    razorpaySignatureVerified: Boolean(doc.razorpay_signature_verified),
+    paymentStatus: doc.payment_status || 'pending_payment',
+    orderStatus: doc.order_status || 'Pending Payment',
+    failureReason: doc.failure_reason || '',
+    refunds: Array.isArray(doc.refunds) ? doc.refunds : [],
+    adminNotes: doc.admin_notes || '',
+    invoiceId: doc.invoice_id || null,
+    confirmationEmailSent: Boolean(doc.confirmation_email_sent),
+    statusHistory: Array.isArray(doc.status_history) ? doc.status_history : [],
+    createdAt: doc.created_at || null,
+    updatedAt: doc.updated_at || null,
+    paidAt: doc.paid_at || null,
+  }
+}

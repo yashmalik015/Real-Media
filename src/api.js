@@ -548,6 +548,39 @@ export const api = {
   getAdminWorkspaceRegistry: () => request('/api/workspace/admin/registry'),
   updateAdminWorkspaceApp: (appId, payload) =>
     request(`/api/workspace/admin/registry/${encodeURIComponent(appId)}`, { method: 'PUT', body: payload }),
+
+  // ── E-Commerce Cart, Razorpay Checkout & Product Orders ──
+  getCheckoutConfig: () => request('/api/checkout/config'),
+  validateCart: (items = []) => request('/api/cart/validate', { method: 'POST', body: { items } }),
+  getServerCart: (cartSessionKey = '') =>
+    request(`/api/cart${cartSessionKey ? `?cartSessionKey=${encodeURIComponent(cartSessionKey)}` : ''}`, {
+      headers: cartSessionKey ? { 'x-cart-session': cartSessionKey } : {},
+    }),
+  saveServerCart: (items = [], cartSessionKey = '') =>
+    request('/api/cart', {
+      method: 'PUT',
+      headers: cartSessionKey ? { 'x-cart-session': cartSessionKey } : {},
+      body: { items, cartSessionKey },
+    }),
+  createCheckoutOrder: (payload) => request('/api/checkout/create-order', { method: 'POST', body: payload }),
+  verifyCheckoutPayment: (payload) => request('/api/checkout/verify-payment', { method: 'POST', body: payload }),
+  reportCheckoutFailure: (payload) => request('/api/checkout/payment-failed', { method: 'POST', body: payload }),
+  getProductOrders: (params = {}) => {
+    const qs = new URLSearchParams()
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v))
+    })
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request(`/api/orders${suffix}`)
+  },
+  getProductOrderById: (orderId, token = '') =>
+    request(`/api/orders/${encodeURIComponent(orderId)}${token ? `?token=${encodeURIComponent(token)}` : ''}`, {
+      headers: token ? { 'x-order-token': token } : {},
+    }),
+  updateAdminProductOrder: (orderId, payload) =>
+    request(`/api/admin/orders/${encodeURIComponent(orderId)}`, { method: 'PATCH', body: payload }),
+  refundAdminProductOrder: (orderId, payload = {}) =>
+    request(`/api/admin/orders/${encodeURIComponent(orderId)}/refund`, { method: 'POST', body: payload }),
 }
 
 export function isGoogleDriveUrl(url) {
