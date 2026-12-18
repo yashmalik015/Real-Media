@@ -15,7 +15,7 @@ import Razorpay from 'razorpay'
 import jwt from 'jsonwebtoken'
 import { createDatabase, id, now } from './database.js'
 import { deleteFromCloudinary } from './cloudinary.js'
-import { buildGoogleDriveUrls, deleteFromGoogleDrive, extractGoogleDriveId, isGoogleDriveConfigured, isGoogleDriveUrl, setDriveRuntimeConfig } from './googleDrive.js'
+import { buildGoogleDriveUrls, deleteFromGoogleDrive, extractGoogleDriveId, isGoogleDriveConfigured, isGoogleDriveUrl, registerDriveConfigLoader, setDriveRuntimeConfig } from './googleDrive.js'
 import { isCloudinaryConfigured, uploadFile, uploadsDirectory } from './fileStorage.js'
 import { registerV2Routes } from './v2Routes.js';
 import { registerAiRoutes } from './aiChat.js';
@@ -116,7 +116,8 @@ app.use('/api', rateLimit({
   skip: (req) =>
     req.path.startsWith('/storage/drive/stream/') ||
     req.path.startsWith('/storage/gdrive/stream/') ||
-    /\/products\/[^/]+\/demo-video\/stream/i.test(req.path),
+    req.path.startsWith('/storage/drive/thumbnail/') ||
+    /\/products\/[^/]+\/(demo-video\/stream|thumbnail)/i.test(req.path),
   standardHeaders: true,
   legacyHeaders: false,
 }))
@@ -1181,6 +1182,7 @@ async function startServer() {
     if (process.env.FRONTEND_ONLY !== 'true') {
       repository = await createDatabase()
       dbAvailable = true
+      registerDriveConfigLoader(() => repository.getDriveIntegration?.())
       const driveCfg = await repository.getDriveIntegration?.().catch(() => null)
       if (driveCfg) {
         setDriveRuntimeConfig(driveCfg)

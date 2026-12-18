@@ -14,6 +14,92 @@ export const DRIVE_CALLBACK_PATH = '/api/storage/drive/callback'
 export const PRODUCTION_DRIVE_REDIRECT_URI = 'https://assetsweber.com/api/storage/drive/callback'
 
 let runtimeDriveConfig = null
+let driveConfigLoader = null
+let lastConfigSyncMs = 0
+let pendingConfigLoad = null
+
+// In-memory OAuth access_token cache (invalidated when config changes or on 401)
+let tokenCache = { token: '', expiresAt: 0, configSig: '' }
+let pendingTokenRefresh = null
+
+// Lightweight LRU caches for Drive file metadata, thumbnails, and hot video byte ranges
+const DEFAULT_STREAM_WINDOW_BYTES = 2 * 1024 * 1024 // 2 MiB progressive window for rapid startup
+const MAX_CACHED_CHUNK_BYTES = 2.5 * 1024 * 1024
+const CHUNK_CACHE_BUDGET_BYTES = 48 * 1024 * 1024
+const CONFIG_RESYNC_TTL_MS = 30 * 1000
+const META_CACHE_TTL_MS = 10 * 60 * 1000
+const THUMB_CACHE_TTL_MS = 60 * 60 * 1000
+
+const metaCache = new Map()
+const chunkCache = new Map()
+let chunkCacheBytes = 0
+const inFlightChunkFetches = new Map()
+const thumbCache = new Map()
+
+export function registerDriveConfigLoader(loaderFn) {
+  driveConfigLoader = typeof loaderFn === 'function' ? loaderFn : null
+}
+
+function getConfigSig(cfg) {
+  return `${cfg?.clientId || ''}:${(cfg?.refreshToken || '').slice(-12)}`
+}
+
+export async function ensureDriveConfigLoaded(forceRefresh = false) {
+  const hasToken = Boolean(runtimeDriveConfig?.clientId && runtimeDriveConfig?.clientSecret && runtimeDriveConfig?.refreshToken)
+  const isStale = Date.now() - lastConfigSyncMs > CONFIG_RESYNC_TTL_MS
+  if (!driveConfigLoader) return getDriveConfig()
+  if (!forceRefresh && hasToken && !isStale) return getDriveConfig()
+
+  if (!pendingConfigLoad) {
+    pendingConfigLoad = Promise.resolve()
+      .then(() => driveConfigLoader())
+      .then((dbCfg) => {
+        if (dbCfg && (dbCfg.clientId || dbCfg.refreshToken)) {
+          setDriveRuntimeConfig(dbCfg)
+        }
+        lastConfigSyncMs = Date.now()
+      })
+      .catch((err) => {
+        console.warn('[GoogleDrive] Could not sync Drive config from DB:', err.message)
+      })
+      .finally(() => {
+        pendingConfigLoad = null
+      })
+  }
+  await pendingConfigLoad
+  return getDriveConfig()
+}
+
+export async function isGoogleDriveConfiguredAsync() {
+  await ensureDriveConfigLoaded()
+  return isGoogleDriveConfigured()
+}
+
+function lruGet(map, key) {
+  const entry = map.get(key)
+  if (!entry) return null
+  map.delete(key)
+  map.set(key, entry)
+  return entry
+}
+
+function setCachedChunk(key, value) {
+  const byteLen = value?.buffer?.length || 0
+  if (!byteLen || byteLen > MAX_CACHED_CHUNK_BYTES) return
+  if (chunkCache.has(key)) {
+    const prev = chunkCache.get(key)
+    chunkCacheBytes -= prev?.buffer?.length || 0
+    chunkCache.delete(key)
+  }
+  while (chunkCacheBytes + byteLen > CHUNK_CACHE_BUDGET_BYTES && chunkCache.size > 0) {
+    const oldestKey = chunkCache.keys().next().value
+    const oldestVal = chunkCache.get(oldestKey)
+    chunkCacheBytes -= oldestVal?.buffer?.length || 0
+    chunkCache.delete(oldestKey)
+  }
+  chunkCache.set(key, value)
+  chunkCacheBytes += byteLen
+}
 
 function normalizeRootName(name) {
   const clean = String(name || '').trim()
@@ -30,8 +116,10 @@ export function normalizeDriveFolderPath(folder = 'uploads') {
 }
 
 export function setDriveRuntimeConfig(cfg) {
+  const prevSig = getConfigSig(runtimeDriveConfig)
   if (!cfg || typeof cfg !== 'object') {
     runtimeDriveConfig = null
+    tokenCache = { token: '', expiresAt: 0, configSig: '' }
     return
   }
   runtimeDriveConfig = {
@@ -44,6 +132,10 @@ export function setDriveRuntimeConfig(cfg) {
     lastVerifiedAt: cfg.lastVerifiedAt || null,
     lastError: String(cfg.lastError || '').trim(),
     updatedAt: cfg.updatedAt || null,
+  }
+  lastConfigSyncMs = Date.now()
+  if (getConfigSig(runtimeDriveConfig) !== prevSig) {
+    tokenCache = { token: '', expiresAt: 0, configSig: getConfigSig(runtimeDriveConfig) }
   }
 }
 
@@ -264,8 +356,8 @@ export async function exchangeGoogleDriveAuthCode({ code, redirectUri }) {
   }
 }
 
-async function getAccessToken() {
-  const cfg = getDriveConfig()
+async function getAccessToken({ forceRefresh = false } = {}) {
+  const cfg = await ensureDriveConfigLoaded(forceRefresh)
   if (!cfg.clientId || !cfg.clientSecret || !cfg.refreshToken) {
     const err = new Error('Google Drive OAuth2 credentials are not connected yet.')
     err.status = 401
@@ -273,40 +365,64 @@ async function getAccessToken() {
     throw err
   }
 
-  const body = new URLSearchParams({
-    client_id: cfg.clientId,
-    client_secret: cfg.clientSecret,
-    refresh_token: cfg.refreshToken,
-    grant_type: 'refresh_token',
-  })
+  const sig = getConfigSig(cfg)
+  if (!forceRefresh && tokenCache.token && tokenCache.configSig === sig && Date.now() < tokenCache.expiresAt) {
+    return tokenCache.token
+  }
 
-  const res = await fetch(OAUTH_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  })
+  if (pendingTokenRefresh && !forceRefresh) {
+    return pendingTokenRefresh
+  }
 
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok || !data.access_token) {
-    const detail = data.error_description || data.error || `HTTP ${res.status}`
-    const isRevoked = data.error === 'invalid_grant' || res.status === 400 || res.status === 401
-    if (runtimeDriveConfig) {
-      runtimeDriveConfig.lastError = `Token refresh failed (${detail})`
+  pendingTokenRefresh = (async () => {
+    const body = new URLSearchParams({
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      refresh_token: cfg.refreshToken,
+      grant_type: 'refresh_token',
+    })
+
+    const res = await fetch(OAUTH_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    })
+
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || !data.access_token) {
+      const detail = data.error_description || data.error || `HTTP ${res.status}`
+      const isRevoked = data.error === 'invalid_grant' || res.status === 400 || res.status === 401
+      tokenCache = { token: '', expiresAt: 0, configSig: '' }
+      if (runtimeDriveConfig) {
+        runtimeDriveConfig.lastError = `Token refresh failed (${detail})`
+      }
+      const err = new Error(
+        isRevoked
+          ? 'Google Drive connection has expired or been revoked. Please reconnect Google Drive in Admin.'
+          : `Failed to refresh Google Drive access token (${detail})`
+      )
+      err.status = 401
+      err.code = 'DRIVE_AUTH_EXPIRED'
+      throw err
     }
-    const err = new Error(
-      isRevoked
-        ? 'Google Drive connection has expired or been revoked. Please reconnect Google Drive in Admin.'
-        : `Failed to refresh Google Drive access token (${detail})`
-    )
-    err.status = 401
-    err.code = 'DRIVE_AUTH_EXPIRED'
-    throw err
-  }
 
-  if (runtimeDriveConfig) {
-    runtimeDriveConfig.lastError = ''
+    const expiresInSec = Number(data.expires_in) || 3500
+    tokenCache = {
+      token: data.access_token,
+      expiresAt: Date.now() + Math.max(expiresInSec - 120, 60) * 1000,
+      configSig: sig,
+    }
+    if (runtimeDriveConfig) {
+      runtimeDriveConfig.lastError = ''
+    }
+    return data.access_token
+  })()
+
+  try {
+    return await pendingTokenRefresh
+  } finally {
+    pendingTokenRefresh = null
   }
-  return data.access_token
 }
 
 async function findOrCreateFolder(accessToken, folderName, parentId) {
@@ -420,7 +536,7 @@ function buildDriveHeaders(accessToken, fileId, resourceKey = '', extra = {}) {
  * Inspect and verify that a Google Drive file exists, is accessible to the connected
  * account, can be downloaded, and is a valid video asset.
  */
-export async function getDriveVideoMetadata(fileId, resourceKey = '') {
+export async function getDriveVideoMetadata(fileId, resourceKey = '', { bypassCache = false } = {}) {
   if (!/^[a-zA-Z0-9_-]{10,120}$/.test(String(fileId || ''))) {
     const err = new Error('Invalid Google Drive file ID.')
     err.status = 400
@@ -428,13 +544,28 @@ export async function getDriveVideoMetadata(fileId, resourceKey = '') {
     throw err
   }
 
-  const cfg = getDriveConfig()
-  const accessToken = await getAccessToken()
+  const cacheKey = `${fileId}:${resourceKey}`
+  if (!bypassCache) {
+    const cached = lruGet(metaCache, cacheKey)
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.data
+    }
+  }
+
+  const cfg = await ensureDriveConfigLoaded()
+  let accessToken = await getAccessToken()
   const fields = 'id,name,mimeType,size,trashed,capabilities(canDownload),videoMediaMetadata,thumbnailLink,webViewLink,resourceKey'
-  const res = await fetch(
+  let res = await fetch(
     `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?fields=${encodeURIComponent(fields)}&supportsAllDrives=true`,
     { headers: buildDriveHeaders(accessToken, fileId, resourceKey) }
   )
+  if (res.status === 401) {
+    accessToken = await getAccessToken({ forceRefresh: true })
+    res = await fetch(
+      `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?fields=${encodeURIComponent(fields)}&supportsAllDrives=true`,
+      { headers: buildDriveHeaders(accessToken, fileId, resourceKey) }
+    )
+  }
   const data = await res.json().catch(() => ({}))
 
   if (!res.ok) {
@@ -490,7 +621,7 @@ export async function getDriveVideoMetadata(fileId, resourceKey = '') {
 
   const effectiveRk = data.resourceKey || resourceKey || ''
   const urls = buildGoogleDriveUrls(data.id, effectiveRk)
-  return {
+  const result = {
     fileId: data.id,
     fileName: data.name || `drive-${data.id}.mp4`,
     mimeType: data.mimeType === 'application/octet-stream'
@@ -502,6 +633,41 @@ export async function getDriveVideoMetadata(fileId, resourceKey = '') {
     thumbnailUrl: data.thumbnailLink || urls.thumbnailUrl,
     videoMediaMetadata: data.videoMediaMetadata || null,
   }
+  metaCache.set(cacheKey, { data: result, expiresAt: Date.now() + META_CACHE_TTL_MS })
+  return result
+}
+
+export async function getGoogleDriveThumbnail(fileId, resourceKey = '') {
+  const cached = lruGet(thumbCache, `${fileId}:${resourceKey}`)
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached
+  }
+  const meta = await getDriveVideoMetadata(fileId, resourceKey)
+  const link = meta.thumbnailUrl
+  if (!link) {
+    const err = new Error('No thumbnail available for this video.')
+    err.status = 404
+    throw err
+  }
+  const accessToken = await getAccessToken()
+  let imgRes = await fetch(link, { headers: { Authorization: `Bearer ${accessToken}` } })
+  if (!imgRes.ok) {
+    imgRes = await fetch(link)
+  }
+  if (!imgRes.ok) {
+    const err = new Error(`Thumbnail unavailable (${imgRes.status})`)
+    err.status = imgRes.status
+    throw err
+  }
+  const buffer = Buffer.from(await imgRes.arrayBuffer())
+  const contentType = imgRes.headers.get('content-type') || 'image/jpeg'
+  const entry = { buffer, contentType, expiresAt: Date.now() + THUMB_CACHE_TTL_MS }
+  if (thumbCache.size >= 64) {
+    const oldest = thumbCache.keys().next().value
+    thumbCache.delete(oldest)
+  }
+  thumbCache.set(`${fileId}:${resourceKey}`, entry)
+  return entry
 }
 
 /**
@@ -717,6 +883,9 @@ export async function streamGoogleDriveFile(fileId, rangeOrOptions = '') {
   const method = String(opts.method || 'GET').toUpperCase()
   const resourceKey = String(opts.resourceKey || '').trim()
   const signal = opts.signal
+  const cachePublic = Boolean(opts.cachePublic)
+  let knownSize = Number(opts.knownSize) || 0
+  let knownMimeType = String(opts.knownMimeType || '').trim()
 
   if (!/^[a-zA-Z0-9_-]{10,120}$/.test(String(fileId || ''))) {
     const err = new Error('Invalid Google Drive file ID.')
@@ -737,11 +906,26 @@ export async function streamGoogleDriveFile(fileId, rangeOrOptions = '') {
     }
   }
 
-  const accessToken = await getAccessToken()
+  let accessToken = await getAccessToken()
+
+  if (!knownSize || !knownMimeType || method === 'HEAD') {
+    const cachedMeta = lruGet(metaCache, `${fileId}:${resourceKey}`)
+    if (cachedMeta && Date.now() < cachedMeta.expiresAt) {
+      knownSize = knownSize || cachedMeta.data.size || 0
+      knownMimeType = knownMimeType || cachedMeta.data.mimeType || 'video/mp4'
+    } else if (method === 'HEAD' || (parsedSyntax.hasRange && parsedSyntax.end === null)) {
+      const meta = await getDriveVideoMetadata(fileId, resourceKey)
+      knownSize = meta.size || 0
+      knownMimeType = meta.mimeType || 'video/mp4'
+    }
+  }
+
+  const cachePolicyHeader = cachePublic
+    ? 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400'
+    : 'private, max-age=300'
 
   if (method === 'HEAD') {
-    const meta = await getDriveVideoMetadata(fileId, resourceKey)
-    const total = meta.size || 0
+    const total = knownSize || 0
     if (rangeHeader) {
       const resolved = parseByteRange(rangeHeader, total)
       if (!resolved.valid) {
@@ -758,11 +942,13 @@ export async function streamGoogleDriveFile(fileId, rangeOrOptions = '') {
       return {
         status: 206,
         headers: {
-          'Content-Type': meta.mimeType || 'video/mp4',
+          'Content-Type': knownMimeType || 'video/mp4',
           'Content-Length': String(chunkLen),
           'Content-Range': `bytes ${resolved.start}-${resolved.end}/${total}`,
           'Accept-Ranges': 'bytes',
-          'Cache-Control': 'private, max-age=300',
+          'Cache-Control': cachePolicyHeader,
+          ...(total ? { ETag: `W/"${fileId}-${total}"` } : {}),
+          Vary: 'Range',
         },
         stream: null,
       }
@@ -770,29 +956,100 @@ export async function streamGoogleDriveFile(fileId, rangeOrOptions = '') {
     return {
       status: 200,
       headers: {
-        'Content-Type': meta.mimeType || 'video/mp4',
+        'Content-Type': knownMimeType || 'video/mp4',
         ...(total > 0 ? { 'Content-Length': String(total) } : {}),
         'Accept-Ranges': 'bytes',
-        'Cache-Control': 'private, max-age=300',
+        'Cache-Control': cachePolicyHeader,
+        ...(total ? { ETag: `W/"${fileId}-${total}"` } : {}),
+        Vary: 'Range',
       },
       stream: null,
     }
   }
 
-  const upstreamHeaders = buildDriveHeaders(accessToken, fileId, resourceKey, {
-    ...(rangeHeader ? { Range: rangeHeader } : {}),
-  })
+  // Clamp unbounded open-ended range requests (e.g. "bytes=0-") to 2 MiB windows
+  // when total file size exceeds 2 MiB so browsers get instant fast-start 206 frames.
+  let effectiveRangeHeader = rangeHeader
+  let reqStart = parsedSyntax.start
+  let reqEnd = parsedSyntax.end
 
-  const upstream = await fetch(
+  if (parsedSyntax.hasRange && knownSize > 0) {
+    const resolved = parseByteRange(rangeHeader, knownSize)
+    if (!resolved.valid) {
+      return {
+        status: 416,
+        headers: {
+          'Content-Range': `bytes */${knownSize}`,
+          'Accept-Ranges': 'bytes',
+        },
+        stream: null,
+      }
+    }
+    reqStart = resolved.start
+    reqEnd = resolved.end
+    if (parsedSyntax.end === null && knownSize > DEFAULT_STREAM_WINDOW_BYTES) {
+      reqEnd = Math.min(reqStart + DEFAULT_STREAM_WINDOW_BYTES - 1, knownSize - 1)
+    }
+    effectiveRangeHeader = `bytes=${reqStart}-${reqEnd}`
+  }
+
+  // Serve small bounded ranges directly from LRU chunk cache when available
+  const expectedBytes = (reqStart !== null && reqEnd !== null) ? (reqEnd - reqStart + 1) : 0
+  const canCacheChunk = Boolean(effectiveRangeHeader && expectedBytes > 0 && expectedBytes <= MAX_CACHED_CHUNK_BYTES)
+  const chunkKey = `${fileId}:${effectiveRangeHeader}`
+
+  if (canCacheChunk) {
+    const cachedChunk = lruGet(chunkCache, chunkKey)
+    if (cachedChunk) {
+      return {
+        status: cachedChunk.status,
+        headers: {
+          ...cachedChunk.headers,
+          'Cache-Control': cachePolicyHeader,
+        },
+        stream: Readable.from(cachedChunk.buffer),
+      }
+    }
+  }
+
+  const fetchUpstreamRange = async (tok) => fetch(
     `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
-    { headers: upstreamHeaders, signal }
+    {
+      headers: buildDriveHeaders(tok, fileId, resourceKey, {
+        ...(effectiveRangeHeader ? { Range: effectiveRangeHeader } : {}),
+      }),
+      signal,
+    }
   )
+
+  if (canCacheChunk && inFlightChunkFetches.has(chunkKey)) {
+    const shared = await inFlightChunkFetches.get(chunkKey)
+    return {
+      status: shared.status,
+      headers: {
+        ...shared.headers,
+        'Cache-Control': cachePolicyHeader,
+      },
+      stream: Readable.from(shared.buffer),
+    }
+  }
+
+  const executeUpstream = async () => {
+    let upstream = await fetchUpstreamRange(accessToken)
+    if (upstream.status === 401) {
+      accessToken = await getAccessToken({ forceRefresh: true })
+      upstream = await fetchUpstreamRange(accessToken)
+    }
+    return upstream
+  }
+
+  const upstream = await executeUpstream()
 
   if (upstream.status === 416) {
     return {
       status: 416,
       headers: {
-        'Content-Range': upstream.headers.get('content-range') || 'bytes */*',
+        'Content-Range': upstream.headers.get('content-range') || (knownSize ? `bytes */${knownSize}` : 'bytes */*'),
         'Accept-Ranges': 'bytes',
       },
       stream: null,
@@ -825,18 +1082,51 @@ export async function streamGoogleDriveFile(fileId, rangeOrOptions = '') {
     throw err
   }
 
-  const rawType = upstream.headers.get('content-type') || 'video/mp4'
-  const contentType = rawType === 'application/octet-stream' ? 'video/mp4' : rawType
+  const rawType = upstream.headers.get('content-type') || knownMimeType || 'video/mp4'
+  const contentType = rawType === 'application/octet-stream' ? (knownMimeType || 'video/mp4') : rawType
+  const contentRangeHeader = upstream.headers.get('content-range') || ''
+  const contentLenHeader = upstream.headers.get('content-length') || ''
+
+  const headers = {
+    'Content-Type': contentType,
+    ...(contentLenHeader ? { 'Content-Length': contentLenHeader } : {}),
+    ...(contentRangeHeader ? { 'Content-Range': contentRangeHeader } : {}),
+    'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
+    'Cache-Control': cachePolicyHeader,
+    ...(knownSize ? { ETag: `W/"${fileId}-${knownSize}"` } : {}),
+    Vary: 'Range',
+  }
+
+  if (canCacheChunk && upstream.body) {
+    const p = (async () => {
+      const buf = Buffer.from(await upstream.arrayBuffer())
+      const entry = {
+        status: upstream.status,
+        headers: {
+          ...headers,
+          'Content-Length': String(buf.length),
+        },
+        buffer: buf,
+      }
+      setCachedChunk(chunkKey, entry)
+      return entry
+    })()
+    inFlightChunkFetches.set(chunkKey, p)
+    try {
+      const entry = await p
+      return {
+        status: entry.status,
+        headers: entry.headers,
+        stream: Readable.from(entry.buffer),
+      }
+    } finally {
+      inFlightChunkFetches.delete(chunkKey)
+    }
+  }
 
   return {
     status: upstream.status,
-    headers: {
-      'Content-Type': contentType,
-      ...(upstream.headers.get('content-length') ? { 'Content-Length': upstream.headers.get('content-length') } : {}),
-      ...(upstream.headers.get('content-range') ? { 'Content-Range': upstream.headers.get('content-range') } : {}),
-      'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
-      'Cache-Control': 'private, max-age=300',
-    },
+    headers,
     stream: upstream.body ? Readable.fromWeb(upstream.body) : null,
   }
 }

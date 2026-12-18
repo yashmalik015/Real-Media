@@ -39,14 +39,19 @@ export function decryptSecret(stored) {
     return val;
   }
 
-  const parts = val.slice(PREFIX.length).split(':');
-  if (parts.length !== 3) return '';
-  const [ivB64, tagB64, dataB64] = parts;
-  const iv = Buffer.from(ivB64, 'base64');
-  const tag = Buffer.from(tagB64, 'base64');
-  const data = Buffer.from(dataB64, 'base64');
+  try {
+    const parts = val.slice(PREFIX.length).split(':');
+    if (parts.length !== 3) return '';
+    const [ivB64, tagB64, dataB64] = parts;
+    const iv = Buffer.from(ivB64, 'base64');
+    const tag = Buffer.from(tagB64, 'base64');
+    const data = Buffer.from(dataB64, 'base64');
 
-  const decipher = crypto.createDecipheriv('aes-256-gcm', deriveKey(), iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8').trim();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', deriveKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8').trim();
+  } catch (err) {
+    console.warn('[CryptoSecrets] Failed to decrypt stored secret (key mismatch or corrupted payload):', err.message);
+    return '';
+  }
 }

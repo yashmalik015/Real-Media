@@ -10,6 +10,7 @@ import {
   buildGoogleDriveUrls,
   deleteFromGoogleDrive,
   DRIVE_CALLBACK_PATH,
+  ensureDriveConfigLoaded,
   exchangeGoogleDriveAuthCode,
   extractGoogleDriveFolderId,
   extractGoogleDriveId,
@@ -18,7 +19,9 @@ import {
   getDriveOAuthRedirectUri,
   getDrivePublicStatus,
   getDriveVideoMetadata,
+  getGoogleDriveThumbnail,
   isGoogleDriveConfigured,
+  isGoogleDriveConfiguredAsync,
   isGoogleDriveUrl,
   normalizeDriveFolderPath,
   PRODUCT_DEMO_VIDEOS_FOLDER,
@@ -719,6 +722,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
 
   app.get('/api/storage/status', requireAuth, async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    await ensureDriveConfigLoaded(true)
     const gdriveStatus = getDrivePublicStatus(req)
     const cloudinaryConfigured = isCloudinaryConfigured()
     res.json({
@@ -765,6 +769,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
   const handleDriveAuthUrl = async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
     try {
+      await ensureDriveConfigLoaded()
       clearLegacyDriveStateCookie(req, res)
       const redirectUri = buildCallbackRedirectUri(req)
       const existingCandidates = extractCookieValues(req, DRIVE_OAUTH_SESSION_COOKIE)
@@ -928,6 +933,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
 
   const handlePickerConfig = async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    await ensureDriveConfigLoaded()
     const cfg = getDriveConfig()
     const apiKey = String(process.env.GOOGLE_PICKER_API_KEY || process.env.VITE_FIREBASE_API_KEY || '').trim()
     const appId = cfg.clientId ? String(cfg.clientId).split('-')[0] : ''
@@ -962,7 +968,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
   app.post('/api/storage/drive/validate-link', requireAuth, handleValidateDriveLink)
   app.post('/api/storage/gdrive/validate-link', requireAuth, handleValidateDriveLink)
 
-  const sendDriveStreamResponse = async (req, res, fileId, resourceKey = '') => {
+  const sendDriveStreamResponse = async (req, res, fileId, resourceKey = '', streamOpts = {}) => {
     const ac = new AbortController()
     req.on('close', () => {
       if (!res.writableEnded) ac.abort()
@@ -973,6 +979,9 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         method: req.method,
         resourceKey,
         signal: ac.signal,
+        knownSize: streamOpts.knownSize || 0,
+        knownMimeType: streamOpts.knownMimeType || '',
+        cachePublic: Boolean(streamOpts.cachePublic),
       })
       res.status(result.status)
       for (const [k, v] of Object.entries(result.headers)) {
@@ -996,13 +1005,27 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     }
   }
 
+  const handleDriveThumbnail = async (req, res) => {
+    try {
+      const img = await getGoogleDriveThumbnail(req.params.fileId, String(req.query.resourceKey || ''))
+      res.setHeader('Content-Type', img.contentType || 'image/jpeg')
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800')
+      return res.send(img.buffer)
+    } catch (err) {
+      return res.status(err.status || 404).end()
+    }
+  }
+
+  app.get('/api/storage/drive/thumbnail/:fileId', handleDriveThumbnail)
+  app.get('/api/storage/gdrive/thumbnail/:fileId', handleDriveThumbnail)
+
   app.route('/api/storage/drive/stream/:fileId')
-    .get((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || '')))
-    .head((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || '')))
+    .get((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || ''), { cachePublic: true }))
+    .head((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || ''), { cachePublic: true }))
 
   app.route('/api/storage/gdrive/stream/:fileId')
-    .get((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || '')))
-    .head((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || '')))
+    .get((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || ''), { cachePublic: true }))
+    .head((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || ''), { cachePublic: true }))
 
   const handleTestDriveConnection = async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
@@ -1128,7 +1151,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       })
     }
 
-    if (isProductVideo && !isGoogleDriveConfigured()) {
+    if (isProductVideo && !(await isGoogleDriveConfiguredAsync())) {
       if (req.file.path) fs.promises.unlink(req.file.path).catch(() => {})
       return res.status(400).json({
         code: 'DRIVE_NOT_CONFIGURED',
@@ -2303,12 +2326,36 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     }
 
     const resourceKey = product.driveResourceKey || linkInfo.resourceKey || ''
-    return sendDriveStreamResponse(req, res, driveFileId, resourceKey)
+    const isPublic = product.publishStatus === 'published' && product.published !== false
+    return sendDriveStreamResponse(req, res, driveFileId, resourceKey, {
+      knownSize: product.driveFileSize || 0,
+      knownMimeType: product.driveMimeType || 'video/mp4',
+      cachePublic: isPublic,
+    })
   }
 
   app.route('/api/products/:productId/demo-video/stream')
     .get(handleProductDemoVideoStream)
     .head(handleProductDemoVideoStream)
+
+  app.get('/api/products/:productId/thumbnail', async (req, res) => {
+    const product = await repository.productById(req.params.productId)
+    if (!product) return res.status(404).end()
+    if (product.publishStatus !== 'published' || product.published === false) {
+      const authUser = await optionalUserFromReq(req)
+      if (authUser?.role !== 'team') return res.status(404).end()
+    }
+    const driveId = product.driveFileId || extractGoogleDriveId(product.thumbnail || product.videoUrl)
+    if (!driveId) return res.status(404).end()
+    try {
+      const img = await getGoogleDriveThumbnail(driveId, product.driveResourceKey || '')
+      res.setHeader('Content-Type', img.contentType || 'image/jpeg')
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800')
+      return res.send(img.buffer)
+    } catch {
+      return res.status(404).end()
+    }
+  })
 
   app.get('/api/admin/products/video-audit', requireAuth, async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })

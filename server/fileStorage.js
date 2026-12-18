@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { uploadToCloudinaryStream, uploadToCloudinaryLarge, uploadToCloudinaryFile } from './cloudinary.js'
-import { isGoogleDriveConfigured, normalizeDriveFolderPath, PRODUCT_DEMO_VIDEOS_FOLDER, uploadToGoogleDrive } from './googleDrive.js'
+import { isGoogleDriveConfiguredAsync, normalizeDriveFolderPath, PRODUCT_DEMO_VIDEOS_FOLDER, uploadToGoogleDrive } from './googleDrive.js'
 import { safeStorageName, uploadToFirebaseStorage } from './firebaseStorage.js'
 import { compressVideo, compressImage } from './videoCompressor.js'
 
@@ -93,7 +93,7 @@ export async function uploadFile(file, folder, options = {}) {
     }
   }
 
-  if (isGoogleDriveConfigured()) {
+  if (await isGoogleDriveConfiguredAsync()) {
     try {
       const result = await uploadToGoogleDrive(file, targetFolder)
       if (file.path && fs.existsSync(file.path)) {

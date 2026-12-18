@@ -1,9 +1,10 @@
 import { PUBLIC_SERVICES } from './data/siteData.js';
 
-// In dev, Vite proxy forwards /api → http://localhost:4000, so use relative paths (empty base).
-// In production, use VITE_API_URL if set, otherwise same-origin.
-export const API_BASE = import.meta.env.VITE_API_URL
-  || (import.meta.env.DEV ? '' : (typeof window !== 'undefined' ? window.location.origin : ''))
+const rawApiUrl = String(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+const isAssetsWeberOrigin = typeof window !== 'undefined' && /(^|\.)assetsweber\.com$/i.test(window.location.hostname)
+export const API_BASE = import.meta.env.DEV
+  ? ''
+  : (isAssetsWeberOrigin ? window.location.origin : (rawApiUrl || (typeof window !== 'undefined' ? window.location.origin : '')))
 
 const TOKEN_KEY = 'realmedia_token'
 
@@ -585,9 +586,9 @@ export function getGoogleDrivePreviewUrl(url) {
   return id ? `https://drive.google.com/file/d/${id}/preview` : url
 }
 
-export function getGoogleDriveThumbnailUrl(url, size = 'w1280') {
+export function getGoogleDriveThumbnailUrl(url) {
   const id = extractGoogleDriveId(url)
-  return id ? `https://drive.google.com/thumbnail?id=${id}&sz=${size}` : ''
+  return id ? `${API_BASE}/api/storage/drive/thumbnail/${encodeURIComponent(id)}` : ''
 }
 
 function safeEncodeUri(raw) {

@@ -72,7 +72,7 @@ export async function compressVideo(inputPath, outputPath) {
       resolve(false)
     })
 
-    proc.on('close', (code) => {
+    proc.on('close', async (code) => {
       const elapsed = ((Date.now() - startTime) / 1000).toFixed(1)
       if (code === 0 && fs.existsSync(outputPath)) {
         const inStat = fs.statSync(inputPath)
@@ -80,10 +80,19 @@ export async function compressVideo(inputPath, outputPath) {
         const savedPercent = (((inStat.size - outStat.size) / inStat.size) * 100).toFixed(1)
         console.log(`[Video Compressor Success] Compressed from ${(inStat.size / (1024 * 1024)).toFixed(1)}MB to ${(outStat.size / (1024 * 1024)).toFixed(1)}MB (${savedPercent}% saved) in ${elapsed}s.`)
         resolve(true)
-      } else {
-        console.warn(`[Video Compressor Failed] ffmpeg exited with code ${code}`)
-        resolve(false)
+        return
       }
+      console.warn(`[Video Compressor Failed] ffmpeg exited with code ${code}; attempting faststart remux...`)
+      const remuxProc = spawn('ffmpeg', ['-y', '-i', inputPath, '-c', 'copy', '-movflags', '+faststart', outputPath])
+      remuxProc.on('error', () => resolve(false))
+      remuxProc.on('close', (rCode) => {
+        if (rCode === 0 && fs.existsSync(outputPath)) {
+          console.log('[Video Compressor] Faststart moov-atom relocation succeeded.')
+          resolve(true)
+        } else {
+          resolve(false)
+        }
+      })
     })
   })
 }

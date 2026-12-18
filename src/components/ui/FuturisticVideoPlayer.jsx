@@ -415,7 +415,7 @@ export function FuturisticVideoPlayer({
         src={videoSrc}
         poster={poster ? mediaUrl(poster) : undefined}
         playsInline
-        preload="metadata"
+        preload={autoPlay ? 'auto' : 'metadata'}
         autoPlay={autoPlay}
         muted={isMuted}
         onClick={togglePlay}

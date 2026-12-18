@@ -30,7 +30,7 @@ const { createDatabase, id, now } = await import('../server/database.js');
 const { verifyIdTokenWithKeys } = await import('../server/firebaseAdmin.js');
 const { isAdminEmail } = await import('../server/utils/adminAllowlist.js');
 const { decryptSecret, encryptSecret, isEncryptedSecret } = await import('../server/utils/cryptoSecrets.js');
-const { extractGoogleDriveLinkInfo, setDriveRuntimeConfig } = await import('../server/googleDrive.js');
+const { extractGoogleDriveLinkInfo, registerDriveConfigLoader, setDriveRuntimeConfig } = await import('../server/googleDrive.js');
 const { uploadFile, uploadsDirectory } = await import('../server/fileStorage.js');
 const { migrateLegacyProductVideos } = await import('../server/utils/migrateProductVideos.js');
 const { verifyJwt } = await import('../server/middleware/auth.js');
@@ -55,7 +55,10 @@ function signFakeFirebaseJwt(claims, { kid = 'test-kid-1', alg = 'RS256' } = {})
 
 // Install mock Google APIs fetch interceptor so Drive OAuth/upload/metadata/Range streaming are tested deterministically
 const sampleVideoBytes = crypto.randomBytes(4096); // 4 KB synthetic MP4 payload
+const largeVideoBytes = crypto.randomBytes(5 * 1024 * 1024); // 5 MiB MP4 for fast-start chunk windowing tests
+const fakeThumbBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]); // minimal JPEG header bytes
 const createdFolders = [];
+const fetchMetrics = { oauthTokenHits: 0, driveMediaHits: 0 };
 const driveStore = new Map([
   [
     'validDriveVideoFileId123',
@@ -70,6 +73,20 @@ const driveStore = new Map([
       thumbnailLink: 'https://drive.google.com/thumbnail?id=validDriveVideoFileId123',
       resourceKey: 'rk_test_999',
       bytes: sampleVideoBytes,
+    },
+  ],
+  [
+    'largeDriveVideoFileId456',
+    {
+      id: 'largeDriveVideoFileId456',
+      name: 'large-faststart.mp4',
+      mimeType: 'video/mp4',
+      size: String(largeVideoBytes.length),
+      trashed: false,
+      capabilities: { canDownload: true },
+      webViewLink: 'https://drive.google.com/file/d/largeDriveVideoFileId456/view',
+      thumbnailLink: 'https://drive.google.com/thumbnail?id=largeDriveVideoFileId456',
+      bytes: largeVideoBytes,
     },
   ],
   [
@@ -90,6 +107,14 @@ const originalFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
   const strUrl = String(url);
 
+  // Drive thumbnail mock
+  if (strUrl.startsWith('https://drive.google.com/thumbnail?id=')) {
+    return new Response(fakeThumbBytes, {
+      status: 200,
+      headers: { 'content-type': 'image/jpeg' },
+    });
+  }
+
   // Firebase X.509 public certs endpoint
   if (strUrl.startsWith('https://www.googleapis.com/robot/v1/metadata/x509/')) {
     return new Response(JSON.stringify({ 'test-kid-1': rsaPubPem }), {
@@ -100,6 +125,7 @@ globalThis.fetch = async (url, init = {}) => {
 
   // Google OAuth token endpoint (code exchange + refresh_token)
   if (strUrl === 'https://oauth2.googleapis.com/token') {
+    fetchMetrics.oauthTokenHits += 1;
     return new Response(
       JSON.stringify({
         access_token: 'mock-access-token-secret-123',
@@ -201,6 +227,7 @@ globalThis.fetch = async (url, init = {}) => {
       });
     }
     if (u.searchParams.get('alt') === 'media') {
+      fetchMetrics.driveMediaHits += 1;
       const rangeHeader = init.headers?.Range || init.headers?.range || '';
       const total = rec.bytes.length;
       if (rangeHeader) {
@@ -759,4 +786,58 @@ test('5. Legacy product video migration (existing file migrates & cleans local d
   assert.equal(missingStreamRes.status, 404);
   const missingBody = await missingStreamRes.json();
   assert.equal(missingBody.code, 'VIDEO_MISSING_REUPLOAD');
+});
+
+test('6. Cross-worker DB auto-sync, public playback, 2 MiB Range windowing, token/chunk caching, & thumbnail proxy', async () => {
+  registerDriveConfigLoader(() => repository.getDriveIntegration());
+
+  const pLarge = await repository.createProduct({
+    id: id('prod'),
+    name: 'Fast Start Showcase',
+    slug: 'fast-start-showcase',
+    division: 'software',
+    publishStatus: 'published',
+    published: true,
+    price: '12000',
+    videoStorageProvider: 'gdrive',
+    driveFileId: 'largeDriveVideoFileId456',
+    driveMimeType: 'video/mp4',
+    driveFileSize: largeVideoBytes.length,
+    videoStatus: 'ready',
+    videoUrl: '/api/products/fast-start-showcase/demo-video/stream',
+  });
+
+  // Simulate another Hostinger worker process (empty runtimeDriveConfig in memory) receiving an anonymous customer request
+  setDriveRuntimeConfig(null);
+  const tokenHitsBefore = fetchMetrics.oauthTokenHits;
+
+  const anonRes1 = await originalFetch(`${baseUrl}/api/products/${encodeURIComponent(pLarge.id)}/demo-video/stream`, {
+    headers: { Range: 'bytes=0-' },
+  });
+  assert.equal(anonRes1.status, 206);
+  // Open-ended bytes=0- is cleanly windowed to 2 MiB for fast start
+  const twoMb = 2 * 1024 * 1024;
+  assert.equal(anonRes1.headers.get('content-range'), `bytes 0-${twoMb - 1}/${largeVideoBytes.length}`);
+  assert.equal(anonRes1.headers.get('content-length'), String(twoMb));
+  assert.ok((anonRes1.headers.get('cache-control') || '').includes('public'));
+  const chunk1Body = Buffer.from(await anonRes1.arrayBuffer());
+  assert.ok(chunk1Body.equals(largeVideoBytes.subarray(0, twoMb)));
+
+  const tokenHitsAfterFirst = fetchMetrics.oauthTokenHits;
+  const mediaHitsAfterFirst = fetchMetrics.driveMediaHits;
+  assert.ok(tokenHitsAfterFirst > tokenHitsBefore);
+
+  // Repeat identical open-ended request from another public visitor — served from LRU chunk cache + cached OAuth token (0 upstream calls!)
+  const anonRes2 = await originalFetch(`${baseUrl}/api/products/${encodeURIComponent(pLarge.id)}/demo-video/stream`, {
+    headers: { Range: 'bytes=0-' },
+  });
+  assert.equal(anonRes2.status, 206);
+  assert.equal(fetchMetrics.oauthTokenHits, tokenHitsAfterFirst);
+  assert.equal(fetchMetrics.driveMediaHits, mediaHitsAfterFirst);
+
+  // Verify anonymous thumbnail proxy works without 403
+  const thumbRes = await originalFetch(`${baseUrl}/api/products/${encodeURIComponent(pLarge.id)}/thumbnail`);
+  assert.equal(thumbRes.status, 200);
+  assert.equal(thumbRes.headers.get('content-type'), 'image/jpeg');
+  assert.ok((thumbRes.headers.get('cache-control') || '').includes('public'));
 });
