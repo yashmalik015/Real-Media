@@ -11,6 +11,7 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
   const [manualRefreshToken, setManualRefreshToken] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [callbackHealth, setCallbackHealth] = useState(null);
   const [msg, setMsg] = useState(null);
 
   const onStatusChangeRef = useRef(onStatusChange);
@@ -20,8 +21,12 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
 
   const loadStatus = useCallback(async () => {
     try {
-      const s = await api.getStorageStatus();
+      const [s, cb] = await Promise.all([
+        api.getStorageStatus(),
+        api.checkDriveCallbackHealth().catch(() => null),
+      ]);
       setStatus(s);
+      setCallbackHealth(cb ? { ok: Boolean(cb.ok), effectiveRedirectUri: cb.effectiveRedirectUri } : { ok: false });
       if (s?.folderId) setFolderUrlOrId((prev) => prev || s.folderId);
       if (s?.rootName) setRootName(s.rootName);
       onStatusChangeRef.current?.(s);
@@ -32,15 +37,19 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
 
   useEffect(() => {
     let active = true;
-    api.getStorageStatus()
-      .then((s) => {
-        if (!active) return;
+    Promise.all([
+      api.getStorageStatus().catch(() => null),
+      api.checkDriveCallbackHealth().catch(() => null),
+    ]).then(([s, cb]) => {
+      if (!active) return;
+      if (s) {
         setStatus(s);
-        if (s?.folderId) setFolderUrlOrId((prev) => prev || s.folderId);
-        if (s?.rootName) setRootName(s.rootName);
+        if (s.folderId) setFolderUrlOrId((prev) => prev || s.folderId);
+        if (s.rootName) setRootName(s.rootName);
         onStatusChangeRef.current?.(s);
-      })
-      .catch(() => {});
+      }
+      setCallbackHealth(cb ? { ok: Boolean(cb.ok), effectiveRedirectUri: cb.effectiveRedirectUri } : { ok: false });
+    });
     return () => {
       active = false;
     };
@@ -48,6 +57,14 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
 
   useEffect(() => {
     const onMsg = (evt) => {
+      const origin = String(evt?.origin || '').toLowerCase();
+      const allowedOrigin =
+        origin === window.location.origin.toLowerCase() ||
+        origin === 'https://assetsweber.com' ||
+        origin === 'https://www.assetsweber.com' ||
+        origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://127.0.0.1:');
+      if (!allowedOrigin) return;
       if (evt?.data?.type === 'AW_GDRIVE_OAUTH') {
         setMsg({ ok: Boolean(evt.data.ok), text: evt.data.message || '' });
         loadStatus();
@@ -57,9 +74,12 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
     return () => window.removeEventListener('message', onMsg);
   }, [loadStatus]);
 
-  const redirectUri = typeof window !== 'undefined'
-    ? `${window.location.origin}/api/storage/gdrive/callback`
-    : 'https://assetsweber.com/api/storage/gdrive/callback';
+  const redirectUri =
+    status?.effectiveRedirectUri ||
+    callbackHealth?.effectiveRedirectUri ||
+    (typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)
+      ? `${window.location.origin}/api/storage/drive/callback`
+      : 'https://assetsweber.com/api/storage/drive/callback');
 
   const handleSaveAndConnect = async (connectOAuth = true) => {
     setBusy(true);
@@ -231,6 +251,56 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
           {msg.text}
         </div>
       )}
+
+      {/* OAuth & Drive Diagnostics Matrix */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
+          gap: 8,
+          padding: 10,
+          borderRadius: 8,
+          backgroundColor: '#111117',
+          border: '1px solid rgba(255,255,255,0.08)',
+          fontFamily: "'JetBrains Mono', monospace",
+          fontSize: '0.67rem',
+        }}
+      >
+        <div>
+          <span style={{ color: '#92929B', display: 'block' }}>OAUTH CLIENT CONFIG</span>
+          <strong style={{ color: status?.oauthReady ? '#34D399' : '#FF963D' }}>
+            {status?.oauthReady
+              ? (status?.isValidClientIdFormat ? 'Web Client Ready' : 'Check Client ID Format')
+              : 'Missing Client ID / Secret'}
+          </strong>
+        </div>
+        <div>
+          <span style={{ color: '#92929B', display: 'block' }}>OAUTH CLIENT ID (MASKED)</span>
+          <strong style={{ color: '#FFFFFF' }}>{status?.clientIdPreview || 'Not saved'}</strong>
+        </div>
+        <div>
+          <span style={{ color: '#92929B', display: 'block' }}>CONNECTED ACCOUNT</span>
+          <strong style={{ color: healthy ? '#34D399' : '#D4D4DC' }}>
+            {status?.connectedEmail || 'Not connected'}
+          </strong>
+        </div>
+        <div>
+          <span style={{ color: '#92929B', display: 'block' }}>CALLBACK ROUTE HEALTH</span>
+          <strong style={{ color: callbackHealth?.ok ? '#34D399' : '#FF963D' }}>
+            {callbackHealth === null ? 'Checking...' : callbackHealth.ok ? 'GET /api/storage/drive/callback OK' : 'Route Unreachable (Deploy Needed)'}
+          </strong>
+        </div>
+        <div>
+          <span style={{ color: '#92929B', display: 'block' }}>DRIVE API AUTHORIZATION</span>
+          <strong style={{ color: healthy ? '#34D399' : status?.connectionState === 'error' ? '#FF7096' : '#FF963D' }}>
+            {healthy
+              ? (status?.verified ? 'Verified & Active' : 'Authorized')
+              : status?.connectionState === 'error'
+                ? 'Expired / Reconnect Needed'
+                : 'Awaiting OAuth Consent'}
+          </strong>
+        </div>
+      </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
         <div>

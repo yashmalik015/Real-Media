@@ -433,27 +433,43 @@ test('2. Strict cryptographic ID token verification & Google Admin login (yashum
 test('3. OAuth CSRF state protection & Drive link validation (including resourceKey)', async () => {
   const adminToken = globalThis.__adminToken;
 
-  const authUrlRes = await originalFetch(`${baseUrl}/api/storage/gdrive/auth-url`, {
-    headers: { Authorization: `Bearer ${adminToken}` },
+  const cbHealthRes = await originalFetch(`${baseUrl}/api/storage/drive/callback/health`, {
+    headers: { 'x-forwarded-host': 'www.assetsweber.com', 'x-forwarded-proto': 'http' },
+  });
+  assert.equal(cbHealthRes.status, 200);
+  const cbHealthData = await cbHealthRes.json();
+  assert.equal(cbHealthData.effectiveRedirectUri, 'https://assetsweber.com/api/storage/drive/callback');
+
+  const authUrlRes = await originalFetch(`${baseUrl}/api/storage/drive/auth-url`, {
+    headers: {
+      Authorization: `Bearer ${adminToken}`,
+      'x-forwarded-host': 'www.assetsweber.com',
+      'x-forwarded-proto': 'https',
+    },
   });
   assert.equal(authUrlRes.status, 200);
   const authUrlData = await authUrlRes.json();
+  assert.equal(authUrlData.redirectUri, 'https://assetsweber.com/api/storage/drive/callback');
+  assert.equal(
+    new URL(authUrlData.url).searchParams.get('redirect_uri'),
+    'https://assetsweber.com/api/storage/drive/callback'
+  );
   assert.ok(authUrlData.url.includes('access_type=offline'));
   assert.ok(authUrlData.url.includes('drive.file'));
 
   // Reject tampered CSRF callback state
-  const badCbRes = await originalFetch(`${baseUrl}/api/storage/gdrive/callback?code=abc&state=tampered`);
+  const badCbRes = await originalFetch(`${baseUrl}/api/storage/drive/callback?code=abc&state=tampered`);
   assert.equal(badCbRes.status, 400);
 
   // Extract state and simulate valid callback once; second replay must fail
   const stateParam = new URL(authUrlData.url).searchParams.get('state');
   const setCookie = authUrlRes.headers.get('set-cookie')?.split(';')[0] || '';
-  const goodCbRes = await originalFetch(`${baseUrl}/api/storage/gdrive/callback?code=authcode1&state=${encodeURIComponent(stateParam)}`, {
+  const goodCbRes = await originalFetch(`${baseUrl}/api/storage/drive/callback?code=authcode1&state=${encodeURIComponent(stateParam)}`, {
     headers: setCookie ? { Cookie: setCookie } : {},
   });
   assert.equal(goodCbRes.status, 200);
 
-  const replayCbRes = await originalFetch(`${baseUrl}/api/storage/gdrive/callback?code=authcode1&state=${encodeURIComponent(stateParam)}`);
+  const replayCbRes = await originalFetch(`${baseUrl}/api/storage/drive/callback?code=authcode1&state=${encodeURIComponent(stateParam)}`);
   assert.equal(replayCbRes.status, 400);
 
   // Extract Drive fileId & resourceKey across sharing URL variants

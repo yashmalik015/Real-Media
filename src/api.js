@@ -520,7 +520,8 @@ export const api = {
   // ── Cloud / Google Drive Storage Integrations ──
   saveGoogleDriveConfig: (payload) => request('/api/storage/gdrive/config', { method: 'POST', body: payload }),
   clearGoogleDriveConfig: () => request('/api/storage/gdrive/config', { method: 'DELETE' }),
-  getGoogleDriveAuthUrl: () => request('/api/storage/gdrive/auth-url'),
+  getGoogleDriveAuthUrl: () => request('/api/storage/drive/auth-url'),
+  checkDriveCallbackHealth: () => request('/api/storage/drive/callback/health'),
   getDrivePickerConfig: () => request('/api/storage/gdrive/picker-config'),
   validateDriveVideoLink: (url, resourceKey = '') =>
     request('/api/storage/gdrive/validate-link', { method: 'POST', body: { url, resourceKey } }),

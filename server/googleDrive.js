@@ -10,6 +10,9 @@ const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const OAUTH_USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo'
 
 export const PRODUCT_DEMO_VIDEOS_FOLDER = 'Products/Demo Videos'
+export const DRIVE_CALLBACK_PATH = '/api/storage/drive/callback'
+export const LEGACY_DRIVE_CALLBACK_PATH = '/api/storage/gdrive/callback'
+export const PRODUCTION_DRIVE_REDIRECT_URI = 'https://assetsweber.com/api/storage/drive/callback'
 
 let runtimeDriveConfig = null
 
@@ -79,19 +82,50 @@ export function getDriveConfig() {
   }
 }
 
-export function getDrivePublicStatus() {
+export function getDriveOAuthRedirectUri(req = null) {
+  const explicit = String(process.env.GOOGLE_DRIVE_REDIRECT_URI || '').trim()
+  if (explicit) return explicit
+
+  const hostHeader = req
+    ? String(req.headers['x-forwarded-host'] || req.get?.('host') || '').split(',')[0].trim()
+    : ''
+  const isLocalHost = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(hostHeader)
+
+  if (process.env.NODE_ENV !== 'production' && isLocalHost) {
+    const proto = String(req?.headers?.['x-forwarded-proto'] || req?.protocol || 'http').split(',')[0].trim()
+    return `${proto}://${hostHeader}${DRIVE_CALLBACK_PATH}`
+  }
+
+  const publicBase = String(process.env.PUBLIC_BASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/^https?:\/\/www\./i, 'https://')
+  if (publicBase) {
+    return `${publicBase}${DRIVE_CALLBACK_PATH}`
+  }
+
+  return PRODUCTION_DRIVE_REDIRECT_URI
+}
+
+export function getDrivePublicStatus(req = null) {
   const cfg = getDriveConfig()
   const hasCredentials = Boolean(cfg.clientId && cfg.clientSecret && cfg.refreshToken)
   const isHealthy = hasCredentials && !cfg.lastError
+  const effectiveRedirectUri = getDriveOAuthRedirectUri(req)
+  const isValidClientIdFormat = Boolean(cfg.clientId && /\.apps\.googleusercontent\.com$/i.test(cfg.clientId))
   return {
     gdriveConfigured: hasCredentials,
     connectionState: !hasCredentials ? 'disconnected' : (cfg.lastError ? 'error' : 'connected'),
     verified: isHealthy && Boolean(cfg.lastVerifiedAt),
     oauthReady: Boolean(cfg.clientId && cfg.clientSecret),
+    isValidClientIdFormat,
     hasClientId: Boolean(cfg.clientId),
-    clientIdPreview: cfg.clientId ? `${cfg.clientId.slice(0, 12)}...${cfg.clientId.slice(-16)}` : '',
+    clientIdPreview: cfg.clientId ? `${cfg.clientId.slice(0, 12)}...${cfg.clientId.slice(-26)}` : '',
     hasClientSecret: Boolean(cfg.clientSecret),
     hasRefreshToken: Boolean(cfg.refreshToken),
+    effectiveRedirectUri,
+    canonicalProductionRedirectUri: PRODUCTION_DRIVE_REDIRECT_URI,
+    callbackPath: DRIVE_CALLBACK_PATH,
     folderId: cfg.folderId || '',
     rootName: cfg.rootName || 'Assets Weber',
     productVideosFolderPath: `${cfg.rootName || 'Assets Weber'} / Products / Demo Videos`,

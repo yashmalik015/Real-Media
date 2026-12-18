@@ -9,17 +9,21 @@ import {
   buildGoogleDriveOAuthUrl,
   buildGoogleDriveUrls,
   deleteFromGoogleDrive,
+  DRIVE_CALLBACK_PATH,
   exchangeGoogleDriveAuthCode,
   extractGoogleDriveFolderId,
   extractGoogleDriveId,
   extractGoogleDriveLinkInfo,
   getDriveConfig,
+  getDriveOAuthRedirectUri,
   getDrivePublicStatus,
   getDriveVideoMetadata,
   isGoogleDriveConfigured,
   isGoogleDriveUrl,
+  LEGACY_DRIVE_CALLBACK_PATH,
   normalizeDriveFolderPath,
   PRODUCT_DEMO_VIDEOS_FOLDER,
+  PRODUCTION_DRIVE_REDIRECT_URI,
   setDriveRuntimeConfig,
   streamGoogleDriveFile,
   verifyGoogleDriveConnection,
@@ -667,22 +671,21 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     }
   })
 
-  const buildCallbackRedirectUri = (req) => {
-    const publicBase = String(process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '')
-    if (publicBase) return `${publicBase}/api/storage/gdrive/callback`
-    const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:4000').split(',')[0].trim()
-    const rawProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim()
-    const proto = (/localhost|127\.0\.0\.1/i.test(host)) ? rawProto : 'https'
-    return `${proto}://${host}/api/storage/gdrive/callback`
+  const buildCallbackRedirectUri = (req) => getDriveOAuthRedirectUri(req)
+
+  const getCookieDomain = (req) => {
+    const host = String(req.headers['x-forwarded-host'] || req.get?.('host') || '').split(',')[0].trim().toLowerCase()
+    return host.endsWith('assetsweber.com') ? '.assetsweber.com' : undefined
   }
 
   app.get('/api/storage/status', requireAuth, async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
-    const gdriveStatus = getDrivePublicStatus()
+    const gdriveStatus = getDrivePublicStatus(req)
     const cloudinaryConfigured = isCloudinaryConfigured()
     res.json({
       provider: gdriveStatus.gdriveConfigured ? 'gdrive' : (cloudinaryConfigured ? 'cloudinary' : 'local'),
       cloudinaryConfigured,
+      callbackRouteRegistered: true,
       ...gdriveStatus,
     })
   })
@@ -701,7 +704,8 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         lastError: '',
       })
       setDriveRuntimeConfig(saved)
-      res.json({ ...getDrivePublicStatus(), redirectUri: buildCallbackRedirectUri(req) })
+      const redirectUri = buildCallbackRedirectUri(req)
+      res.json({ ...getDrivePublicStatus(req), redirectUri })
     } catch (err) {
       res.status(500).json({ message: err.message || 'Could not save Google Drive configuration.' })
     }
@@ -711,10 +715,10 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
     await repository.clearDriveIntegration?.()
     setDriveRuntimeConfig(null)
-    res.json({ ...getDrivePublicStatus() })
+    res.json({ ...getDrivePublicStatus(req) })
   })
 
-  app.get('/api/storage/gdrive/auth-url', requireAuth, async (req, res) => {
+  const handleDriveAuthUrl = async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
     try {
       pruneDriveNonces()
@@ -722,11 +726,13 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const nonce = crypto.randomBytes(24).toString('hex')
       pendingDriveOAuthNonces.set(nonce, Date.now() + 15 * 60 * 1000)
 
+      const domain = getCookieDomain(req)
       res.cookie('aw_gdrive_state', nonce, {
         httpOnly: true,
         sameSite: 'lax',
         secure: redirectUri.startsWith('https://'),
         maxAge: 15 * 60 * 1000,
+        ...(domain ? { domain } : {}),
       })
 
       const state = jwt.sign(
@@ -735,20 +741,48 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         { expiresIn: '15m' }
       )
       const url = buildGoogleDriveOAuthUrl({ redirectUri, state })
-      res.json({ url, redirectUri })
+      const statusInfo = getDrivePublicStatus(req)
+      res.json({
+        url,
+        redirectUri,
+        canonicalProductionRedirectUri: PRODUCTION_DRIVE_REDIRECT_URI,
+        clientIdPreview: statusInfo.clientIdPreview,
+      })
     } catch (err) {
       res.status(400).json({ message: err.message || 'Could not create Google OAuth URL.' })
     }
-  })
+  }
 
-  app.get('/api/storage/gdrive/callback', async (req, res) => {
+  app.get('/api/storage/drive/auth-url', requireAuth, handleDriveAuthUrl)
+  app.get('/api/storage/gdrive/auth-url', requireAuth, handleDriveAuthUrl)
+
+  const handleDriveCallbackHealth = (req, res) => {
+    const redirectUri = buildCallbackRedirectUri(req)
+    res.json({
+      ok: true,
+      callbackPath: DRIVE_CALLBACK_PATH,
+      effectiveRedirectUri: redirectUri,
+      canonicalProductionRedirectUri: PRODUCTION_DRIVE_REDIRECT_URI,
+      legacyAliasPath: LEGACY_DRIVE_CALLBACK_PATH,
+    })
+  }
+
+  app.get('/api/storage/drive/callback/health', handleDriveCallbackHealth)
+  app.get('/api/storage/gdrive/callback/health', handleDriveCallbackHealth)
+
+  const handleDriveCallback = async (req, res) => {
     const code = String(req.query.code || '')
     const state = String(req.query.state || '')
     const oauthErr = String(req.query.error || '')
 
     const sendResultHtml = (ok, message) => {
       const payload = JSON.stringify({ type: 'AW_GDRIVE_OAUTH', ok, message })
-      res.clearCookie('aw_gdrive_state', { httpOnly: true, sameSite: 'lax' })
+      const domain = getCookieDomain(req)
+      res.clearCookie('aw_gdrive_state', {
+        httpOnly: true,
+        sameSite: 'lax',
+        ...(domain ? { domain } : {}),
+      })
       res.status(ok ? 200 : 400).send(`<!doctype html><html><body style="background:#07070b;color:#fff;font-family:sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center"><div><h2 style="color:${ok ? '#34D399' : '#FF174F'}">${ok ? 'Google Drive Connected' : 'Google Drive Connection Failed'}</h2><p style="color:#b4b4be">${message.replace(/</g, '&lt;')}</p><script>try{if(window.opener){window.opener.postMessage(${payload}, '*');}}catch(e){} setTimeout(()=>window.close(), 1200);</script></div></body></html>`)
     }
 
@@ -770,9 +804,10 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       }
       pendingDriveOAuthNonces.delete(decoded.nonce)
 
+      const redirectUri = decoded.redirectUri || buildCallbackRedirectUri(req)
       const tokens = await exchangeGoogleDriveAuthCode({
         code,
-        redirectUri: decoded.redirectUri || buildCallbackRedirectUri(req),
+        redirectUri,
       })
       if (!tokens.refreshToken) {
         return sendResultHtml(false, 'Google did not issue a refresh token. Revoke app access in your Google Account permissions and reconnect.')
@@ -797,7 +832,10 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     } catch (err) {
       return sendResultHtml(false, err.message || 'OAuth exchange failed.')
     }
-  })
+  }
+
+  app.get(DRIVE_CALLBACK_PATH, handleDriveCallback)
+  app.get(LEGACY_DRIVE_CALLBACK_PATH, handleDriveCallback)
 
   app.get('/api/storage/gdrive/picker-config', requireAuth, async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
