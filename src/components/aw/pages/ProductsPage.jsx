@@ -10,7 +10,7 @@ import {
   Clapperboard,
   Package,
 } from 'lucide-react';
-import { getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
+import { getGoogleDriveThumbnailUrl, getProductDemoVideoUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ScrollShowcaseShell } from '../ScrollShowcaseShell.jsx';
@@ -151,12 +151,13 @@ export function ProductsPage({ products = [], onRequestEarlyAccess, onNavigate }
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 380px), 1fr))', gap: 22 }}>
               {visibleProducts.map((prod) => {
+                const demoVideoSrc = getProductDemoVideoUrl(prod);
                 const thumbUrl = prod.thumbnail
                   ? isGoogleDriveUrl(prod.thumbnail)
                     ? getGoogleDriveThumbnailUrl(prod.thumbnail, 'w1280')
                     : mediaUrl(prod.thumbnail)
-                  : isGoogleDriveUrl(prod.videoUrl)
-                  ? getGoogleDriveThumbnailUrl(prod.videoUrl, 'w1280')
+                  : isGoogleDriveUrl(prod.driveWebViewLink || prod.videoUrl)
+                  ? getGoogleDriveThumbnailUrl(prod.driveWebViewLink || prod.videoUrl, 'w1280')
                   : '';
 
                 return (
@@ -191,9 +192,9 @@ export function ProductsPage({ products = [], onRequestEarlyAccess, onNavigate }
                             e.currentTarget.style.display = 'none';
                           }}
                         />
-                      ) : prod.videoUrl ? (
+                      ) : demoVideoSrc ? (
                         <video
-                          src={mediaUrl(prod.videoUrl)}
+                          src={demoVideoSrc}
                           muted
                           playsInline
                           preload="metadata"
@@ -273,7 +274,7 @@ export function ProductsPage({ products = [], onRequestEarlyAccess, onNavigate }
                         {prod.status || 'Live'}
                       </span>
 
-                      {prod.videoUrl && (
+                      {demoVideoSrc && (
                         <button
                           type="button"
                           onClick={() => setVideoModalItem(prod)}
@@ -493,7 +494,7 @@ export function ProductsPage({ products = [], onRequestEarlyAccess, onNavigate }
             </div>
             <div style={{ aspectRatio: '16 / 9', backgroundColor: '#000' }}>
               <FuturisticVideoPlayer
-                src={mediaUrl(videoModalItem.videoUrl || '')}
+                src={getProductDemoVideoUrl(videoModalItem)}
                 title={videoModalItem.name}
                 autoPlay
               />

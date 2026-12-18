@@ -1,6 +1,8 @@
 import crypto from 'node:crypto'
 import { MongoClient } from 'mongodb'
 import { SOFTWARE_CATEGORIES_SEED, SOFTWARE_PRODUCTS_SEED } from './softwareCatalogueSeed.js'
+import { isAdminEmail } from './utils/adminAllowlist.js'
+import { decryptSecret, encryptSecret } from './utils/cryptoSecrets.js'
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb+srv://yashmalik015_db_user:TIHJvglnODWAHuah@cluster0.dqhp8cg.mongodb.net/assetsweber?retryWrites=true&w=majority&appName=Cluster0'
 const MONGODB_DB = process.env.MONGODB_DB || 'assetsweber'
@@ -447,7 +449,14 @@ function makeRepository(client, collections) {
 
     // ── Users & Authentication ──
     findClientByEmail: async (email) => userRow(await users.findOne({ email: email.trim().toLowerCase(), role: 'client' })),
-    findUserByEmail: async (email) => userRow(await users.findOne({ email: email.trim().toLowerCase() })),
+    findUserByEmail: async (email) => {
+      const normalized = String(email || '').trim().toLowerCase()
+      if (!normalized) return null
+      const docs = await users.find({ email: normalized }).toArray()
+      if (!docs.length) return null
+      const preferred = docs.find((d) => d.role === 'team') || docs[0]
+      return userRow(preferred)
+    },
     findTeamById: async (teamId) => {
       const doc = await users.findOne({
         role: 'team',
@@ -520,6 +529,34 @@ function makeRepository(client, collections) {
       }
       return false
     },
+    updateUser: async (userId, data = {}) => {
+      const existing = await users.findOne({ $or: [{ id: userId }, { _id: userId }] })
+      if (!existing) return null
+      const set = { updated_at: now() }
+      if (data.role !== undefined) set.role = data.role
+      if (data.name !== undefined) set.name = data.name
+      if (data.avatar !== undefined) set.avatar = data.avatar
+      if (data.provider !== undefined) set.provider = data.provider
+      if (data.googleId !== undefined || data.google_id !== undefined) {
+        set.google_id = data.googleId ?? data.google_id ?? null
+      }
+      if (data.isEmailVerified !== undefined) set.isEmailVerified = Boolean(data.isEmailVerified)
+      if (data.teamId !== undefined || data.team_id !== undefined) {
+        const candidateTeamId = data.teamId ?? data.team_id ?? null
+        if (candidateTeamId) {
+          const collision = await users.findOne({
+            role: 'team',
+            team_id: candidateTeamId,
+            id: { $ne: existing.id || existing._id },
+          })
+          set.team_id = collision ? null : candidateTeamId
+        } else {
+          set.team_id = null
+        }
+      }
+      await users.updateOne({ _id: existing._id }, { $set: set })
+      return userRow(await users.findOne({ _id: existing._id }))
+    },
     updateUserGoogle: async (userId, googleId, avatar) => {
       const set = { google_id: googleId }
       if (avatar) set.avatar = avatar
@@ -528,7 +565,7 @@ function makeRepository(client, collections) {
     },
     updateUserRole: async (userId, newRole) => {
       const existing = await users.findOne({ $or: [{ id: userId }, { _id: userId }] })
-      if (existing && ((existing.email || '').toLowerCase().trim() === 'yashmalik015@gmail.com')) {
+      if (existing && isAdminEmail(existing.email)) {
         await users.updateOne({ _id: existing._id }, { $set: { role: 'team', active_mode: newRole, updated_at: now() } })
         return userRow(await users.findOne({ _id: existing._id }))
       }
@@ -933,34 +970,46 @@ function makeRepository(client, collections) {
       if (!doc) return null
       return {
         clientId: doc.client_id || '',
-        clientSecret: doc.client_secret || '',
-        refreshToken: doc.refresh_token || '',
+        clientSecret: decryptSecret(doc.client_secret || ''),
+        refreshToken: decryptSecret(doc.refresh_token || ''),
         folderId: doc.folder_id || '',
-        rootName: doc.root_name || 'AssetsWeber',
+        rootName: doc.root_name || 'Assets Weber',
         connectedEmail: doc.connected_email || '',
+        lastVerifiedAt: doc.last_verified_at || null,
+        lastError: doc.last_error || '',
         updatedAt: doc.updated_at || null,
       }
     },
     saveDriveIntegration: async (data) => {
       const existing = await siteSettings.findOne({ id: 'gdrive_integration' })
+      const plainSecret = data.clientSecret !== undefined
+        ? String(data.clientSecret || '').trim()
+        : decryptSecret(existing?.client_secret || '')
+      const plainRefresh = data.refreshToken !== undefined
+        ? String(data.refreshToken || '').trim()
+        : decryptSecret(existing?.refresh_token || '')
       const payload = {
         id: 'gdrive_integration',
         client_id: data.clientId !== undefined ? String(data.clientId || '').trim() : (existing?.client_id || ''),
-        client_secret: data.clientSecret !== undefined ? String(data.clientSecret || '').trim() : (existing?.client_secret || ''),
-        refresh_token: data.refreshToken !== undefined ? String(data.refreshToken || '').trim() : (existing?.refresh_token || ''),
+        client_secret: plainSecret ? encryptSecret(plainSecret) : '',
+        refresh_token: plainRefresh ? encryptSecret(plainRefresh) : '',
         folder_id: data.folderId !== undefined ? String(data.folderId || '').trim() : (existing?.folder_id || ''),
-        root_name: data.rootName !== undefined ? (String(data.rootName || '').trim() || 'AssetsWeber') : (existing?.root_name || 'AssetsWeber'),
+        root_name: data.rootName !== undefined ? (String(data.rootName || '').trim() || 'Assets Weber') : (existing?.root_name || 'Assets Weber'),
         connected_email: data.connectedEmail !== undefined ? String(data.connectedEmail || '').trim() : (existing?.connected_email || ''),
+        last_verified_at: data.lastVerifiedAt !== undefined ? data.lastVerifiedAt : (existing?.last_verified_at || null),
+        last_error: data.lastError !== undefined ? String(data.lastError || '').trim() : (existing?.last_error || ''),
         updated_at: now(),
       }
       await siteSettings.updateOne({ id: 'gdrive_integration' }, { $set: payload }, { upsert: true })
       return {
         clientId: payload.client_id,
-        clientSecret: payload.client_secret,
-        refreshToken: payload.refresh_token,
+        clientSecret: plainSecret,
+        refreshToken: plainRefresh,
         folderId: payload.folder_id,
         rootName: payload.root_name,
         connectedEmail: payload.connected_email,
+        lastVerifiedAt: payload.last_verified_at,
+        lastError: payload.last_error,
         updatedAt: payload.updated_at,
       }
     },
@@ -1669,6 +1718,16 @@ function makeRepository(client, collections) {
         video_url: data.videoUrl || '',
         thumbnail: data.thumbnail || '',
         media_public_id: data.mediaPublicId || '',
+        video_storage_provider: data.videoStorageProvider || (data.driveFileId ? 'gdrive' : (data.videoUrl ? 'external' : 'none')),
+        drive_file_id: data.driveFileId || '',
+        drive_file_name: data.driveFileName || '',
+        drive_mime_type: data.driveMimeType || '',
+        drive_file_size: Number(data.driveFileSize) || 0,
+        drive_resource_key: data.driveResourceKey || '',
+        drive_web_view_link: data.driveWebViewLink || '',
+        video_status: data.videoStatus || (data.driveFileId || data.videoUrl ? 'ready' : 'none'),
+        video_error: data.videoError || '',
+        video_legacy_url: data.videoLegacyUrl || '',
         featured: Boolean(data.featured || data.isFeatured),
         show_on_homepage: Boolean(data.showOnHomepage),
         show_in_marketplace: data.showInMarketplace !== undefined ? Boolean(data.showInMarketplace) : true,
@@ -1765,6 +1824,16 @@ function makeRepository(client, collections) {
         video_url: data.videoUrl !== undefined ? data.videoUrl : existing.video_url,
         thumbnail: data.thumbnail !== undefined ? data.thumbnail : existing.thumbnail,
         media_public_id: data.mediaPublicId !== undefined ? data.mediaPublicId : existing.media_public_id,
+        video_storage_provider: data.videoStorageProvider !== undefined ? data.videoStorageProvider : (existing.video_storage_provider || ''),
+        drive_file_id: data.driveFileId !== undefined ? data.driveFileId : (existing.drive_file_id || ''),
+        drive_file_name: data.driveFileName !== undefined ? data.driveFileName : (existing.drive_file_name || ''),
+        drive_mime_type: data.driveMimeType !== undefined ? data.driveMimeType : (existing.drive_mime_type || ''),
+        drive_file_size: data.driveFileSize !== undefined ? (Number(data.driveFileSize) || 0) : (Number(existing.drive_file_size) || 0),
+        drive_resource_key: data.driveResourceKey !== undefined ? data.driveResourceKey : (existing.drive_resource_key || ''),
+        drive_web_view_link: data.driveWebViewLink !== undefined ? data.driveWebViewLink : (existing.drive_web_view_link || ''),
+        video_status: data.videoStatus !== undefined ? data.videoStatus : (existing.video_status || 'none'),
+        video_error: data.videoError !== undefined ? data.videoError : (existing.video_error || ''),
+        video_legacy_url: data.videoLegacyUrl !== undefined ? data.videoLegacyUrl : (existing.video_legacy_url || ''),
         featured: data.featured !== undefined ? Boolean(data.featured) : Boolean(existing.featured),
         show_on_homepage: data.showOnHomepage !== undefined ? Boolean(data.showOnHomepage) : Boolean(existing.show_on_homepage),
         show_in_marketplace: data.showInMarketplace !== undefined ? Boolean(data.showInMarketplace) : (existing.show_in_marketplace !== false),
@@ -2410,7 +2479,7 @@ function makeRepository(client, collections) {
 function userRow(doc) {
   if (!doc) return null
   const email = (doc.email || '').toLowerCase().trim()
-  const isAdmin = email === 'yashmalik015@gmail.com' || (process.env.ADMIN_EMAIL && email === process.env.ADMIN_EMAIL.toLowerCase().trim())
+  const isAdmin = isAdminEmail(email)
   const role = isAdmin ? 'team' : doc.role
   return {
     id: doc.id || doc._id || null,
@@ -2421,7 +2490,7 @@ function userRow(doc) {
     isEmailVerified: doc.isEmailVerified || false,
     isPhoneVerified: doc.isPhoneVerified || false,
     passwordHash: doc.password_hash || doc.passwordHash || null,
-    teamId: doc.team_id || doc.teamId || (isAdmin ? '1234567890' : null),
+    teamId: doc.team_id || doc.teamId || null,
     teamCategory: doc.team_category || doc.teamCategory || null,
     clientStatus: doc.client_status || doc.clientStatus || 'Active',
     assignedTeamId: doc.assigned_team_id || doc.assignedTeamId || null,
@@ -3015,6 +3084,16 @@ function productRow(doc, enquiryCount = 0) {
     thumbnail: doc.thumbnail || '',
     thumbnailUrl: doc.thumbnail || '',
     mediaPublicId: doc.media_public_id || '',
+    videoStorageProvider: doc.video_storage_provider || (doc.drive_file_id ? 'gdrive' : (String(doc.video_url || '').startsWith('/uploads/') ? 'legacy_local' : '')),
+    driveFileId: doc.drive_file_id || '',
+    driveFileName: doc.drive_file_name || '',
+    driveMimeType: doc.drive_mime_type || '',
+    driveFileSize: Number(doc.drive_file_size) || 0,
+    driveResourceKey: doc.drive_resource_key || '',
+    driveWebViewLink: doc.drive_web_view_link || '',
+    videoStatus: doc.video_status || (doc.drive_file_id ? 'ready' : (String(doc.video_url || '').startsWith('/uploads/') ? 'legacy_local' : (doc.video_url ? 'ready' : 'none'))),
+    videoError: doc.video_error || '',
+    videoLegacyUrl: doc.video_legacy_url || '',
     featured: Boolean(doc.featured),
     isFeatured: Boolean(doc.featured),
     showOnHomepage: Boolean(doc.show_on_homepage),

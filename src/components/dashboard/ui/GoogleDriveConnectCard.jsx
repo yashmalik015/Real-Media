@@ -132,6 +132,7 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
   };
 
   const connected = Boolean(status?.gdriveConfigured);
+  const healthy = connected && status?.connectionState !== 'error';
 
   return (
     <div
@@ -139,7 +140,7 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
         padding: compact ? 14 : 20,
         borderRadius: 10,
         backgroundColor: '#0A0A0E',
-        border: `1px solid ${connected ? 'rgba(52,211,153,0.34)' : 'rgba(255,150,61,0.38)'}`,
+        border: `1px solid ${healthy ? 'rgba(52,211,153,0.34)' : 'rgba(255,150,61,0.38)'}`,
         display: 'flex',
         flexDirection: 'column',
         gap: 12,
@@ -147,19 +148,25 @@ export function GoogleDriveConnectCard({ onStatusChange, compact = false }) {
     >
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {connected ? (
+          {healthy ? (
             <CheckCircle2 size={17} color="#34D399" />
           ) : (
             <AlertTriangle size={17} color="#FF963D" />
           )}
           <div>
             <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#fff' }}>
-              {connected ? 'Google Drive Direct Storage Connected' : 'Connect Google Drive for Direct Video Uploads'}
+              {healthy
+                ? 'Google Drive Storage Connected'
+                : connected
+                  ? 'Google Drive Connection Needs Attention'
+                  : 'Connect Google Drive for Product Video Storage'}
             </div>
             <div style={{ fontSize: '0.76rem', color: '#92929B' }}>
-              {connected
-                ? `Account: ${status.connectedEmail || 'Connected'} • Folder: ${status.folderId ? `Drive Folder (${status.folderId.slice(0, 10)}...)` : status.rootName}`
-                : 'Currently not configured on server. Connect OAuth once so uploaded videos go straight to your Google Drive instead of Hostinger disk.'}
+              {healthy
+                ? `Account: ${status.connectedEmail || 'Verified Google Account'} • Target: ${status.productVideosFolderPath || `${status.rootName || 'Assets Weber'} / Products / Demo Videos`}`
+                : connected
+                  ? `Last error: ${status.lastError || 'Token verification failed'}. Click Test Drive or Reconnect.`
+                  : 'Currently not configured on server. Connect OAuth once so uploaded product videos stream directly to Google Drive instead of Hostinger disk.'}
             </div>
           </div>
         </div>

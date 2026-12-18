@@ -5,6 +5,7 @@ import {
   Star, Home, Store, ExternalLink, AlertTriangle,
 } from 'lucide-react';
 import { api, mediaUrl } from '../../../api.js';
+import { ProductDemoVideoField } from '../ui/ProductDemoVideoField.jsx';
 
 const SUB_TABS = [
   { id: 'overview', label: 'Products Overview', icon: BarChart3 },
@@ -39,6 +40,16 @@ const EMPTY_PRODUCT_FORM = {
   productUrl: '',
   docsUrl: '',
   videoUrl: '',
+  driveFileId: '',
+  driveFileName: '',
+  driveMimeType: '',
+  driveFileSize: 0,
+  driveResourceKey: '',
+  driveWebViewLink: '',
+  videoStorageProvider: 'none',
+  videoStatus: 'none',
+  videoError: '',
+  videoLegacyUrl: '',
   pricingType: 'starting_from',
   currency: 'INR',
   currentPrice: '',
@@ -117,6 +128,7 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
   const [thumbFile, setThumbFile] = useState(null);
   const [galleryFiles, setGalleryFiles] = useState([]);
   const [savingProduct, setSavingProduct] = useState(false);
+  const [videoUploading, setVideoUploading] = useState(false);
 
   // Category Editor State
   const [catForm, setCatForm] = useState(EMPTY_CAT_FORM);
@@ -244,6 +256,16 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
       productUrl: p.productUrl || '',
       docsUrl: p.docsUrl || '',
       videoUrl: p.videoUrl || '',
+      driveFileId: p.driveFileId || '',
+      driveFileName: p.driveFileName || '',
+      driveMimeType: p.driveMimeType || '',
+      driveFileSize: p.driveFileSize || 0,
+      driveResourceKey: p.driveResourceKey || '',
+      driveWebViewLink: p.driveWebViewLink || '',
+      videoStorageProvider: p.videoStorageProvider || (p.driveFileId ? 'gdrive' : ''),
+      videoStatus: p.videoStatus || 'none',
+      videoError: p.videoError || '',
+      videoLegacyUrl: p.videoLegacyUrl || '',
       pricingType: pricing.type || 'starting_from',
       currency: pricing.currency || 'INR',
       currentPrice: pricing.currentPrice ? String(pricing.currentPrice) : '',
@@ -282,6 +304,14 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
       notify('A valid product slug is required.');
       return;
     }
+    if (videoUploading) {
+      notify('Please wait for the Google Drive video upload to finish.');
+      return;
+    }
+    if (String(form.videoUrl || '').trim().startsWith('/uploads/')) {
+      notify('Local /uploads/ paths are disabled. Upload the video to Google Drive or clear it.');
+      return;
+    }
     setSavingProduct(true);
     try {
       const fd = new FormData();
@@ -312,6 +342,8 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
       fd.append('productUrl', form.productUrl.trim());
       fd.append('docsUrl', form.docsUrl.trim());
       fd.append('videoUrl', form.videoUrl.trim());
+      if (form.driveFileId) fd.append('driveFileId', form.driveFileId);
+      if (form.driveResourceKey) fd.append('driveResourceKey', form.driveResourceKey);
 
       const pkgs = (form.packages || [])
         .filter((pk) => pk.name.trim())
@@ -853,11 +885,31 @@ export function SoftwareCatalogueManager({ showToast, onProductsChanged, onConve
                 )}
               </div>
               <div>
-                <label style={labelStyle}>UI Demo Video URL / Docs / Live Link</label>
-                <input style={{ ...fieldStyle, marginBottom: 8 }} value={form.videoUrl} onChange={(e) => setForm((f) => ({ ...f, videoUrl: e.target.value }))} placeholder="Video or Drive link" />
+                <label style={labelStyle}>Live Product URL</label>
                 <input style={fieldStyle} value={form.productUrl} onChange={(e) => setForm((f) => ({ ...f, productUrl: e.target.value }))} placeholder="Live reference URL" />
               </div>
             </div>
+
+            <ProductDemoVideoField
+              productId={form.id || null}
+              value={{
+                videoUrl: form.videoUrl,
+                driveFileId: form.driveFileId,
+                driveFileName: form.driveFileName,
+                driveMimeType: form.driveMimeType,
+                driveFileSize: form.driveFileSize,
+                driveResourceKey: form.driveResourceKey,
+                driveWebViewLink: form.driveWebViewLink,
+                videoStorageProvider: form.videoStorageProvider,
+                videoStatus: form.videoStatus,
+                videoError: form.videoError,
+                videoLegacyUrl: form.videoLegacyUrl,
+                thumbnailUrl: form.thumbnailUrl,
+              }}
+              onChange={(nextVideo) => setForm((f) => ({ ...f, ...nextVideo }))}
+              onUploadingChange={setVideoUploading}
+              onNotify={notify}
+            />
           </div>
 
           {/* Pricing Configuration */}

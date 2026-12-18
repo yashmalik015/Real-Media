@@ -14,7 +14,7 @@ import {
   ExternalLink,
   Share2
 } from 'lucide-react';
-import { mediaUrl, extractGoogleDriveId, isGoogleDriveUrl } from '../../api.js';
+import { mediaUrl } from '../../api.js';
 
 function parseDuration(val) {
   if (!val) return 0;
@@ -85,11 +85,15 @@ export function FuturisticVideoPlayer({
     } catch (_) {}
   };
 
-  // Normalize source URL
+  // Normalize source URL — Drive URLs stream through same-origin HTTP Range backend proxy
   const rawUrl = (src || '').trim();
   const isYouTube = rawUrl.includes('youtube.com') || rawUrl.includes('youtu.be');
-  const isDrive = isGoogleDriveUrl(rawUrl);
-  const isExternalEmbed = isYouTube || isDrive;
+  const isExternalEmbed = isYouTube;
+
+  useEffect(() => {
+    setHasError(false);
+    setErrorMessage('');
+  }, [rawUrl]);
 
   // Initialize duration from prop if available
   useEffect(() => {
@@ -175,12 +179,6 @@ export function FuturisticVideoPlayer({
     const match = url.match(/(?:v=|youtu\.be\/|embed\/)([^&?/\s]+)/);
     const ytId = match?.[1] || '';
     return `https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&modestbranding=1&rel=0&iv_load_policy=3&enablejsapi=1`;
-  };
-
-  // Extract Drive ID
-  const getDriveEmbedUrl = (url) => {
-    const driveId = extractGoogleDriveId(url) || '';
-    return driveId ? `https://drive.google.com/file/d/${driveId}/preview` : url;
   };
 
   // Format seconds to mm:ss or hh:mm:ss
@@ -362,7 +360,7 @@ export function FuturisticVideoPlayer({
     );
   }
 
-  // Handle External Embeds (YouTube / Google Drive)
+  // Handle External Embeds (YouTube)
   if (isExternalEmbed) {
     return (
       <div
@@ -384,15 +382,6 @@ export function FuturisticVideoPlayer({
             src={getYouTubeEmbedUrl(rawUrl)}
             title={title || 'Assets Weber Video Stream'}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowFullScreen
-            style={{ width: '100%', height: '100%', border: 'none' }}
-          />
-        )}
-        {isDrive && (
-          <iframe
-            src={getDriveEmbedUrl(rawUrl)}
-            title={title || 'Assets Weber Video Stream'}
-            allow="autoplay; fullscreen"
             allowFullScreen
             style={{ width: '100%', height: '100%', border: 'none' }}
           />
@@ -510,15 +499,47 @@ export function FuturisticVideoPlayer({
           setIsPlaying(false);
           if (onEnded) onEnded();
         }}
-        onError={(e) => {
+        onError={async () => {
           setIsLoading(false);
           setIsSwitchingQuality(false);
           setHasError(true);
-          const err = videoRef.current?.error;
+          const mediaErr = videoRef.current?.error;
+          let diagnosedMsg = '';
+
+          if (videoSrc) {
+            try {
+              const probe = await fetch(videoSrc, { headers: { Range: 'bytes=0-1' }, credentials: 'include' });
+              if (!probe.ok && probe.status !== 206) {
+                const body = await probe.json().catch(() => ({}));
+                if (body.message) {
+                  diagnosedMsg = body.message;
+                } else if (probe.status === 401) {
+                  diagnosedMsg = 'Google Drive connection expired. Reconnect Google Drive in Admin.';
+                } else if (probe.status === 403) {
+                  diagnosedMsg = 'Insufficient Google Drive permissions to play this video.';
+                } else if (probe.status === 404) {
+                  diagnosedMsg = 'Video file was not found (404). Re-upload to Google Drive.';
+                } else {
+                  diagnosedMsg = `Streaming API returned HTTP ${probe.status}.`;
+                }
+              } else {
+                const ct = probe.headers.get('content-type') || '';
+                if (!ct.startsWith('video/')) {
+                  diagnosedMsg = `Unsupported media format (${ct || 'unknown'}). Use H.264/AAC MP4.`;
+                } else if (mediaErr?.code === 3 || mediaErr?.code === 4) {
+                  diagnosedMsg = 'Video codec unsupported by your browser (H.264 video + AAC audio MP4 recommended).';
+                }
+              }
+            } catch {
+              diagnosedMsg = 'Could not reach the streaming endpoint.';
+            }
+          }
+
           setErrorMessage(
-            err?.code === 4
-              ? 'Video stream not found (404) or media codec unsupported.'
-              : 'Error connecting to video stream.'
+            diagnosedMsg ||
+            (mediaErr?.code === 4
+              ? 'Video stream unavailable or unsupported video codec.'
+              : 'Streaming API failure while loading video.')
           );
         }}
         style={{

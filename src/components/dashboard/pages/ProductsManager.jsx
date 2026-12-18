@@ -5,21 +5,18 @@ import {
   Edit3,
   Trash2,
   ExternalLink,
-  Video,
   Globe,
   Smartphone,
   Cpu,
   Clapperboard,
   Layers,
-  UploadCloud,
   Play,
   Cloud,
-  X,
 } from 'lucide-react';
 import { GlassModal } from '../ui/GlassModal.jsx';
-import { GoogleDriveConnectCard } from '../ui/GoogleDriveConnectCard.jsx';
+import { ProductDemoVideoField } from '../ui/ProductDemoVideoField.jsx';
 import { playClickSound, playHoverSound } from '../../../utils/audio.js';
-import { api, mediaUrl, isGoogleDriveUrl, extractGoogleDriveId, getGoogleDriveThumbnailUrl } from '../../../api.js';
+import { api, mediaUrl, isGoogleDriveUrl, extractGoogleDriveId, getGoogleDriveThumbnailUrl, getProductDemoVideoUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { formatProductPriceDisplay } from '../../../utils/productPricing.js';
 
@@ -54,6 +51,16 @@ const INITIAL_FORM = {
   appStoreUrl: '',
   playStoreUrl: '',
   videoUrl: '',
+  driveFileId: '',
+  driveFileName: '',
+  driveMimeType: '',
+  driveFileSize: 0,
+  driveResourceKey: '',
+  driveWebViewLink: '',
+  videoStorageProvider: 'none',
+  videoStatus: 'none',
+  videoError: '',
+  videoLegacyUrl: '',
   thumbnailUrl: '',
   featured: false,
 };
@@ -86,14 +93,11 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
   const [editingItem, setEditingItem] = useState(null);
   const [previewVideo, setPreviewVideo] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [videoUploading, setVideoUploading] = useState(false);
 
   const [form, setForm] = useState(INITIAL_FORM);
-  const [videoFile, setVideoFile] = useState(null);
   const [thumbnailFile, setThumbnailFile] = useState(null);
   const [storageStatus, setStorageStatus] = useState(null);
-  const [showDriveSetup, setShowDriveSetup] = useState(false);
-  const [requireDriveUpload, setRequireDriveUpload] = useState(true);
 
   useEffect(() => {
     api.getStorageStatus().then((s) => setStorageStatus(s)).catch(() => {});
@@ -103,9 +107,8 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
     playClickSound();
     setEditingItem(null);
     setForm(INITIAL_FORM);
-    setVideoFile(null);
     setThumbnailFile(null);
-    setUploadProgress(0);
+    setVideoUploading(false);
     setIsModalOpen(true);
   };
 
@@ -152,12 +155,21 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
       appStoreUrl: item.appStoreUrl || '',
       playStoreUrl: item.playStoreUrl || '',
       videoUrl: item.videoUrl || '',
+      driveFileId: item.driveFileId || '',
+      driveFileName: item.driveFileName || '',
+      driveMimeType: item.driveMimeType || '',
+      driveFileSize: item.driveFileSize || 0,
+      driveResourceKey: item.driveResourceKey || '',
+      driveWebViewLink: item.driveWebViewLink || '',
+      videoStorageProvider: item.videoStorageProvider || (item.driveFileId ? 'gdrive' : ''),
+      videoStatus: item.videoStatus || 'none',
+      videoError: item.videoError || '',
+      videoLegacyUrl: item.videoLegacyUrl || '',
       thumbnailUrl: item.thumbnail || item.thumbnailUrl || '',
       featured: Boolean(item.featured),
     });
-    setVideoFile(null);
     setThumbnailFile(null);
-    setUploadProgress(0);
+    setVideoUploading(false);
     setIsModalOpen(true);
   };
 
@@ -167,42 +179,24 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
       showToast('Product name is required.');
       return;
     }
-    const trimmedVideoUrl = form.videoUrl.trim();
-    if (!videoFile && trimmedVideoUrl && isGoogleDriveUrl(trimmedVideoUrl) && !extractGoogleDriveId(trimmedVideoUrl)) {
+    if (videoUploading) {
+      showToast('Please wait for the Google Drive video upload to finish.');
+      return;
+    }
+    const trimmedVideoUrl = String(form.videoUrl || '').trim();
+    if (trimmedVideoUrl.startsWith('/uploads/')) {
+      showToast('Local /uploads/ video paths are disabled. Upload the video to Google Drive or clear the legacy path.');
+      return;
+    }
+    if (trimmedVideoUrl && isGoogleDriveUrl(trimmedVideoUrl) && !extractGoogleDriveId(trimmedVideoUrl)) {
       showToast('Please paste a Google Drive video file link (/file/d/...), not a folder link.');
       return;
     }
     setLoading(true);
-    setUploadProgress(0);
 
     try {
-      let resolvedVideoUrl = trimmedVideoUrl;
-      let resolvedThumbUrl = form.thumbnailUrl.trim();
-      let useMultipartVideo = false;
-
-      if (videoFile) {
-        try {
-          const chunked = await api.uploadFileInChunks(videoFile, {
-            folder: 'products/videos',
-            requireDrive: Boolean(requireDriveUpload),
-            onProgress: (pct) => setUploadProgress(pct),
-          });
-          if (chunked?.url) {
-            resolvedVideoUrl = chunked.url;
-            if (chunked.thumbnailUrl && !resolvedThumbUrl) {
-              resolvedThumbUrl = chunked.thumbnailUrl;
-            }
-          } else {
-            useMultipartVideo = true;
-          }
-        } catch (chunkErr) {
-          if (requireDriveUpload || /google drive/i.test(chunkErr?.message || '')) {
-            throw chunkErr;
-          }
-          // Fallback to direct multipart upload only when Google Drive strict mode is unchecked
-          useMultipartVideo = true;
-        }
-      }
+      const resolvedVideoUrl = trimmedVideoUrl;
+      const resolvedThumbUrl = form.thumbnailUrl.trim();
 
       const fd = new FormData();
       fd.append('name', form.name.trim());
@@ -253,11 +247,12 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
       fd.append('appStoreUrl', form.appStoreUrl.trim());
       fd.append('playStoreUrl', form.playStoreUrl.trim());
       fd.append('videoUrl', resolvedVideoUrl);
+      if (form.driveFileId) fd.append('driveFileId', form.driveFileId);
+      if (form.driveResourceKey) fd.append('driveResourceKey', form.driveResourceKey);
       fd.append('thumbnailUrl', typeof resolvedThumbUrl === 'string' ? resolvedThumbUrl : form.thumbnailUrl.trim());
       fd.append('featured', String(Boolean(form.featured)));
-      if (requireDriveUpload) fd.append('requireDrive', 'true');
+      fd.append('requireDrive', 'true');
 
-      if (useMultipartVideo && videoFile) fd.append('video', videoFile);
       if (thumbnailFile) fd.append('thumbnail', thumbnailFile);
 
       if (editingItem) {
@@ -271,9 +266,8 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
       setIsModalOpen(false);
       setEditingItem(null);
       setForm(INITIAL_FORM);
-      setVideoFile(null);
       setThumbnailFile(null);
-      setUploadProgress(0);
+      setVideoUploading(false);
 
       if (onLoad) await onLoad();
       if (onProductsChanged) await onProductsChanged();
@@ -343,6 +337,51 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
           <Plus size={16} />
           <span>Add New Product</span>
         </button>
+      </div>
+
+      {/* Google Drive & Legacy Audit Status Bar */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 10,
+          padding: '10px 14px',
+          borderRadius: 10,
+          backgroundColor: storageStatus?.gdriveConfigured && storageStatus?.connectionState !== 'error'
+            ? 'rgba(52,211,153,0.06)'
+            : 'rgba(255,150,61,0.08)',
+          border: storageStatus?.gdriveConfigured && storageStatus?.connectionState !== 'error'
+            ? '1px solid rgba(52,211,153,0.28)'
+            : '1px solid rgba(255,150,61,0.34)',
+          fontSize: '0.78rem',
+          color: '#D4D4DC',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Cloud size={15} color={storageStatus?.gdriveConfigured ? '#34D399' : '#FF963D'} />
+          <span>
+            {storageStatus?.gdriveConfigured
+              ? `Google Drive Video Storage Active (${storageStatus.connectedEmail || 'Connected'} → ${storageStatus.productVideosFolderPath || 'Assets Weber / Products / Demo Videos'})`
+              : 'Google Drive not connected yet — connect Google Drive inside any product editor before uploading demo videos.'}
+          </span>
+        </div>
+        {products.some((p) => p.videoStatus === 'missing_legacy') && (
+          <span
+            style={{
+              padding: '3px 9px',
+              borderRadius: 4,
+              backgroundColor: 'rgba(255,150,61,0.16)',
+              border: '1px solid rgba(255,150,61,0.45)',
+              color: '#FFB469',
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: '0.66rem',
+            }}
+          >
+            {products.filter((p) => p.videoStatus === 'missing_legacy').length} LEGACY VIDEO(S) REQUIRE RE-UPLOAD TO DRIVE
+          </span>
+        )}
       </div>
 
       {/* Filters Bar */}
@@ -452,12 +491,13 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 18 }}>
           {filtered.map((item) => {
+            const cardStreamSrc = getProductDemoVideoUrl(item);
             const thumb = item.thumbnail
               ? isGoogleDriveUrl(item.thumbnail)
                 ? getGoogleDriveThumbnailUrl(item.thumbnail, 'w720')
                 : mediaUrl(item.thumbnail)
-              : isGoogleDriveUrl(item.videoUrl)
-              ? getGoogleDriveThumbnailUrl(item.videoUrl, 'w720')
+              : isGoogleDriveUrl(item.driveWebViewLink || item.videoUrl)
+              ? getGoogleDriveThumbnailUrl(item.driveWebViewLink || item.videoUrl, 'w720')
               : '';
 
             return (
@@ -483,9 +523,9 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                         e.currentTarget.style.display = 'none';
                       }}
                     />
-                  ) : item.videoUrl ? (
+                  ) : cardStreamSrc ? (
                     <video
-                      src={mediaUrl(item.videoUrl)}
+                      src={cardStreamSrc}
                       muted
                       playsInline
                       preload="metadata"
@@ -523,9 +563,40 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                     >
                       {item.status || 'Live'}
                     </span>
+                    {item.driveFileId || item.videoStorageProvider === 'gdrive' ? (
+                      <span
+                        title={`Google Drive ID: ${item.driveFileId || item.mediaPublicId}`}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: 4,
+                          backgroundColor: 'rgba(52,211,153,0.16)',
+                          border: '1px solid rgba(52,211,153,0.45)',
+                          color: '#34D399',
+                          fontFamily: "'JetBrains Mono', monospace",
+                          fontSize: '0.62rem',
+                        }}
+                      >
+                        GDRIVE
+                      </span>
+                    ) : item.videoStatus === 'missing_legacy' ? (
+                      <span
+                        title={item.videoError || 'Legacy video missing — re-upload to Google Drive'}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: 4,
+                          backgroundColor: 'rgba(255,150,61,0.18)',
+                          border: '1px solid rgba(255,150,61,0.5)',
+                          color: '#FFB469',
+                          fontFamily: "'JetBrains Mono', monospace",
+                          fontSize: '0.62rem',
+                        }}
+                      >
+                        RE-UPLOAD VIDEO
+                      </span>
+                    ) : null}
                   </div>
 
-                  {item.videoUrl && (
+                  {cardStreamSrc && (
                     <button
                       type="button"
                       onClick={() => setPreviewVideo(item)}
@@ -1015,159 +1086,36 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
             </div>
           </div>
 
-          {/* UI Demo Video Upload + Optional Link / Cover Image */}
-          <div
-            style={{
-              padding: 14,
-              borderRadius: 10,
-              backgroundColor: 'rgba(255, 23, 79, 0.04)',
-              border: '1px solid rgba(255, 23, 79, 0.24)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
+          {/* UI Demo Video Upload — Enforced Google Drive Storage */}
+          <ProductDemoVideoField
+            productId={editingItem?.id || null}
+            value={{
+              videoUrl: form.videoUrl,
+              driveFileId: form.driveFileId,
+              driveFileName: form.driveFileName,
+              driveMimeType: form.driveMimeType,
+              driveFileSize: form.driveFileSize,
+              driveResourceKey: form.driveResourceKey,
+              driveWebViewLink: form.driveWebViewLink,
+              videoStorageProvider: form.videoStorageProvider,
+              videoStatus: form.videoStatus,
+              videoError: form.videoError,
+              videoLegacyUrl: form.videoLegacyUrl,
+              thumbnailUrl: form.thumbnailUrl,
             }}
-          >
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#FF174F', fontFamily: "'JetBrains Mono', monospace", fontSize: '0.72rem', fontWeight: 700 }}>
-                <Video size={14} />
-                <span>UI DEMO VIDEO UPLOAD / GOOGLE DRIVE</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDriveSetup((v) => !v)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '5px 10px',
-                  borderRadius: 6,
-                  border: storageStatus?.gdriveConfigured
-                    ? '1px solid rgba(52,211,153,0.4)'
-                    : '1px solid rgba(255,150,61,0.48)',
-                  background: storageStatus?.gdriveConfigured
-                    ? 'rgba(52,211,153,0.1)'
-                    : 'rgba(255,150,61,0.12)',
-                  color: storageStatus?.gdriveConfigured ? '#34D399' : '#FF963D',
-                  fontFamily: "'JetBrains Mono', monospace",
-                  fontSize: '0.66rem',
-                  cursor: 'pointer',
-                }}
-              >
-                <Cloud size={12} />
-                {storageStatus?.gdriveConfigured ? 'GOOGLE DRIVE CONNECTED' : 'CONNECT GOOGLE DRIVE'}
-              </button>
-            </div>
+            onChange={(nextVideo) => setForm((f) => ({ ...f, ...nextVideo }))}
+            onUploadingChange={setVideoUploading}
+            onNotify={showToast}
+          />
 
-            {showDriveSetup && (
-              <GoogleDriveConnectCard compact onStatusChange={(s) => setStorageStatus(s)} />
-            )}
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-              <div>
-                <label style={labelStyle}>Upload Video File to Google Drive</label>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <label
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '10px 12px',
-                      borderRadius: 8,
-                      backgroundColor: '#0A0A0E',
-                      border: '1px dashed rgba(255,23,79,0.45)',
-                      color: '#FFFFFF',
-                      fontSize: '0.82rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <UploadCloud size={16} color="#FF174F" style={{ flexShrink: 0 }} />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {videoFile ? videoFile.name : 'Choose UI video file...'}
-                    </span>
-                    <input
-                      type="file"
-                      accept="video/*"
-                      style={{ display: 'none' }}
-                      onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
-                    />
-                  </label>
-                  {videoFile && (
-                    <button
-                      type="button"
-                      onClick={() => setVideoFile(null)}
-                      aria-label="Clear selected video file"
-                      style={{ padding: '10px', borderRadius: 8, backgroundColor: '#14141B', border: '1px solid rgba(255,255,255,0.12)', color: '#fff', cursor: 'pointer' }}
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label style={labelStyle}>Or Paste Google Drive File Link</label>
-                  {form.videoUrl && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setForm((f) => ({ ...f, videoUrl: '' }));
-                        setVideoFile(null);
-                      }}
-                      style={{ background: 'none', border: 'none', color: '#FF7096', fontSize: '0.68rem', cursor: 'pointer', marginBottom: 6 }}
-                    >
-                      Clear URL
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  value={form.videoUrl}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val.trim()) setVideoFile(null);
-                    setForm((f) => ({ ...f, videoUrl: val }));
-                  }}
-                  placeholder="https://drive.google.com/file/d/.../view"
-                  style={inputStyle}
-                />
-                {form.videoUrl && isGoogleDriveUrl(form.videoUrl) && !extractGoogleDriveId(form.videoUrl) && (
-                  <div style={{ color: '#FF963D', fontSize: '0.72rem', marginTop: 4 }}>
-                    Folder URL detected — open the video in Google Drive and paste its file link (/file/d/...).
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.78rem', color: 'rgba(255,255,255,0.78)', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={requireDriveUpload}
-                onChange={(e) => setRequireDriveUpload(e.target.checked)}
-              />
-              <span>Require Google Drive for file uploads (never save video files locally on Hostinger)</span>
-            </label>
-
-            <div>
-              <label style={labelStyle}>Optional Cover Image (Thumbnail)</label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => setThumbnailFile(e.target.files?.[0] || null)}
-                style={{ ...inputStyle, padding: 8 }}
-              />
-            </div>
-
-            {loading && uploadProgress > 0 && (
-              <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.72rem', color: '#FF174F' }}>
-                Uploading UI video... {uploadProgress}%
-                <div style={{ height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.1)', marginTop: 4, overflow: 'hidden' }}>
-                  <div style={{ width: `${uploadProgress}%`, height: '100%', backgroundColor: '#FF174F' }} />
-                </div>
-              </div>
-            )}
+          <div>
+            <label style={labelStyle}>Optional Cover Image (Thumbnail)</label>
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setThumbnailFile(e.target.files?.[0] || null)}
+              style={{ ...inputStyle, padding: 8 }}
+            />
           </div>
 
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontSize: '0.86rem', color: '#FFFFFF' }}>
@@ -1197,7 +1145,7 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || videoUploading}
               style={{
                 padding: '10px 22px',
                 borderRadius: 8,
@@ -1208,7 +1156,7 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                 cursor: 'pointer',
               }}
             >
-              {loading ? 'Saving...' : editingItem ? 'Save Changes' : 'Publish Product'}
+              {loading ? 'Saving...' : videoUploading ? 'Uploading Video...' : editingItem ? 'Save Changes' : 'Publish Product'}
             </button>
           </div>
         </form>
@@ -1224,7 +1172,7 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
         >
           <div style={{ aspectRatio: '16 / 9', borderRadius: 10, overflow: 'hidden', backgroundColor: '#000' }}>
             <FuturisticVideoPlayer
-              src={mediaUrl(previewVideo.videoUrl || '')}
+              src={getProductDemoVideoUrl(previewVideo)}
               title={previewVideo.name}
               autoPlay
             />

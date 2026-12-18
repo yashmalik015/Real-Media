@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Play, X } from 'lucide-react';
 import {
   getGoogleDriveThumbnailUrl,
+  getProductDemoVideoUrl,
   isGoogleDriveUrl,
   mediaUrl,
 } from '../../api.js';
@@ -16,13 +17,14 @@ export function ProductMockupCover({ product, height = 210, enableVideo = true }
   const [playingVideo, setPlayingVideo] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
 
+  const resolvedVideoSrc = getProductDemoVideoUrl(product);
   const rawVideo = String(product?.videoUrl || '').trim();
-  const hasVideo = enableVideo && Boolean(rawVideo) && !videoFailed;
-  const isDriveVideo = hasVideo && isGoogleDriveUrl(rawVideo);
+  const hasVideo = enableVideo && Boolean(resolvedVideoSrc) && !videoFailed;
+  const isDriveVideo = hasVideo && (Boolean(product?.driveFileId) || product?.videoStorageProvider === 'gdrive' || isGoogleDriveUrl(rawVideo));
   const isYouTube = hasVideo && (rawVideo.includes('youtube.com') || rawVideo.includes('youtu.be'));
-  const isDirectVideo = hasVideo && !isDriveVideo && !isYouTube;
+  const isDirectVideo = hasVideo && !isYouTube;
 
-  const rawThumb = product?.thumbnailUrl || product?.thumbnail || product?.logo || (isDriveVideo ? rawVideo : '');
+  const rawThumb = product?.thumbnailUrl || product?.thumbnail || product?.logo || (isDriveVideo ? (product?.driveWebViewLink || rawVideo) : '');
   const hasRealImage = Boolean(rawThumb) && !imgFailed;
 
   if (playingVideo && hasVideo) {
@@ -40,7 +42,7 @@ export function ProductMockupCover({ product, height = 210, enableVideo = true }
         }}
       >
         <video
-          src={mediaUrl(rawVideo)}
+          src={resolvedVideoSrc}
           controls
           autoPlay
           muted
@@ -94,7 +96,7 @@ export function ProductMockupCover({ product, height = 210, enableVideo = true }
         }}
       >
         <video
-          src={mediaUrl(rawVideo)}
+          src={resolvedVideoSrc}
           poster={hasRealImage ? (isGoogleDriveUrl(rawThumb) ? getGoogleDriveThumbnailUrl(rawThumb, 'w1280') : mediaUrl(rawThumb)) : undefined}
           autoPlay
           muted

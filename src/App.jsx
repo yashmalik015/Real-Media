@@ -2967,9 +2967,6 @@ export default function App() {
         const data = await api.me();
         if (data?.user) {
           const user = { ...data.user };
-          if ((user.email || '').toLowerCase().trim() === 'yashmalik015@gmail.com') {
-            user.role = 'team';
-          }
           setSession(user);
           if (user.role === "team") setPage("team");
         } else {
@@ -3231,7 +3228,7 @@ export default function App() {
 
   const switchToClientMode = async () => {
     try {
-      if (session?.role === 'team' || (session?.email || '').toLowerCase().trim() === 'yashmalik015@gmail.com') {
+      if (session?.role === 'team') {
         setPage("client-portal");
         showToast("Opened Client Portal (Admin View).");
         return;
@@ -3250,7 +3247,7 @@ export default function App() {
 
   const switchToStudentMode = async () => {
     try {
-      if (session?.role === 'team' || (session?.email || '').toLowerCase().trim() === 'yashmalik015@gmail.com') {
+      if (session?.role === 'team') {
         setPage("profile");
         showToast("Opened Student Profile (Admin View).");
         return;

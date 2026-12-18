@@ -4,7 +4,7 @@ import {
   FileText, CheckCircle2, Cpu, Sparkles, Clock, Wrench,
   ChevronDown, ChevronUp, ShieldCheck,
 } from 'lucide-react';
-import { api, getGoogleDriveThumbnailUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
+import { api, getGoogleDriveThumbnailUrl, getProductDemoVideoUrl, isGoogleDriveUrl, mediaUrl } from '../../../api.js';
 import { FuturisticVideoPlayer } from '../../ui/FuturisticVideoPlayer.jsx';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from '../AWPrimitives.jsx';
 import { ProductEnquiryModal } from '../ProductEnquiryModal.jsx';
@@ -134,7 +134,8 @@ export function ProductDetailPage({
     ...(Array.isArray(product.screenshots) ? product.screenshots : []),
   ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
 
-  const hasVideo = Boolean(product.videoUrl);
+  const demoVideoSrc = getProductDemoVideoUrl(product);
+  const hasVideo = Boolean(demoVideoSrc);
   const resolvedMedia = activeMedia === null ? (hasVideo ? 'video' : 0) : activeMedia;
   const showingVideo = resolvedMedia === 'video' && hasVideo;
   const activeImg =
@@ -217,7 +218,7 @@ export function ProductDetailPage({
             >
               {showingVideo ? (
                 <FuturisticVideoPlayer
-                  src={mediaUrl(product.videoUrl)}
+                  src={demoVideoSrc}
                   title={product.name || product.title}
                   autoPlay
                   style={{ width: '100%', height: '100%', aspectRatio: '16 / 10', borderRadius: 0, border: 'none' }}

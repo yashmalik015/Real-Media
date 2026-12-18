@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { uploadToCloudinaryStream, uploadToCloudinaryLarge, uploadToCloudinaryFile } from './cloudinary.js'
-import { isGoogleDriveConfigured, uploadToGoogleDrive } from './googleDrive.js'
+import { isGoogleDriveConfigured, normalizeDriveFolderPath, PRODUCT_DEMO_VIDEOS_FOLDER, uploadToGoogleDrive } from './googleDrive.js'
 import { safeStorageName, uploadToFirebaseStorage } from './firebaseStorage.js'
 import { compressVideo, compressImage } from './videoCompressor.js'
 
@@ -55,6 +55,7 @@ export function isCloudinaryConfigured() {
 
 export async function uploadFile(file, folder, options = {}) {
   const { requireDrive = false } = options
+  const targetFolder = normalizeDriveFolderPath(folder)
   const isVideo = file.mimetype?.startsWith('video/')
   const defaultResourceType = isVideo ? 'video' : 'image'
 
@@ -94,12 +95,17 @@ export async function uploadFile(file, folder, options = {}) {
 
   if (isGoogleDriveConfigured()) {
     try {
-      const result = await uploadToGoogleDrive(file, folder)
+      const result = await uploadToGoogleDrive(file, targetFolder)
       if (file.path && fs.existsSync(file.path)) {
         await fs.promises.unlink(file.path).catch(() => {})
       }
       return {
         filename: result.filename,
+        fileId: result.fileId,
+        mimeType: result.mimeType,
+        size: result.size,
+        resourceKey: result.resourceKey || '',
+        viewUrl: result.viewUrl,
         url: result.url,
         thumbnailUrl: result.thumbnailUrl,
         publicId: result.publicId,
@@ -119,7 +125,7 @@ export async function uploadFile(file, folder, options = {}) {
     if (file.path && fs.existsSync(file.path)) {
       await fs.promises.unlink(file.path).catch(() => {})
     }
-    throw new Error('Google Drive is not connected yet. Connect your Google Drive account in Settings or Products CMS, or paste a Google Drive video link.')
+    throw new Error('Google Drive is not connected yet. Connect your Google Drive account in Admin first — product demo videos can only be stored on Google Drive.')
   }
 
   if (isCloudinaryConfigured()) {

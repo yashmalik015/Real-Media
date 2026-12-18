@@ -23,6 +23,8 @@ import { registerWorkspaceRoutes } from './workspace/workspaceRoutes.js';
 import { verifyJwt, requireRoles, firebaseLoginHandler } from './middleware/auth.js';
 import { signAccessToken, signRefreshToken, hashRefreshToken, verifyToken } from './utils/jwt.js';
 import { sendPurchaseNotifications } from './utils/notifications.js';
+import { isAdminEmail } from './utils/adminAllowlist.js';
+import { migrateLegacyProductVideos } from './utils/migrateProductVideos.js';
 
 // Safely load .env file if it exists locally, without crashing if absent (e.g. production host environments)
 try {
@@ -111,7 +113,7 @@ app.use(cookieParser())
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 2000,
-  skip: (req) => req.path.startsWith('/storage/gdrive/stream/'),
+  skip: (req) => req.path.startsWith('/storage/gdrive/stream/') || /\/products\/[^/]+\/demo-video\/stream/i.test(req.path),
   standardHeaders: true,
   legacyHeaders: false,
 }))
@@ -254,7 +256,7 @@ function publicUser(user) {
   const rest = { ...user }
   delete rest.passwordHash
   delete rest.password_hash
-  if ((rest.email || '').toLowerCase().trim() === 'yashmalik015@gmail.com') {
+  if (isAdminEmail(rest.email)) {
     rest.role = 'team'
   }
   return rest
@@ -263,7 +265,7 @@ function publicUser(user) {
 const requireAuth = verifyJwt;
 
 async function createAuthResponse(user) {
-  const role = ((user.email || '').toLowerCase().trim() === 'yashmalik015@gmail.com') ? 'team' : user.role;
+  const role = isAdminEmail(user.email) ? 'team' : user.role;
   const accessToken = signAccessToken({ sub: user.id, role, email: user.email });
   const refreshToken = signRefreshToken({ sub: user.id });
   // Store hashed refresh token with expiration
@@ -547,7 +549,7 @@ app.get('/api/me', requireAuth, async (req, res) => {
     user = await repository.findUserByEmail(req.user.email)
   }
   if (!user) return res.status(404).json({ message: 'User not found.' })
-  if ((user.email || '').toLowerCase().trim() === 'yashmalik015@gmail.com') {
+  if (isAdminEmail(user.email)) {
     user.role = 'team'
   }
   res.json({ user: publicUser(user) })
@@ -1180,6 +1182,13 @@ async function startServer() {
       if (driveCfg) {
         setDriveRuntimeConfig(driveCfg)
       }
+      migrateLegacyProductVideos(repository, uploadsDirectory())
+        .then((rep) => {
+          if (rep.migrated.length || rep.markedMissing.length || rep.normalizedDrive.length) {
+            console.log('[Product Video Migration]', JSON.stringify(rep))
+          }
+        })
+        .catch((mErr) => console.warn('[Product Video Migration Warning]:', mErr.message))
       console.log('✓ Database connected')
       console.log('✓ Database selected')
       console.log('✓ Repository initialized')

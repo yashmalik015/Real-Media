@@ -1,6 +1,6 @@
-import jwt from 'jsonwebtoken';
 import { verifyIdToken } from '../firebaseAdmin.js';
 import { verifyToken, signAccessToken } from '../utils/jwt.js';
+import { isAdminEmail } from '../utils/adminAllowlist.js';
 
 /** Verify JWT from Authorization header */
 export function verifyJwt(req, res, next) {
@@ -13,9 +13,8 @@ export function verifyJwt(req, res, next) {
   if (!payload) {
     return res.status(401).json({ message: 'Invalid or expired token.' });
   }
-  // Attach decoded payload (contains sub, id, role, email)
   req.user = { id: payload.sub || payload.id, ...payload };
-  if ((req.user.email || '').toLowerCase().trim() === 'yashmalik015@gmail.com') {
+  if (isAdminEmail(req.user.email)) {
     req.user.role = 'team';
   }
   return next();
@@ -41,13 +40,15 @@ export async function firebaseLoginHandler(req, res) {
   if (!idToken) return res.status(400).json({ message: 'Firebase ID token required.' });
   try {
     const firebaseUser = await verifyIdToken(idToken);
-    // This handler is no longer self-contained — callers should use createAuthResponse
-    // from index.js instead. Keep basic fallback for backward compat.
-    const payload = { sub: firebaseUser.uid, email: firebaseUser.email };
+    const role = isAdminEmail(firebaseUser.email) ? 'team' : 'learner';
+    const payload = { sub: firebaseUser.uid, email: firebaseUser.email, role };
     const token = signAccessToken(payload);
-    return res.json({ accessToken: token, user: { uid: firebaseUser.uid, email: firebaseUser.email, name: firebaseUser.name } });
+    return res.json({
+      accessToken: token,
+      user: { uid: firebaseUser.uid, email: firebaseUser.email, name: firebaseUser.name, role },
+    });
   } catch (err) {
     console.error('[Firebase Login] error:', err.message);
-    return res.status(401).json({ message: 'Invalid Firebase token.' });
+    return res.status(401).json({ message: 'Invalid or expired Firebase ID token.' });
   }
 }

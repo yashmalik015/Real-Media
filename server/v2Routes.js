@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { id, now } from './database.js'
@@ -11,14 +12,21 @@ import {
   exchangeGoogleDriveAuthCode,
   extractGoogleDriveFolderId,
   extractGoogleDriveId,
+  extractGoogleDriveLinkInfo,
+  getDriveConfig,
   getDrivePublicStatus,
+  getDriveVideoMetadata,
   isGoogleDriveConfigured,
   isGoogleDriveUrl,
+  normalizeDriveFolderPath,
+  PRODUCT_DEMO_VIDEOS_FOLDER,
   setDriveRuntimeConfig,
   streamGoogleDriveFile,
   verifyGoogleDriveConnection,
 } from './googleDrive.js'
 import { isCloudinaryConfigured, uploadsDirectory } from './fileStorage.js'
+import { isAdminEmail } from './utils/adminAllowlist.js'
+import { auditProductVideos, migrateLegacyProductVideos } from './utils/migrateProductVideos.js'
 import { sendInquiryNotification, sendVerificationEmail, sendVerificationSMS } from './utils/notifications.js'
 
 function parseJsonSafely(val, fallback = []) {
@@ -36,9 +44,18 @@ function parseJsonSafely(val, fallback = []) {
   }
 }
 
-const ADMIN_EMAIL = 'yashmalik015@gmail.com'
+const ALLOWED_VIDEO_EXTENSIONS = new Set(['.mp4', '.m4v', '.webm', '.mov', '.mkv', '.avi'])
 
 export function registerV2Routes(app, { repository, v2, upload, requireAuth, hashPassword, verifyPassword, createSessionResponse: createAuthResponse, uploadFile, TEAM_ACCESS_ID, TEAM_ACCESS_PASSWORD, JWT_SECRET, jwt, io }) {
+
+  // Single-use OAuth CSRF nonce registry (15-minute TTL)
+  const pendingDriveOAuthNonces = new Map()
+  const pruneDriveNonces = () => {
+    const cutoff = Date.now()
+    for (const [k, exp] of pendingDriveOAuthNonces.entries()) {
+      if (exp <= cutoff) pendingDriveOAuthNonces.delete(k)
+    }
+  }
 
   const optionalUserFromReq = async (req) => {
     try {
@@ -50,14 +67,12 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const uid = decoded.sub || decoded.id
       const dbUser = uid ? await repository.findUserById(uid) : null
       if (dbUser) {
-        const email = (dbUser.email || '').toLowerCase().trim()
-        return email === ADMIN_EMAIL ? { ...dbUser, role: 'team' } : dbUser
+        return isAdminEmail(dbUser.email) ? { ...dbUser, role: 'team' } : dbUser
       }
-      const email = (decoded.email || '').toLowerCase().trim()
       return {
         id: uid,
         email: decoded.email || null,
-        role: email === ADMIN_EMAIL ? 'team' : decoded.role,
+        role: isAdminEmail(decoded.email) ? 'team' : decoded.role,
         name: decoded.name || 'User',
       }
     } catch {
@@ -151,161 +166,79 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
 
 
   const handleGoogleAuth = async (req, res) => {
-    console.log('GOOGLE LOGIN STARTED')
-    console.log('REQUEST RECEIVED')
-
     try {
-      const { idToken, googleId, name: rawName = '', email: rawEmail = '', picture: rawPicture = '' } = req.body || {}
-
-      if (idToken) {
-        console.log(`idToken received. Token length: ${idToken.length}`)
-      } else if (googleId) {
-        console.log(`googleId received: ${googleId}`)
-      } else {
-        console.error('LOGIN FAILED - Neither idToken nor googleId provided in request body')
-        return res.status(400).json({ success: false, message: 'idToken is required in request body.' })
+      const { idToken, picture: rawPicture = '' } = req.body || {}
+      if (!idToken || typeof idToken !== 'string') {
+        return res.status(400).json({ success: false, message: 'Verified Google idToken is required.' })
       }
 
-      let uid = ''
-      let email = rawEmail.trim().toLowerCase()
-      let name = rawName.trim()
-      let picture = rawPicture || ''
-
-      if (idToken) {
-        console.log('VERIFYING TOKEN')
-        try {
-          const decoded = await verifyIdToken(idToken)
-          console.log('TOKEN VERIFIED')
-          uid = decoded.uid
-          if (decoded.email) email = decoded.email.trim().toLowerCase()
-          if (decoded.name) name = decoded.name
-          if (decoded.picture) picture = decoded.picture
-        } catch (verr) {
-          console.error('[FirebaseAdmin Error]:', verr)
-          console.error(verr.stack)
-          return res.status(401).json({
-            success: false,
-            message: `Token verification failed: ${verr.message}`,
-            stack: verr.stack,
-          })
-        }
-      } else {
-        uid = googleId.trim()
-      }
-
-      console.log(`EMAIL: ${email}`)
-
-      if (!email) {
-        console.error('LOGIN FAILED - Could not extract email from token or body')
-        return res.status(400).json({ success: false, message: 'Email is required and could not be determined.' })
-      }
-
-      // Check if this is the admin email — grant team role
-      const isAdmin = email === ADMIN_EMAIL
-
-      console.log(`LOOKING FOR USER (isAdmin: ${isAdmin})`)
-      let user = null
+      let decoded
       try {
-        if (typeof repository.findUserByEmail !== 'function') {
-          throw new Error('repository.findUserByEmail is not a function')
-        }
-        user = await repository.findUserByEmail(email)
-      } catch (findErr) {
-        console.error('MongoDB findUserByEmail failed:', findErr)
-        console.error(findErr.stack)
-        return res.status(500).json({
+        decoded = await verifyIdToken(idToken)
+      } catch (verr) {
+        return res.status(401).json({
           success: false,
-          message: `findUserByEmail failed: ${findErr.message}`,
-          stack: findErr.stack,
+          message: `Google token verification failed: ${verr.message}`,
         })
       }
+
+      const uid = decoded.uid
+      const email = String(decoded.email || '').trim().toLowerCase()
+      const name = String(decoded.name || '').trim()
+      const picture = decoded.picture || rawPicture || ''
+
+      if (!email || decoded.emailVerified !== true) {
+        return res.status(401).json({ success: false, message: 'Verified Google account email is required.' })
+      }
+
+      const isAdmin = isAdminEmail(email)
+      let user = await repository.findUserByEmail(email)
 
       if (user) {
-        console.log('USER FOUND')
-        // If admin email, ensure role is team
-        if (isAdmin && user.role !== 'team') {
-          console.log('Upgrading user role to team for admin email')
-          try {
-            if (typeof repository.updateUser === 'function') {
-              user = await repository.updateUser(user.id, { role: 'team', teamId: TEAM_ACCESS_ID })
-            } else {
-              user.role = 'team'
-              user.teamId = TEAM_ACCESS_ID
-            }
-          } catch (roleErr) {
-            console.error('Failed to upgrade user role:', roleErr)
-          }
-        }
-        try {
-          if (typeof repository.updateUserGoogle !== 'function') {
-            throw new Error('repository.updateUserGoogle is not a function')
-          }
-          user = await repository.updateUserGoogle(user.id, uid, picture)
-          // Re-apply team role after updateUserGoogle (in case it reset the role)
-          if (isAdmin && user.role !== 'team') {
-            user.role = 'team'
-            user.teamId = TEAM_ACCESS_ID
-          }
-        } catch (updErr) {
-          console.error('MongoDB updateUserGoogle failed:', updErr)
-          console.error(updErr.stack)
-          return res.status(500).json({
-            success: false,
-            message: `updateUserGoogle failed: ${updErr.message}`,
-            stack: updErr.stack,
+        if (typeof repository.updateUser === 'function') {
+          user = await repository.updateUser(user.id, {
+            ...(isAdmin ? { role: 'team', teamId: user.teamId || TEAM_ACCESS_ID } : {}),
+            googleId: uid,
+            avatar: picture || user.avatar,
+            isEmailVerified: true,
+            provider: 'google',
           })
+        } else {
+          user = await repository.updateUserGoogle(user.id, uid, picture)
+        }
+        if (isAdmin && user.role !== 'team') {
+          user.role = 'team'
         }
       } else {
-        console.log('CREATING USER')
-        try {
-          if (typeof repository.insertUser !== 'function') {
-            throw new Error('repository.insertUser is not a function')
-          }
-          const userRole = isAdmin ? 'team' : 'learner'
-          user = await repository.insertUser({
-            id: id(userRole),
-            role: userRole,
-            name: name || email.split('@')[0],
-            email,
-            passwordHash: null,
-            teamId: isAdmin ? TEAM_ACCESS_ID : null,
-            teamCategory: null,
-            googleId: uid,
-            avatar: picture || null,
-            provider: 'google',
-            createdAt: now(),
-          })
-          if (!isAdmin) {
-            await v2.upsertLearnerProfile(user.id, { bio: '', skills: [] })
-          }
-          console.log('USER CREATED')
-        } catch (createErr) {
-          console.error('MongoDB insertUser failed:', createErr)
-          console.error(createErr.stack)
-          return res.status(500).json({
-            success: false,
-            message: `insertUser failed: ${createErr.message}`,
-            stack: createErr.stack,
-          })
+        const userRole = isAdmin ? 'team' : 'learner'
+        user = await repository.insertUser({
+          id: id(userRole),
+          role: userRole,
+          name: name || email.split('@')[0],
+          email,
+          isEmailVerified: true,
+          passwordHash: null,
+          teamId: null,
+          teamCategory: null,
+          googleId: uid,
+          avatar: picture || null,
+          provider: 'google',
+          createdAt: now(),
+        })
+        if (!isAdmin) {
+          await v2.upsertLearnerProfile(user.id, { bio: '', skills: [] })
         }
       }
 
-      console.log('CREATING SESSION')
-      let session = null
-      try {
-        session = await createAuthResponse(user)
-        console.log('SESSION CREATED')
-      } catch (sessErr) {
-        console.error('Session creation failed:', sessErr)
-        console.error(sessErr.stack)
-        return res.status(500).json({
-          success: false,
-          message: `createAuthResponse failed: ${sessErr.message}`,
-          stack: sessErr.stack,
+      const session = await createAuthResponse(user)
+      if (session.refreshToken) {
+        res.cookie('refreshToken', session.refreshToken, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === 'production',
+          sameSite: 'lax',
         })
       }
 
-      console.log('RESPONSE SENT')
       return res.json({
         success: true,
         accessToken: session.accessToken,
@@ -313,12 +246,10 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         user: session.user,
       })
     } catch (err) {
-      console.error('LOGIN FAILED - Uncaught Exception:', err)
-      console.error(err.stack)
+      console.error('[Google Auth Error]:', err.message || err)
       return res.status(500).json({
         success: false,
         message: err.message || 'Internal server error.',
-        stack: err.stack,
       })
     }
   }
@@ -737,8 +668,11 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
   })
 
   const buildCallbackRedirectUri = (req) => {
-    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim()
+    const publicBase = String(process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '')
+    if (publicBase) return `${publicBase}/api/storage/gdrive/callback`
     const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:4000').split(',')[0].trim()
+    const rawProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim()
+    const proto = (/localhost|127\.0\.0\.1/i.test(host)) ? rawProto : 'https'
     return `${proto}://${host}/api/storage/gdrive/callback`
   }
 
@@ -764,6 +698,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         ...(req.body.refreshToken !== undefined && String(req.body.refreshToken).trim() ? { refreshToken: req.body.refreshToken } : {}),
         ...(req.body.folderId !== undefined || req.body.folderUrl !== undefined ? { folderId: parsedFolderId } : {}),
         ...(req.body.rootName !== undefined ? { rootName: req.body.rootName } : {}),
+        lastError: '',
       })
       setDriveRuntimeConfig(saved)
       res.json({ ...getDrivePublicStatus(), redirectUri: buildCallbackRedirectUri(req) })
@@ -782,9 +717,20 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
   app.get('/api/storage/gdrive/auth-url', requireAuth, async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
     try {
+      pruneDriveNonces()
       const redirectUri = buildCallbackRedirectUri(req)
+      const nonce = crypto.randomBytes(24).toString('hex')
+      pendingDriveOAuthNonces.set(nonce, Date.now() + 15 * 60 * 1000)
+
+      res.cookie('aw_gdrive_state', nonce, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: redirectUri.startsWith('https://'),
+        maxAge: 15 * 60 * 1000,
+      })
+
       const state = jwt.sign(
-        { purpose: 'gdrive_oauth', adminId: req.user.id || req.user.sub, redirectUri },
+        { purpose: 'gdrive_oauth', adminId: req.user.id || req.user.sub, redirectUri, nonce },
         JWT_SECRET,
         { expiresIn: '15m' }
       )
@@ -802,6 +748,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
 
     const sendResultHtml = (ok, message) => {
       const payload = JSON.stringify({ type: 'AW_GDRIVE_OAUTH', ok, message })
+      res.clearCookie('aw_gdrive_state', { httpOnly: true, sameSite: 'lax' })
       res.status(ok ? 200 : 400).send(`<!doctype html><html><body style="background:#07070b;color:#fff;font-family:sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center"><div><h2 style="color:${ok ? '#34D399' : '#FF174F'}">${ok ? 'Google Drive Connected' : 'Google Drive Connection Failed'}</h2><p style="color:#b4b4be">${message.replace(/</g, '&lt;')}</p><script>try{if(window.opener){window.opener.postMessage(${payload}, '*');}}catch(e){} setTimeout(()=>window.close(), 1200);</script></div></body></html>`)
     }
 
@@ -809,10 +756,20 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     if (!code || !state) return sendResultHtml(false, 'Missing authorization code or state parameter.')
 
     try {
+      pruneDriveNonces()
       const decoded = jwt.verify(state, JWT_SECRET)
-      if (decoded?.purpose !== 'gdrive_oauth') {
+      if (decoded?.purpose !== 'gdrive_oauth' || !decoded?.nonce) {
         return sendResultHtml(false, 'Invalid OAuth state.')
       }
+      if (!pendingDriveOAuthNonces.has(decoded.nonce)) {
+        return sendResultHtml(false, 'OAuth state expired or was already used. Please click Connect Google Drive again.')
+      }
+      const cookieNonce = req.cookies?.aw_gdrive_state
+      if (cookieNonce && cookieNonce !== decoded.nonce) {
+        return sendResultHtml(false, 'OAuth CSRF state cookie mismatch.')
+      }
+      pendingDriveOAuthNonces.delete(decoded.nonce)
+
       const tokens = await exchangeGoogleDriveAuthCode({
         code,
         redirectUri: decoded.redirectUri || buildCallbackRedirectUri(req),
@@ -823,22 +780,74 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const saved = await repository.saveDriveIntegration({
         refreshToken: tokens.refreshToken,
         connectedEmail: tokens.connectedEmail,
+        lastVerifiedAt: now(),
+        lastError: '',
       })
       setDriveRuntimeConfig(saved)
-      return sendResultHtml(true, `Connected${tokens.connectedEmail ? ` as ${tokens.connectedEmail}` : ''}. Uploads now stream directly to your Google Drive.`)
+
+      // Confirm Drive folder creation & API health immediately
+      const verified = await verifyGoogleDriveConnection()
+      const updated = await repository.saveDriveIntegration({
+        connectedEmail: verified.email || tokens.connectedEmail,
+        lastVerifiedAt: now(),
+        lastError: '',
+      })
+      setDriveRuntimeConfig(updated)
+      return sendResultHtml(true, `Connected${verified.email ? ` as ${verified.email}` : ''}. Target folder ready: ${verified.folderPath}.`)
     } catch (err) {
       return sendResultHtml(false, err.message || 'OAuth exchange failed.')
     }
   })
 
-  app.get('/api/storage/gdrive/stream/:fileId', async (req, res) => {
+  app.get('/api/storage/gdrive/picker-config', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const cfg = getDriveConfig()
+    const apiKey = String(process.env.GOOGLE_PICKER_API_KEY || process.env.VITE_FIREBASE_API_KEY || '').trim()
+    const appId = cfg.clientId ? String(cfg.clientId).split('-')[0] : ''
+    res.json({
+      enabled: Boolean(cfg.clientId && apiKey),
+      clientId: cfg.clientId || '',
+      appId,
+      apiKey,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+    })
+  })
+
+  app.post('/api/storage/gdrive/validate-link', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
     try {
-      const result = await streamGoogleDriveFile(req.params.fileId, req.headers.range || '')
+      const rawUrl = String(req.body?.url || req.body?.fileId || '').trim()
+      if (!rawUrl) return res.status(400).json({ message: 'Google Drive link or file ID is required.' })
+      const linkInfo = isGoogleDriveUrl(rawUrl)
+        ? extractGoogleDriveLinkInfo(rawUrl)
+        : { fileId: /^[a-zA-Z0-9_-]{15,120}$/.test(rawUrl) ? rawUrl : null, resourceKey: String(req.body?.resourceKey || '').trim() }
+      if (!linkInfo.fileId) {
+        return res.status(400).json({ message: 'Please provide a Google Drive file link (/file/d/... or ?id=...), not a folder URL.' })
+      }
+      const meta = await getDriveVideoMetadata(linkInfo.fileId, linkInfo.resourceKey)
+      res.json({ ok: true, ...meta })
+    } catch (err) {
+      res.status(err.status || 400).json({ ok: false, code: err.code || 'DRIVE_VALIDATION_FAILED', message: err.message })
+    }
+  })
+
+  const sendDriveStreamResponse = async (req, res, fileId, resourceKey = '') => {
+    const ac = new AbortController()
+    req.on('close', () => {
+      if (!res.writableEnded) ac.abort()
+    })
+    try {
+      const result = await streamGoogleDriveFile(fileId, {
+        rangeHeader: req.headers.range || '',
+        method: req.method,
+        resourceKey,
+        signal: ac.signal,
+      })
       res.status(result.status)
       for (const [k, v] of Object.entries(result.headers)) {
         if (v) res.setHeader(k, v)
       }
-      if (!result.stream) {
+      if (req.method === 'HEAD' || !result.stream) {
         return res.end()
       }
       result.stream.on('error', () => {
@@ -847,21 +856,36 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       })
       result.stream.pipe(res)
     } catch (err) {
-      res.status(err.status || 502).json({ message: err.message || 'Could not stream video from Google Drive.' })
+      if (ac.signal.aborted) return
+      const status = err.status || 502
+      res.status(status).json({
+        code: err.code || 'DRIVE_STREAM_FAILED',
+        message: err.message || 'Could not stream video from Google Drive.',
+      })
     }
-  })
+  }
+
+  app.route('/api/storage/gdrive/stream/:fileId')
+    .get((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || '')))
+    .head((req, res) => sendDriveStreamResponse(req, res, req.params.fileId, String(req.query.resourceKey || '')))
 
   app.post('/api/storage/gdrive/test', requireAuth, async (req, res) => {
     if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
     try {
       const info = await verifyGoogleDriveConnection()
-      if (info.email) {
-        const saved = await repository.saveDriveIntegration({ connectedEmail: info.email })
-        setDriveRuntimeConfig(saved)
-      }
+      const saved = await repository.saveDriveIntegration({
+        ...(info.email ? { connectedEmail: info.email } : {}),
+        lastVerifiedAt: now(),
+        lastError: '',
+      })
+      setDriveRuntimeConfig(saved)
       res.json(info)
     } catch (err) {
-      res.status(400).json({ ok: false, message: err.message || 'Google Drive verification failed.' })
+      const saved = await repository.saveDriveIntegration({
+        lastError: err.message || 'Verification failed',
+      }).catch(() => null)
+      if (saved) setDriveRuntimeConfig(saved)
+      res.status(err.status || 400).json({ ok: false, code: err.code || 'DRIVE_VERIFY_FAILED', message: err.message || 'Google Drive verification failed.' })
     }
   })
 
@@ -939,18 +963,40 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
   } catch {}
 
   app.post('/api/upload/chunk', requireAuth, upload.single('chunk'), async (req, res) => {
-    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    if (req.user.role !== 'team') {
+      if (req.file?.path) fs.promises.unlink(req.file.path).catch(() => {})
+      return res.status(403).json({ message: 'Team access required.' })
+    }
     if (!req.file) return res.status(400).json({ message: 'Chunk file is required.' })
 
     const uploadId = (req.body.uploadId || '').replace(/[^a-zA-Z0-9_\-]/g, '')
     const chunkIndex = parseInt(req.body.chunkIndex, 10)
     const totalChunks = parseInt(req.body.totalChunks, 10)
-    const filename = (req.body.filename || 'video.mp4').trim().replace(/\s+/g, '-').replace(/[^\w.\-()]+/g, '_')
-    const folder = (req.body.folder || 'courses/videos').replace(/[^a-zA-Z0-9_\-/]/g, '')
+    const baseName = path.basename(String(req.body.filename || 'video.mp4').trim())
+    const filename = baseName.replace(/\s+/g, '-').replace(/[^\w.\-()]+/g, '_') || 'video.mp4'
+    const rawFolder = (req.body.folder || 'courses/videos').replace(/[^a-zA-Z0-9_\-/ ]/g, '')
+    const folder = normalizeDriveFolderPath(rawFolder)
+    const isProductVideo = folder.toLowerCase().startsWith('products')
+    const ext = path.extname(filename).toLowerCase()
 
     if (!uploadId || isNaN(chunkIndex) || isNaN(totalChunks) || totalChunks <= 0) {
       if (req.file.path) fs.promises.unlink(req.file.path).catch(() => {})
       return res.status(400).json({ message: 'Invalid chunk parameters.' })
+    }
+
+    if (isProductVideo && !ALLOWED_VIDEO_EXTENSIONS.has(ext)) {
+      if (req.file.path) fs.promises.unlink(req.file.path).catch(() => {})
+      return res.status(400).json({
+        message: 'Unsupported video file format. Allowed formats: MP4, M4V, WebM, MOV, MKV, AVI.',
+      })
+    }
+
+    if (isProductVideo && !isGoogleDriveConfigured()) {
+      if (req.file.path) fs.promises.unlink(req.file.path).catch(() => {})
+      return res.status(400).json({
+        code: 'DRIVE_NOT_CONFIGURED',
+        message: 'Google Drive must be connected before uploading product demo videos. Hostinger local storage is disabled for product videos.',
+      })
     }
 
     const tempPartFile = path.join(chunkUploadsDir, `${uploadId}.part`)
@@ -970,10 +1016,9 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         await fs.promises.unlink(req.file.path).catch(() => {})
       }
 
-      // If this was the final chunk, finalize and move to permanent storage
+      // If this was the final chunk, assemble and upload to Drive
       if (chunkIndex === totalChunks - 1) {
         const assembledStat = await fs.promises.stat(tempPartFile)
-        const ext = path.extname(filename).toLowerCase()
         const inferredMime =
           ext === '.webm'
             ? 'video/webm'
@@ -991,21 +1036,25 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
           size: assembledStat.size,
         }
 
-        const requireDrive = req.body.requireDrive === 'true' || req.body.requireDrive === true
+        const requireDrive = isProductVideo || req.body.requireDrive === 'true' || req.body.requireDrive === true
         const uploaded = await uploadFile(assembledFile, folder, { requireDrive })
 
-        if (fs.existsSync(tempPartFile)) {
-          await fs.promises.unlink(tempPartFile).catch(() => {})
+        if (requireDrive && (uploaded.storageProvider !== 'gdrive' || !uploaded.fileId)) {
+          throw new Error('Google Drive upload confirmation missing file ID.')
         }
 
         return res.json({
           done: true,
-          url: uploaded.url,
+          url: uploaded.fileId ? `/api/storage/gdrive/stream/${encodeURIComponent(uploaded.fileId)}` : uploaded.url,
+          fileId: uploaded.fileId || uploaded.publicId || '',
+          mimeType: uploaded.mimeType || inferredMime,
+          size: uploaded.size || assembledStat.size,
+          resourceKey: uploaded.resourceKey || '',
+          webViewLink: uploaded.viewUrl || uploaded.url || '',
           thumbnailUrl: uploaded.thumbnailUrl || '',
-          storageProvider: uploaded.storageProvider || 'local',
-          filename: uploaded.filename,
+          storageProvider: uploaded.storageProvider || 'gdrive',
+          filename: uploaded.filename || filename,
           mediaType: 'video',
-          size: assembledStat.size,
         })
       }
 
@@ -1017,10 +1066,14 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         progress: Math.round(((chunkIndex + 1) / totalChunks) * 100),
       })
     } catch (err) {
-      console.error('[Chunk Upload Error]:', err)
+      console.error('[Chunk Upload Error]:', err.message || err)
       if (req.file?.path) fs.promises.unlink(req.file.path).catch(() => {})
       if (fs.existsSync(tempPartFile)) fs.promises.unlink(tempPartFile).catch(() => {})
-      return res.status(500).json({ message: err.message || 'Chunk upload failed.' })
+      return res.status(err.status || 500).json({ message: err.message || 'Chunk upload failed.' })
+    } finally {
+      if (chunkIndex === totalChunks - 1 && fs.existsSync(tempPartFile)) {
+        fs.promises.unlink(tempPartFile).catch(() => {})
+      }
     }
   })
 
@@ -1664,7 +1717,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       let user = await repository.findUserById(userId)
       if (!user) return res.status(404).json({ success: false, message: 'User not found.' })
 
-      if (user.role === 'team' || (user.email && user.email.toLowerCase().trim() === 'yashmalik015@gmail.com')) {
+      if (user.role === 'team' || isAdminEmail(user.email)) {
         // Master admin retains team role always
         user.role = 'team'
         const sessionRes = await createAuthResponse(user)
@@ -1910,7 +1963,228 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     res.json({ ok: true, deletedId: req.params.id })
   })
 
+  const extractStreamFileId = (rawUrl = '') => {
+    const m = String(rawUrl || '').match(/\/api\/storage\/gdrive\/stream\/([a-zA-Z0-9_-]{10,120})/i)
+    return m?.[1] || null
+  }
+
+  const resolveProductDemoVideo = async ({ productId, videoFile, body, existing = null }) => {
+    const hasVideoUrlField = body.videoUrl !== undefined || body.driveLink !== undefined || body.driveFileId !== undefined
+    const rawVideoUrl = String(body.videoUrl ?? body.driveLink ?? '').trim()
+    const bodyDriveId = String(body.driveFileId || '').trim()
+    const bodyResourceKey = String(body.driveResourceKey || body.resourceKey || '').trim()
+
+    if (videoFile) {
+      const ext = path.extname(videoFile.originalname || '').toLowerCase()
+      if (!ALLOWED_VIDEO_EXTENSIONS.has(ext) && !String(videoFile.mimetype || '').startsWith('video/')) {
+        if (videoFile.path) fs.promises.unlink(videoFile.path).catch(() => {})
+        const err = new Error('Unsupported video file format. Upload MP4, WebM, MOV, MKV, or AVI.')
+        err.status = 400
+        throw err
+      }
+      const uploaded = await uploadFile(videoFile, PRODUCT_DEMO_VIDEOS_FOLDER, { requireDrive: true })
+      const streamUrl = `/api/products/${encodeURIComponent(productId)}/demo-video/stream`
+      return {
+        videoUrl: streamUrl,
+        mediaPublicId: uploaded.fileId,
+        thumbnailUrl: uploaded.thumbnailUrl || '',
+        videoStorageProvider: 'gdrive',
+        driveFileId: uploaded.fileId,
+        driveFileName: uploaded.filename,
+        driveMimeType: uploaded.mimeType || videoFile.mimetype || 'video/mp4',
+        driveFileSize: uploaded.size || videoFile.size || 0,
+        driveResourceKey: uploaded.resourceKey || '',
+        driveWebViewLink: uploaded.viewUrl || uploaded.url || '',
+        videoStatus: 'ready',
+        videoError: '',
+      }
+    }
+
+    if (!hasVideoUrlField) {
+      if (!existing) {
+        return {
+          videoUrl: '',
+          mediaPublicId: '',
+          thumbnailUrl: '',
+          videoStorageProvider: 'none',
+          driveFileId: '',
+          driveFileName: '',
+          driveMimeType: '',
+          driveFileSize: 0,
+          driveResourceKey: '',
+          driveWebViewLink: '',
+          videoStatus: 'none',
+          videoError: '',
+        }
+      }
+      return {
+        videoUrl: existing.videoUrl,
+        mediaPublicId: existing.mediaPublicId,
+        thumbnailUrl: '',
+        videoStorageProvider: existing.videoStorageProvider,
+        driveFileId: existing.driveFileId,
+        driveFileName: existing.driveFileName,
+        driveMimeType: existing.driveMimeType,
+        driveFileSize: existing.driveFileSize,
+        driveResourceKey: existing.driveResourceKey,
+        driveWebViewLink: existing.driveWebViewLink,
+        videoStatus: existing.videoStatus,
+        videoError: existing.videoError,
+      }
+    }
+
+    // Explicitly clearing video
+    if (!rawVideoUrl && !bodyDriveId) {
+      return {
+        videoUrl: '',
+        mediaPublicId: '',
+        thumbnailUrl: '',
+        videoStorageProvider: 'none',
+        driveFileId: '',
+        driveFileName: '',
+        driveMimeType: '',
+        driveFileSize: 0,
+        driveResourceKey: '',
+        driveWebViewLink: '',
+        videoStatus: 'none',
+        videoError: '',
+      }
+    }
+
+    // Reject local /uploads paths for new/updated product videos
+    if (rawVideoUrl.startsWith('/uploads/') || rawVideoUrl.includes('/uploads/products/videos/')) {
+      const err = new Error('Local Hostinger video paths (/uploads/products/videos/...) are disabled. Upload the video directly to Google Drive or paste an accessible Google Drive link.')
+      err.status = 400
+      throw err
+    }
+
+    if (rawVideoUrl && isGoogleDriveUrl(rawVideoUrl) && !extractGoogleDriveId(rawVideoUrl)) {
+      const err = new Error('Please paste a Google Drive file link (/file/d/... or ?id=...), not a Google Drive folder link.')
+      err.status = 400
+      throw err
+    }
+
+    const linkInfo = isGoogleDriveUrl(rawVideoUrl)
+      ? extractGoogleDriveLinkInfo(rawVideoUrl)
+      : { fileId: bodyDriveId || extractStreamFileId(rawVideoUrl) || null, resourceKey: bodyResourceKey }
+
+    // Preserving existing product stream URL cleanly when unchanged during edit
+    if (!linkInfo.fileId && existing?.driveFileId && rawVideoUrl.includes(`/api/products/${existing.id}/demo-video/stream`)) {
+      return {
+        videoUrl: `/api/products/${encodeURIComponent(productId)}/demo-video/stream`,
+        mediaPublicId: existing.driveFileId,
+        thumbnailUrl: '',
+        videoStorageProvider: 'gdrive',
+        driveFileId: existing.driveFileId,
+        driveFileName: existing.driveFileName,
+        driveMimeType: existing.driveMimeType,
+        driveFileSize: existing.driveFileSize,
+        driveResourceKey: existing.driveResourceKey,
+        driveWebViewLink: existing.driveWebViewLink,
+        videoStatus: 'ready',
+        videoError: '',
+      }
+    }
+
+    if (linkInfo.fileId) {
+      const rk = linkInfo.resourceKey || bodyResourceKey
+      const meta = await getDriveVideoMetadata(linkInfo.fileId, rk)
+      const streamUrl = `/api/products/${encodeURIComponent(productId)}/demo-video/stream`
+      return {
+        videoUrl: streamUrl,
+        mediaPublicId: meta.fileId,
+        thumbnailUrl: meta.thumbnailUrl || '',
+        videoStorageProvider: 'gdrive',
+        driveFileId: meta.fileId,
+        driveFileName: meta.fileName,
+        driveMimeType: meta.mimeType,
+        driveFileSize: meta.size,
+        driveResourceKey: meta.resourceKey || rk,
+        driveWebViewLink: meta.webViewLink,
+        videoStatus: 'ready',
+        videoError: '',
+      }
+    }
+
+    // Non-Drive URLs (e.g. YouTube) disallowed only if Google Drive strict mode? Keep support ONLY for YouTube/explicit https video, never local uploads
+    if (/youtube\.com|youtu\.be/i.test(rawVideoUrl)) {
+      return {
+        videoUrl: rawVideoUrl,
+        mediaPublicId: '',
+        thumbnailUrl: '',
+        videoStorageProvider: 'youtube',
+        driveFileId: '',
+        driveFileName: '',
+        driveMimeType: '',
+        driveFileSize: 0,
+        driveResourceKey: '',
+        driveWebViewLink: '',
+        videoStatus: 'ready',
+        videoError: '',
+      }
+    }
+
+    const err = new Error('Product demonstration videos must be uploaded to Google Drive or linked via an accessible Google Drive file URL.')
+    err.status = 400
+    throw err
+  }
+
   // ── Products & Software Catalogue CMS ──
+  const handleProductDemoVideoStream = async (req, res) => {
+    const product = await repository.productById(req.params.productId)
+    if (!product) {
+      return res.status(404).json({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' })
+    }
+    if (product.publishStatus !== 'published' || product.published === false) {
+      const authUser = await optionalUserFromReq(req)
+      if (authUser?.role !== 'team') {
+        return res.status(404).json({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' })
+      }
+    }
+
+    if (product.videoStatus === 'missing_legacy' || (!product.driveFileId && String(product.videoUrl || '').startsWith('/uploads/'))) {
+      return res.status(404).json({
+        code: 'VIDEO_MISSING_REUPLOAD',
+        message: 'Legacy local video file no longer exists on the server. Re-upload this demo video to Google Drive.',
+      })
+    }
+
+    const linkInfo = isGoogleDriveUrl(product.videoUrl)
+      ? extractGoogleDriveLinkInfo(product.videoUrl)
+      : { fileId: '', resourceKey: '' }
+    const driveFileId =
+      product.driveFileId ||
+      linkInfo.fileId ||
+      extractStreamFileId(product.videoUrl) ||
+      (product.videoStorageProvider === 'gdrive' ? product.mediaPublicId : '')
+
+    if (!driveFileId) {
+      return res.status(404).json({
+        code: 'VIDEO_NOT_FOUND',
+        message: 'No Google Drive demo video is attached to this product.',
+      })
+    }
+
+    const resourceKey = product.driveResourceKey || linkInfo.resourceKey || ''
+    return sendDriveStreamResponse(req, res, driveFileId, resourceKey)
+  }
+
+  app.route('/api/products/:productId/demo-video/stream')
+    .get(handleProductDemoVideoStream)
+    .head(handleProductDemoVideoStream)
+
+  app.get('/api/admin/products/video-audit', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const report = await auditProductVideos(repository, uploadsDirectory())
+    res.json(report)
+  })
+
+  app.post('/api/admin/products/migrate-videos', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') return res.status(403).json({ message: 'Team access required.' })
+    const report = await migrateLegacyProductVideos(repository, uploadsDirectory())
+    res.json(report)
+  })
+
   app.get('/api/products', async (req, res) => {
     const wantsAll = req.query.all === 'true' || (req.query.publishStatus && req.query.publishStatus !== 'published')
     const authUser = wantsAll ? await optionalUserFromReq(req) : null
@@ -1968,15 +2242,12 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     }
 
     try {
-      const rawVideoUrl = String(req.body.videoUrl || req.body.driveLink || '').trim()
-      const requireDrive = req.body.requireDrive === 'true' || req.body.requireDrive === true
-      if (!videoFile && rawVideoUrl && isGoogleDriveUrl(rawVideoUrl) && !extractGoogleDriveId(rawVideoUrl)) {
-        return res.status(400).json({ message: 'Please paste a Google Drive file link (/file/d/...), not a Google Drive folder link.' })
-      }
-      const driveId = !videoFile && isGoogleDriveUrl(rawVideoUrl) ? extractGoogleDriveId(rawVideoUrl) : null
-      const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
+      const videoFile = req.files?.video?.[0]
+      const thumbnailFile = req.files?.thumbnail?.[0]
+      const logoFile = req.files?.logo?.[0]
+      const productId = id('prod')
 
-      const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos', { requireDrive }) : null
+      const videoMeta = await resolveProductDemoVideo({ productId, videoFile, body: req.body })
       const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
       const uploadedLogo = logoFile ? await uploadFile(logoFile, 'products/logos') : null
       const shotFiles = [...(req.files?.screenshots || []), ...(req.files?.gallery || [])]
@@ -1984,10 +2255,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         ? await Promise.all(shotFiles.map((f) => uploadFile(f, 'products/screenshots')))
         : []
 
-      const finalVideoUrl = uploadedVideo?.url || driveUrls?.previewUrl || rawVideoUrl || ''
-      const finalThumbnail = uploadedThumb?.url || uploadedVideo?.thumbnailUrl || driveUrls?.thumbnailUrl || String(req.body.thumbnailUrl || '').trim()
-      const mediaPublicId = uploadedVideo?.publicId || driveId || ''
-
+      const finalThumbnail = uploadedThumb?.url || String(req.body.thumbnailUrl || '').trim() || videoMeta.thumbnailUrl || ''
       const existingGalleryUrls = parseJsonSafely(req.body.gallery || req.body.screenshots, [])
       const combinedGallery = [...existingGalleryUrls, ...uploadedShots.map((s) => s.url)]
 
@@ -1995,7 +2263,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const parsedSeo = parseJsonSafely(req.body.seo, null)
 
       const product = await repository.createProduct({
-        id: id('prod'),
+        id: productId,
         name,
         slug: req.body.slug ? String(req.body.slug).trim() : undefined,
         subtitle: String(req.body.subtitle || req.body.tagline || '').trim(),
@@ -2033,9 +2301,18 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         productUrl: normalizeExternalUrl(req.body.productUrl),
         appStoreUrl: normalizeExternalUrl(req.body.appStoreUrl),
         playStoreUrl: normalizeExternalUrl(req.body.playStoreUrl),
-        videoUrl: finalVideoUrl,
+        videoUrl: videoMeta.videoUrl,
         thumbnail: finalThumbnail,
-        mediaPublicId,
+        mediaPublicId: videoMeta.mediaPublicId,
+        videoStorageProvider: videoMeta.videoStorageProvider,
+        driveFileId: videoMeta.driveFileId,
+        driveFileName: videoMeta.driveFileName,
+        driveMimeType: videoMeta.driveMimeType,
+        driveFileSize: videoMeta.driveFileSize,
+        driveResourceKey: videoMeta.driveResourceKey,
+        driveWebViewLink: videoMeta.driveWebViewLink,
+        videoStatus: videoMeta.videoStatus,
+        videoError: videoMeta.videoError,
         featured: req.body.featured === 'true' || req.body.featured === true,
         showOnHomepage: req.body.showOnHomepage === 'true' || req.body.showOnHomepage === true,
         showInMarketplace: req.body.showInMarketplace !== undefined ? (req.body.showInMarketplace === 'true' || req.body.showInMarketplace === true) : true,
@@ -2059,7 +2336,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       res.status(201).json({ product })
     } catch (err) {
       if (err.code === 'DUPLICATE_SLUG') return res.status(409).json({ message: err.message })
-      res.status(500).json({ message: err.message || 'Could not create product.' })
+      res.status(err.status || 500).json({ code: err.code, message: err.message || 'Could not create product.' })
     }
   })
 
@@ -2081,16 +2358,14 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const videoFile = req.files?.video?.[0]
       const thumbnailFile = req.files?.thumbnail?.[0]
       const logoFile = req.files?.logo?.[0]
-      const hasVideoUrlField = req.body.videoUrl !== undefined || req.body.driveLink !== undefined
-      const rawVideoUrl = String(req.body.videoUrl ?? req.body.driveLink ?? '').trim()
-      const requireDrive = req.body.requireDrive === 'true' || req.body.requireDrive === true
-      if (!videoFile && rawVideoUrl && isGoogleDriveUrl(rawVideoUrl) && !extractGoogleDriveId(rawVideoUrl)) {
-        return res.status(400).json({ message: 'Please paste a Google Drive file link (/file/d/...), not a Google Drive folder link.' })
-      }
-      const driveId = !videoFile && rawVideoUrl && isGoogleDriveUrl(rawVideoUrl) ? extractGoogleDriveId(rawVideoUrl) : null
-      const driveUrls = driveId ? buildGoogleDriveUrls(driveId) : null
 
-      const uploadedVideo = videoFile ? await uploadFile(videoFile, 'products/videos', { requireDrive }) : null
+      const videoMeta = await resolveProductDemoVideo({
+        productId: existing.id,
+        videoFile,
+        body: req.body,
+        existing,
+      })
+
       const uploadedThumb = thumbnailFile ? await uploadFile(thumbnailFile, 'products/thumbnails') : null
       const uploadedLogo = logoFile ? await uploadFile(logoFile, 'products/logos') : null
       const shotFiles = [...(req.files?.screenshots || []), ...(req.files?.gallery || [])]
@@ -2098,9 +2373,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         ? await Promise.all(shotFiles.map((f) => uploadFile(f, 'products/screenshots')))
         : []
 
-      const finalVideoUrl = uploadedVideo?.url || (hasVideoUrlField ? (driveUrls?.previewUrl || rawVideoUrl) : existing.videoUrl)
-      const finalThumbnail = uploadedThumb?.url || uploadedVideo?.thumbnailUrl || driveUrls?.thumbnailUrl || (req.body.thumbnailUrl !== undefined ? String(req.body.thumbnailUrl || '').trim() : existing.thumbnail)
-      const mediaPublicId = uploadedVideo?.publicId || driveId || existing.mediaPublicId
+      const finalThumbnail = uploadedThumb?.url || (req.body.thumbnailUrl !== undefined ? String(req.body.thumbnailUrl || '').trim() : existing.thumbnail) || videoMeta.thumbnailUrl || ''
 
       const hasGalleryField = req.body.gallery !== undefined || req.body.screenshots !== undefined
       const baseGallery = hasGalleryField
@@ -2155,9 +2428,18 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         productUrl: req.body.productUrl !== undefined ? normalizeExternalUrl(req.body.productUrl) : existing.productUrl,
         appStoreUrl: req.body.appStoreUrl !== undefined ? normalizeExternalUrl(req.body.appStoreUrl) : existing.appStoreUrl,
         playStoreUrl: req.body.playStoreUrl !== undefined ? normalizeExternalUrl(req.body.playStoreUrl) : existing.playStoreUrl,
-        videoUrl: finalVideoUrl,
+        videoUrl: videoMeta.videoUrl,
         thumbnail: finalThumbnail,
-        mediaPublicId,
+        mediaPublicId: videoMeta.mediaPublicId,
+        videoStorageProvider: videoMeta.videoStorageProvider,
+        driveFileId: videoMeta.driveFileId,
+        driveFileName: videoMeta.driveFileName,
+        driveMimeType: videoMeta.driveMimeType,
+        driveFileSize: videoMeta.driveFileSize,
+        driveResourceKey: videoMeta.driveResourceKey,
+        driveWebViewLink: videoMeta.driveWebViewLink,
+        videoStatus: videoMeta.videoStatus,
+        videoError: videoMeta.videoError,
         featured: req.body.featured !== undefined ? (req.body.featured === 'true' || req.body.featured === true) : existing.featured,
         showOnHomepage: req.body.showOnHomepage !== undefined ? (req.body.showOnHomepage === 'true' || req.body.showOnHomepage === true) : existing.showOnHomepage,
         showInMarketplace: req.body.showInMarketplace !== undefined ? (req.body.showInMarketplace === 'true' || req.body.showInMarketplace === true) : existing.showInMarketplace,
@@ -2178,7 +2460,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       res.json({ product: updated })
     } catch (err) {
       if (err.code === 'DUPLICATE_SLUG') return res.status(409).json({ message: err.message })
-      res.status(500).json({ message: err.message || 'Could not update product.' })
+      res.status(err.status || 500).json({ code: err.code, message: err.message || 'Could not update product.' })
     }
   })
 
@@ -2216,11 +2498,12 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       })
     }
 
-    if (existing.mediaPublicId) {
-      if (isGoogleDriveUrl(existing.videoUrl)) {
-        await deleteFromGoogleDrive(existing.mediaPublicId).catch(() => {})
+    const driveDeleteId = existing.driveFileId || existing.mediaPublicId
+    if (driveDeleteId) {
+      if (existing.videoStorageProvider === 'gdrive' || existing.driveFileId || isGoogleDriveUrl(existing.videoUrl)) {
+        await deleteFromGoogleDrive(driveDeleteId).catch(() => {})
       } else if (isCloudinaryConfigured() && (existing.videoUrl || '').includes('res.cloudinary.com')) {
-        await deleteFromCloudinary(existing.mediaPublicId, 'video').catch(() => {})
+        await deleteFromCloudinary(driveDeleteId, 'video').catch(() => {})
       }
     }
 

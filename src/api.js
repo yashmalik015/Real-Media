@@ -310,7 +310,9 @@ export const api = {
               const errJson = await res.json()
               errorMsg = errJson.message || errorMsg
             } catch { /* ignore JSON parse error */ }
-            throw new Error(errorMsg)
+            const err = new Error(errorMsg)
+            err.noRetry = res.status >= 400 && res.status < 500
+            throw err
           }
 
           const data = await res.json()
@@ -327,6 +329,9 @@ export const api = {
           }
         } catch (err) {
           lastError = err
+          if (err.noRetry) {
+            break
+          }
           retries--
           if (retries > 0) {
             await new Promise((r) => setTimeout(r, 1200))
@@ -516,7 +521,12 @@ export const api = {
   saveGoogleDriveConfig: (payload) => request('/api/storage/gdrive/config', { method: 'POST', body: payload }),
   clearGoogleDriveConfig: () => request('/api/storage/gdrive/config', { method: 'DELETE' }),
   getGoogleDriveAuthUrl: () => request('/api/storage/gdrive/auth-url'),
+  getDrivePickerConfig: () => request('/api/storage/gdrive/picker-config'),
+  validateDriveVideoLink: (url, resourceKey = '') =>
+    request('/api/storage/gdrive/validate-link', { method: 'POST', body: { url, resourceKey } }),
   testGoogleDriveConnection: () => request('/api/storage/gdrive/test', { method: 'POST' }),
+  getProductVideoAudit: () => request('/api/admin/products/video-audit'),
+  migrateProductVideos: () => request('/api/admin/products/migrate-videos', { method: 'POST' }),
 
   // ── AW Creative Agent Workspace (Local Agent Pairing + Gemini Orchestration) ──
   getWorkspaceCatalog: () => request('/api/workspace/catalog'),
@@ -544,17 +554,29 @@ export function isGoogleDriveUrl(url) {
   return lower.includes('drive.google.com') || lower.includes('docs.google.com')
 }
 
-export function extractGoogleDriveId(url) {
-  if (!url) return null
+export function extractGoogleDriveLinkInfo(url) {
+  if (!url) return { fileId: null, resourceKey: '' }
   const val = String(url).trim()
   if (/\/drive\/.*\/folders\//i.test(val) || /\/folders\/[a-zA-Z0-9_-]+/i.test(val)) {
-    return null
+    return { fileId: null, resourceKey: '' }
   }
+  let fileId = null
   const dMatch = val.match(/\/(?:file\/)?d\/([a-zA-Z0-9_-]{15,})/)
-  if (dMatch?.[1]) return dMatch[1]
-  const idMatch = val.match(/[?&]id=([a-zA-Z0-9_-]{15,})/)
-  if (idMatch?.[1]) return idMatch[1]
-  return null
+  if (dMatch?.[1]) fileId = dMatch[1]
+  else {
+    const idMatch = val.match(/[?&]id=([a-zA-Z0-9_-]{15,})/)
+    if (idMatch?.[1]) fileId = idMatch[1]
+  }
+  let resourceKey = ''
+  const rkMatch = val.match(/[?&]resourcekey=([^&#]+)/i)
+  if (rkMatch?.[1]) {
+    try { resourceKey = decodeURIComponent(rkMatch[1]) } catch { resourceKey = rkMatch[1] }
+  }
+  return { fileId, resourceKey }
+}
+
+export function extractGoogleDriveId(url) {
+  return extractGoogleDriveLinkInfo(url).fileId
 }
 
 export function getGoogleDrivePreviewUrl(url) {
@@ -571,12 +593,32 @@ function safeEncodeUri(raw) {
   return String(raw).replace(/[^%]+|%(?![0-9A-Fa-f]{2})/g, (seg) => encodeURI(seg))
 }
 
+export function getProductDemoVideoUrl(product) {
+  if (!product) return ''
+  if (product.videoStatus === 'missing_legacy') return ''
+  const idOrSlug = product.id || product.slug
+  if (product.driveFileId || product.videoStorageProvider === 'gdrive' || isGoogleDriveUrl(product.videoUrl)) {
+    if (idOrSlug) {
+      return `${API_BASE}/api/products/${encodeURIComponent(idOrSlug)}/demo-video/stream`
+    }
+    const driveId = product.driveFileId || extractGoogleDriveId(product.videoUrl)
+    return driveId ? `${API_BASE}/api/storage/gdrive/stream/${encodeURIComponent(driveId)}` : ''
+  }
+  if (product.videoStorageProvider === 'legacy_local' || String(product.videoUrl || '').startsWith('/uploads/')) {
+    return ''
+  }
+  return product.videoUrl ? mediaUrl(product.videoUrl) : ''
+}
+
 export function mediaUrl(url) {
   if (!url) return ''
   const str = String(url).trim()
   if (isGoogleDriveUrl(str)) {
-    const driveId = extractGoogleDriveId(str)
-    if (driveId) return `${API_BASE}/api/storage/gdrive/stream/${encodeURIComponent(driveId)}`
+    const { fileId, resourceKey } = extractGoogleDriveLinkInfo(str)
+    if (fileId) {
+      const rk = resourceKey ? `?resourceKey=${encodeURIComponent(resourceKey)}` : ''
+      return `${API_BASE}/api/storage/gdrive/stream/${encodeURIComponent(fileId)}${rk}`
+    }
   }
   if (str.startsWith('http')) return safeEncodeUri(str)
   let cleanUrl = str

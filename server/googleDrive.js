@@ -9,7 +9,23 @@ const OAUTH_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const OAUTH_USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo'
 
+export const PRODUCT_DEMO_VIDEOS_FOLDER = 'Products/Demo Videos'
+
 let runtimeDriveConfig = null
+
+function normalizeRootName(name) {
+  const clean = String(name || '').trim()
+  if (!clean || clean === 'AssetsWeber') return 'Assets Weber'
+  return clean
+}
+
+export function normalizeDriveFolderPath(folder = 'uploads') {
+  const raw = String(folder || '').trim()
+  if (!raw || raw === 'products/videos' || raw.toLowerCase() === 'products/demo videos') {
+    return raw.toLowerCase().startsWith('products') ? PRODUCT_DEMO_VIDEOS_FOLDER : (raw || 'uploads')
+  }
+  return raw
+}
 
 export function setDriveRuntimeConfig(cfg) {
   if (!cfg || typeof cfg !== 'object') {
@@ -21,8 +37,10 @@ export function setDriveRuntimeConfig(cfg) {
     clientSecret: String(cfg.clientSecret || '').trim(),
     refreshToken: String(cfg.refreshToken || '').trim(),
     folderId: String(cfg.folderId || '').trim(),
-    rootName: String(cfg.rootName || '').trim() || 'AssetsWeber',
+    rootName: normalizeRootName(cfg.rootName),
     connectedEmail: String(cfg.connectedEmail || '').trim(),
+    lastVerifiedAt: cfg.lastVerifiedAt || null,
+    lastError: String(cfg.lastError || '').trim(),
     updatedAt: cfg.updatedAt || null,
   }
 }
@@ -32,8 +50,10 @@ export function getDriveConfig() {
   const clientSecret = runtimeDriveConfig?.clientSecret || process.env.GOOGLE_DRIVE_CLIENT_SECRET || ''
   const refreshToken = runtimeDriveConfig?.refreshToken || process.env.GOOGLE_DRIVE_REFRESH_TOKEN || ''
   const folderId = runtimeDriveConfig?.folderId || process.env.GOOGLE_DRIVE_FOLDER_ID || ''
-  const rootName = runtimeDriveConfig?.rootName || process.env.GOOGLE_DRIVE_ROOT_NAME || 'AssetsWeber'
+  const rootName = normalizeRootName(runtimeDriveConfig?.rootName || process.env.GOOGLE_DRIVE_ROOT_NAME || 'Assets Weber')
   const connectedEmail = runtimeDriveConfig?.connectedEmail || ''
+  const lastVerifiedAt = runtimeDriveConfig?.lastVerifiedAt || null
+  const lastError = runtimeDriveConfig?.lastError || ''
 
   const fromEnv = Boolean(
     process.env.GOOGLE_DRIVE_CLIENT_ID &&
@@ -51,31 +71,37 @@ export function getDriveConfig() {
     clientSecret: String(clientSecret).trim(),
     refreshToken: String(refreshToken).trim(),
     folderId: String(folderId).trim(),
-    rootName: String(rootName).trim() || 'AssetsWeber',
+    rootName,
     connectedEmail: String(connectedEmail).trim(),
+    lastVerifiedAt,
+    lastError: String(lastError).trim(),
     source: fromDb ? 'admin' : (fromEnv ? 'env' : 'none'),
   }
 }
 
 export function getDrivePublicStatus() {
   const cfg = getDriveConfig()
+  const hasCredentials = Boolean(cfg.clientId && cfg.clientSecret && cfg.refreshToken)
+  const isHealthy = hasCredentials && !cfg.lastError
   return {
-    gdriveConfigured: Boolean(cfg.clientId && cfg.clientSecret && cfg.refreshToken),
+    gdriveConfigured: hasCredentials,
+    connectionState: !hasCredentials ? 'disconnected' : (cfg.lastError ? 'error' : 'connected'),
+    verified: isHealthy && Boolean(cfg.lastVerifiedAt),
     oauthReady: Boolean(cfg.clientId && cfg.clientSecret),
     hasClientId: Boolean(cfg.clientId),
     clientIdPreview: cfg.clientId ? `${cfg.clientId.slice(0, 12)}...${cfg.clientId.slice(-16)}` : '',
     hasClientSecret: Boolean(cfg.clientSecret),
     hasRefreshToken: Boolean(cfg.refreshToken),
     folderId: cfg.folderId || '',
-    rootName: cfg.rootName || 'AssetsWeber',
+    rootName: cfg.rootName || 'Assets Weber',
+    productVideosFolderPath: `${cfg.rootName || 'Assets Weber'} / Products / Demo Videos`,
     connectedEmail: cfg.connectedEmail || '',
+    lastVerifiedAt: cfg.lastVerifiedAt || null,
+    lastError: cfg.lastError || '',
     source: cfg.source,
   }
 }
 
-/**
- * Extract a Google Drive folder ID from a Drive folder URL or raw ID.
- */
 export function extractGoogleDriveFolderId(input = '') {
   const val = String(input || '').trim()
   if (!val) return ''
@@ -86,20 +112,41 @@ export function extractGoogleDriveFolderId(input = '') {
 }
 
 /**
- * Extract a Google Drive file ID from common Drive file URLs or return null.
- * Supports /file/d/<id>/..., /d/<id>/..., ?id=<id>. Ignores folder URLs.
+ * Extract Google Drive file ID and optional resourceKey from sharing URLs:
+ * - drive.google.com/file/d/FILE_ID/view?...
+ * - drive.google.com/open?id=FILE_ID&resourcekey=...
+ * - drive.google.com/uc?id=FILE_ID&export=...
  */
-export function extractGoogleDriveId(input = '') {
+export function extractGoogleDriveLinkInfo(input = '') {
   const val = String(input || '').trim()
-  if (!val) return null
+  if (!val) return { fileId: null, resourceKey: '' }
   if (/\/drive\/.*\/folders\//i.test(val) || /\/folders\/[a-zA-Z0-9_-]+/i.test(val)) {
-    return null
+    return { fileId: null, resourceKey: '' }
   }
+
+  let fileId = null
   const dMatch = val.match(/\/(?:file\/)?d\/([a-zA-Z0-9_-]{15,})/)
-  if (dMatch?.[1]) return dMatch[1]
-  const idMatch = val.match(/[?&]id=([a-zA-Z0-9_-]{15,})/)
-  if (idMatch?.[1]) return idMatch[1]
-  return null
+  if (dMatch?.[1]) {
+    fileId = dMatch[1]
+  } else {
+    const idMatch = val.match(/[?&]id=([a-zA-Z0-9_-]{15,})/)
+    if (idMatch?.[1]) fileId = idMatch[1]
+  }
+
+  let resourceKey = ''
+  try {
+    const parsed = new URL(val)
+    resourceKey = parsed.searchParams.get('resourcekey') || parsed.searchParams.get('resourceKey') || ''
+  } catch {
+    const rkMatch = val.match(/[?&]resourcekey=([^&#]+)/i)
+    if (rkMatch?.[1]) resourceKey = decodeURIComponent(rkMatch[1])
+  }
+
+  return { fileId, resourceKey: String(resourceKey || '').trim() }
+}
+
+export function extractGoogleDriveId(input = '') {
+  return extractGoogleDriveLinkInfo(input).fileId
 }
 
 export function isGoogleDriveUrl(url = '') {
@@ -107,13 +154,14 @@ export function isGoogleDriveUrl(url = '') {
   return val.includes('drive.google.com') || val.includes('docs.google.com')
 }
 
-export function buildGoogleDriveUrls(fileId) {
+export function buildGoogleDriveUrls(fileId, resourceKey = '') {
   if (!fileId) return { viewUrl: '', previewUrl: '', thumbnailUrl: '', downloadUrl: '' }
+  const rkParam = resourceKey ? `&resourcekey=${encodeURIComponent(resourceKey)}` : ''
   return {
-    viewUrl: `https://drive.google.com/file/d/${fileId}/view?usp=sharing`,
-    previewUrl: `https://drive.google.com/file/d/${fileId}/preview`,
-    thumbnailUrl: `https://drive.google.com/thumbnail?id=${fileId}&sz=w1280`,
-    downloadUrl: `https://drive.google.com/uc?export=download&id=${fileId}`,
+    viewUrl: `https://drive.google.com/file/d/${fileId}/view?usp=sharing${rkParam}`,
+    previewUrl: `https://drive.google.com/file/d/${fileId}/preview${resourceKey ? `?resourcekey=${encodeURIComponent(resourceKey)}` : ''}`,
+    thumbnailUrl: `https://drive.google.com/thumbnail?id=${fileId}&sz=w1280${rkParam}`,
+    downloadUrl: `https://drive.google.com/uc?export=download&id=${fileId}${rkParam}`,
   }
 }
 
@@ -186,7 +234,10 @@ export async function exchangeGoogleDriveAuthCode({ code, redirectUri }) {
 async function getAccessToken() {
   const cfg = getDriveConfig()
   if (!cfg.clientId || !cfg.clientSecret || !cfg.refreshToken) {
-    throw new Error('Google Drive OAuth2 credentials are not configured yet.')
+    const err = new Error('Google Drive OAuth2 credentials are not connected yet.')
+    err.status = 401
+    err.code = 'DRIVE_NOT_CONFIGURED'
+    throw err
   }
 
   const body = new URLSearchParams({
@@ -204,7 +255,23 @@ async function getAccessToken() {
 
   const data = await res.json().catch(() => ({}))
   if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description || data.error || `Failed to refresh Google Drive access token (${res.status})`)
+    const detail = data.error_description || data.error || `HTTP ${res.status}`
+    const isRevoked = data.error === 'invalid_grant' || res.status === 400 || res.status === 401
+    if (runtimeDriveConfig) {
+      runtimeDriveConfig.lastError = `Token refresh failed (${detail})`
+    }
+    const err = new Error(
+      isRevoked
+        ? 'Google Drive connection has expired or been revoked. Please reconnect Google Drive in Admin.'
+        : `Failed to refresh Google Drive access token (${detail})`
+    )
+    err.status = 401
+    err.code = 'DRIVE_AUTH_EXPIRED'
+    throw err
+  }
+
+  if (runtimeDriveConfig) {
+    runtimeDriveConfig.lastError = ''
   }
   return data.access_token
 }
@@ -217,7 +284,7 @@ async function findOrCreateFolder(accessToken, folderName, parentId) {
   }
 
   const searchRes = await fetch(
-    `${DRIVE_FILES_URL}?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1`,
+    `${DRIVE_FILES_URL}?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1&supportsAllDrives=true&includeItemsFromAllDrives=true`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   )
   if (searchRes.ok) {
@@ -232,7 +299,7 @@ async function findOrCreateFolder(accessToken, folderName, parentId) {
     mimeType: 'application/vnd.google-apps.folder',
     ...(parentId ? { parents: [parentId] } : {}),
   }
-  const createRes = await fetch(`${DRIVE_FILES_URL}?fields=id`, {
+  const createRes = await fetch(`${DRIVE_FILES_URL}?fields=id&supportsAllDrives=true`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -240,7 +307,7 @@ async function findOrCreateFolder(accessToken, folderName, parentId) {
     },
     body: JSON.stringify(createMeta),
   })
-  const created = await createRes.json()
+  const created = await createRes.json().catch(() => ({}))
   if (!createRes.ok || !created.id) {
     throw new Error(created.error?.message || `Failed to create Drive folder '${folderName}'`)
   }
@@ -249,35 +316,21 @@ async function findOrCreateFolder(accessToken, folderName, parentId) {
 
 async function ensureFolderHierarchy(accessToken, folderPath) {
   const cfg = getDriveConfig()
+  const normalized = normalizeDriveFolderPath(folderPath)
   let parentId = cfg.folderId || null
-  const segments = String(folderPath || '')
+  const segments = String(normalized || '')
     .split('/')
     .map((s) => s.trim())
     .filter(Boolean)
 
   if (!parentId) {
-    parentId = await findOrCreateFolder(accessToken, cfg.rootName || 'AssetsWeber', null)
+    parentId = await findOrCreateFolder(accessToken, cfg.rootName || 'Assets Weber', null)
   }
 
   for (const seg of segments) {
     parentId = await findOrCreateFolder(accessToken, seg, parentId)
   }
   return parentId
-}
-
-async function makeFilePublicReadable(accessToken, fileId) {
-  const res = await fetch(`${DRIVE_FILES_URL}/${fileId}/permissions`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ role: 'reader', type: 'anyone' }),
-  })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    console.warn(`[GoogleDrive] Could not set anyone-reader permission on ${fileId}:`, err.error?.message || res.status)
-  }
 }
 
 export async function verifyGoogleDriveConnection() {
@@ -287,27 +340,148 @@ export async function verifyGoogleDriveConnection() {
   })
   const about = await aboutRes.json().catch(() => ({}))
   if (!aboutRes.ok) {
-    throw new Error(about.error?.message || `Google Drive verification failed (${aboutRes.status})`)
+    const msg = about.error?.message || `Google Drive verification failed (${aboutRes.status})`
+    const err = new Error(msg)
+    err.status = aboutRes.status === 401 ? 401 : 400
+    err.code = aboutRes.status === 401 ? 'DRIVE_AUTH_EXPIRED' : 'DRIVE_VERIFY_FAILED'
+    throw err
   }
-  const folderId = await ensureFolderHierarchy(accessToken, 'products/videos')
+  const folderId = await ensureFolderHierarchy(accessToken, PRODUCT_DEMO_VIDEOS_FOLDER)
   return {
     ok: true,
     email: about.user?.emailAddress || getDriveConfig().connectedEmail || '',
     displayName: about.user?.displayName || '',
     folderId,
+    folderPath: `${getDriveConfig().rootName || 'Assets Weber'} / Products / Demo Videos`,
+  }
+}
+
+const VIDEO_EXT_MIME = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
+  '.avi': 'video/x-msvideo',
+}
+
+function isSupportedDriveVideo(mimeType = '', fileName = '') {
+  const lowerMime = String(mimeType || '').toLowerCase()
+  if (lowerMime.startsWith('video/')) return true
+  const ext = path.extname(String(fileName || '')).toLowerCase()
+  return Boolean(VIDEO_EXT_MIME[ext])
+}
+
+function buildDriveHeaders(accessToken, fileId, resourceKey = '', extra = {}) {
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    ...extra,
+  }
+  if (resourceKey && fileId) {
+    headers['X-Goog-Drive-Resource-Keys'] = `${fileId}/${resourceKey}`
+  }
+  return headers
+}
+
+/**
+ * Inspect and verify that a Google Drive file exists, is accessible to the connected
+ * account, can be downloaded, and is a valid video asset.
+ */
+export async function getDriveVideoMetadata(fileId, resourceKey = '') {
+  if (!/^[a-zA-Z0-9_-]{10,120}$/.test(String(fileId || ''))) {
+    const err = new Error('Invalid Google Drive file ID.')
+    err.status = 400
+    err.code = 'INVALID_DRIVE_FILE_ID'
+    throw err
+  }
+
+  const cfg = getDriveConfig()
+  const accessToken = await getAccessToken()
+  const fields = 'id,name,mimeType,size,trashed,capabilities(canDownload),videoMediaMetadata,thumbnailLink,webViewLink,resourceKey'
+  const res = await fetch(
+    `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?fields=${encodeURIComponent(fields)}&supportsAllDrives=true`,
+    { headers: buildDriveHeaders(accessToken, fileId, resourceKey) }
+  )
+  const data = await res.json().catch(() => ({}))
+
+  if (!res.ok) {
+    const apiMsg = data?.error?.message || `HTTP ${res.status}`
+    if (res.status === 401) {
+      const err = new Error('Google Drive authorization expired or revoked. Please reconnect Google Drive.')
+      err.status = 401
+      err.code = 'DRIVE_AUTH_EXPIRED'
+      throw err
+    }
+    if (res.status === 403) {
+      const acctHint = cfg.connectedEmail ? ` (${cfg.connectedEmail})` : ''
+      const err = new Error(
+        `Insufficient Drive permissions for this file${acctHint}. Share the video with your connected Google account or select it using Google Drive Picker.`
+      )
+      err.status = 403
+      err.code = 'DRIVE_PERMISSION_DENIED'
+      throw err
+    }
+    if (res.status === 404) {
+      const acctHint = cfg.connectedEmail ? ` (${cfg.connectedEmail})` : ''
+      const err = new Error(
+        `Google Drive file not found or not accessible to the connected app${acctHint}. With narrow drive.file scope, pick the file via Google Drive Picker or upload it directly here.`
+      )
+      err.status = 404
+      err.code = 'DRIVE_FILE_NOT_FOUND'
+      throw err
+    }
+    const err = new Error(`Google Drive metadata check failed: ${apiMsg}`)
+    err.status = res.status >= 400 ? res.status : 502
+    err.code = 'DRIVE_METADATA_FAILED'
+    throw err
+  }
+
+  if (data.trashed) {
+    const err = new Error('This Google Drive file is in the Trash and cannot be streamed.')
+    err.status = 404
+    err.code = 'DRIVE_FILE_TRASHED'
+    throw err
+  }
+  if (data.capabilities?.canDownload === false) {
+    const err = new Error('Download/streaming is disabled on this Google Drive file.')
+    err.status = 403
+    err.code = 'DRIVE_PERMISSION_DENIED'
+    throw err
+  }
+  if (!isSupportedDriveVideo(data.mimeType, data.name)) {
+    const err = new Error(`Unsupported file type "${data.mimeType || data.name}". Please select a video file (MP4, WebM, MOV, MKV).`)
+    err.status = 422
+    err.code = 'INVALID_VIDEO_TYPE'
+    throw err
+  }
+
+  const effectiveRk = data.resourceKey || resourceKey || ''
+  const urls = buildGoogleDriveUrls(data.id, effectiveRk)
+  return {
+    fileId: data.id,
+    fileName: data.name || `drive-${data.id}.mp4`,
+    mimeType: data.mimeType === 'application/octet-stream'
+      ? (VIDEO_EXT_MIME[path.extname(String(data.name || '')).toLowerCase()] || 'video/mp4')
+      : (data.mimeType || 'video/mp4'),
+    size: Number(data.size) || 0,
+    resourceKey: effectiveRk,
+    webViewLink: data.webViewLink || urls.viewUrl,
+    thumbnailUrl: data.thumbnailLink || urls.thumbnailUrl,
+    videoMediaMetadata: data.videoMediaMetadata || null,
   }
 }
 
 /**
- * Upload a local file or Buffer to Google Drive using resumable upload (supports large videos up to 3GB).
- * Automatically sets public link read permission and returns canonical Drive URLs.
+ * Upload a local file or Buffer to Google Drive using resumable chunked upload (API v3).
+ * Returns confirmed Drive file ID and metadata.
  */
-export async function uploadToGoogleDrive(file, folder = 'uploads') {
+export async function uploadToGoogleDrive(file, folder = PRODUCT_DEMO_VIDEOS_FOLDER) {
   const accessToken = await getAccessToken()
   const parentId = await ensureFolderHierarchy(accessToken, folder)
 
-  const originalName = file.originalname || (file.path ? path.basename(file.path) : `upload-${Date.now()}`)
-  const mimeType = file.mimetype || 'application/octet-stream'
+  const rawName = path.basename(String(file.originalname || (file.path ? path.basename(file.path) : `upload-${Date.now()}`)))
+  const safeName = rawName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim() || `video-${Date.now()}.mp4`
+  const mimeType = file.mimetype || VIDEO_EXT_MIME[path.extname(safeName).toLowerCase()] || 'application/octet-stream'
   const isVideo = mimeType.startsWith('video/')
 
   let totalSize = file.size
@@ -318,20 +492,23 @@ export async function uploadToGoogleDrive(file, folder = 'uploads') {
   }
 
   const metadata = {
-    name: originalName,
+    name: safeName,
     ...(parentId ? { parents: [parentId] } : {}),
   }
 
-  const initRes = await fetch(`${DRIVE_UPLOAD_URL}?uploadType=resumable&fields=id,name,mimeType,size`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Type': mimeType,
-      ...(totalSize ? { 'X-Upload-Content-Length': String(totalSize) } : {}),
-    },
-    body: JSON.stringify(metadata),
-  })
+  const initRes = await fetch(
+    `${DRIVE_UPLOAD_URL}?uploadType=resumable&supportsAllDrives=true&fields=id,name,mimeType,size,webViewLink,thumbnailLink,resourceKey`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': mimeType,
+        ...(totalSize ? { 'X-Upload-Content-Length': String(totalSize) } : {}),
+      },
+      body: JSON.stringify(metadata),
+    }
+  )
 
   if (!initRes.ok) {
     const errText = await initRes.text()
@@ -343,7 +520,7 @@ export async function uploadToGoogleDrive(file, folder = 'uploads') {
     throw new Error('Google Drive did not return a resumable upload location header.')
   }
 
-  const chunkSize = 8 * 1024 * 1024 // multiple of 256 KiB required by Drive resumable API
+  const chunkSize = 8 * 1024 * 1024 // 8 MiB (multiple of 256 KiB required by Drive resumable API)
   let uploadedFile = null
 
   if (file.buffer) {
@@ -356,7 +533,7 @@ export async function uploadToGoogleDrive(file, folder = 'uploads') {
       body: file.buffer,
     })
     if (!putRes.ok) {
-      throw new Error(`Google Drive buffer upload failed (${putRes.status}): ${await putRes.text()}`)
+      throw new Error(`Google Drive upload failed (${putRes.status}): ${await putRes.text()}`)
     }
     uploadedFile = await putRes.json()
   } else if (file.path && fs.existsSync(file.path)) {
@@ -371,16 +548,38 @@ export async function uploadToGoogleDrive(file, folder = 'uploads') {
         const buf = Buffer.allocUnsafe(length)
         await fd.read(buf, 0, length, offset)
 
-        const chunkRes = await fetch(uploadSessionUri, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': mimeType,
-            'Content-Length': String(length),
-            'Content-Range': `bytes ${offset}-${end - 1}/${size}`,
-          },
-          body: buf,
-        })
+        let chunkRes = null
+        let lastChunkErr = null
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            chunkRes = await fetch(uploadSessionUri, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': mimeType,
+                'Content-Length': String(length),
+                'Content-Range': `bytes ${offset}-${end - 1}/${size}`,
+              },
+              body: buf,
+            })
+            if (chunkRes.status === 308 || chunkRes.ok) {
+              break
+            }
+            if (chunkRes.status >= 500 && attempt < 2) {
+              await new Promise((r) => setTimeout(r, 600 * (attempt + 1)))
+              continue
+            }
+            break
+          } catch (netErr) {
+            lastChunkErr = netErr
+            if (attempt < 2) {
+              await new Promise((r) => setTimeout(r, 600 * (attempt + 1)))
+            }
+          }
+        }
 
+        if (!chunkRes) {
+          throw new Error(`Google Drive chunk upload failed: ${lastChunkErr?.message || 'Network error'}`)
+        }
         if (chunkRes.status === 308) {
           offset = end
           continue
@@ -399,64 +598,211 @@ export async function uploadToGoogleDrive(file, folder = 'uploads') {
   }
 
   if (!uploadedFile?.id) {
-    throw new Error('Google Drive upload completed but no file ID was returned.')
+    throw new Error('Google Drive upload completed without a confirmed file ID.')
   }
 
-  await makeFilePublicReadable(accessToken, uploadedFile.id)
-  const urls = buildGoogleDriveUrls(uploadedFile.id)
+  const rk = uploadedFile.resourceKey || ''
+  const urls = buildGoogleDriveUrls(uploadedFile.id, rk)
+  const confirmedSize = Number(uploadedFile.size) || Number(totalSize) || 0
+  const confirmedMime = uploadedFile.mimeType || mimeType
 
   return {
     fileId: uploadedFile.id,
     publicId: uploadedFile.id,
-    filename: uploadedFile.name || originalName,
-    url: urls.previewUrl,
-    viewUrl: urls.viewUrl,
-    thumbnailUrl: urls.thumbnailUrl,
+    filename: uploadedFile.name || safeName,
+    mimeType: confirmedMime,
+    size: confirmedSize,
+    resourceKey: rk,
+    url: urls.viewUrl,
+    viewUrl: uploadedFile.webViewLink || urls.viewUrl,
+    thumbnailUrl: uploadedFile.thumbnailLink || urls.thumbnailUrl,
     mediaType: isVideo ? 'video' : 'image',
   }
 }
 
-export async function streamGoogleDriveFile(fileId, rangeHeader = '') {
+export function parseByteRange(rangeHeader, totalSize = null) {
+  if (!rangeHeader) return { valid: true, hasRange: false }
+  const raw = String(rangeHeader).trim()
+  const match = raw.match(/^bytes=(\d*)-(\d*)$/i)
+  if (!match || (match[1] === '' && match[2] === '')) {
+    return { valid: false, hasRange: true }
+  }
+
+  let start = match[1] === '' ? null : Number(match[1])
+  let end = match[2] === '' ? null : Number(match[2])
+
+  if ((start !== null && !Number.isFinite(start)) || (end !== null && !Number.isFinite(end))) {
+    return { valid: false, hasRange: true }
+  }
+
+  if (totalSize !== null && Number.isFinite(totalSize) && totalSize >= 0) {
+    if (totalSize === 0) return { valid: false, hasRange: true }
+    if (start === null) {
+      // Suffix-byte-range: bytes=-N
+      const suffix = end
+      if (suffix <= 0) return { valid: false, hasRange: true }
+      start = Math.max(totalSize - suffix, 0)
+      end = totalSize - 1
+    } else {
+      if (end === null || end >= totalSize) end = totalSize - 1
+      if (start >= totalSize || start > end) {
+        return { valid: false, hasRange: true }
+      }
+    }
+    return {
+      valid: true,
+      hasRange: true,
+      start,
+      end,
+      normalizedHeader: `bytes=${start}-${end}`,
+    }
+  }
+
+  if (start !== null && end !== null && start > end) {
+    return { valid: false, hasRange: true }
+  }
+
+  return {
+    valid: true,
+    hasRange: true,
+    start,
+    end,
+    normalizedHeader: raw,
+  }
+}
+
+/**
+ * Stream a file from Google Drive API v3 using connected OAuth authorization,
+ * supporting GET, HEAD, 200, 206 Partial Content, and 416 Range Not Satisfiable.
+ */
+export async function streamGoogleDriveFile(fileId, rangeOrOptions = '') {
+  const opts = typeof rangeOrOptions === 'string'
+    ? { rangeHeader: rangeOrOptions, method: 'GET', resourceKey: '', signal: undefined }
+    : (rangeOrOptions || {})
+
+  const rangeHeader = String(opts.rangeHeader || '').trim()
+  const method = String(opts.method || 'GET').toUpperCase()
+  const resourceKey = String(opts.resourceKey || '').trim()
+  const signal = opts.signal
+
   if (!/^[a-zA-Z0-9_-]{10,120}$/.test(String(fileId || ''))) {
     const err = new Error('Invalid Google Drive file ID.')
     err.status = 400
+    err.code = 'INVALID_DRIVE_FILE_ID'
     throw err
   }
 
-  let upstream = null
-  const cfg = getDriveConfig()
-
-  if (cfg.clientId && cfg.clientSecret && cfg.refreshToken) {
-    const accessToken = await getAccessToken()
-    const headers = { Authorization: `Bearer ${accessToken}` }
-    if (rangeHeader) headers.Range = rangeHeader
-    upstream = await fetch(`${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`, {
-      headers,
-    })
-  } else {
-    const headers = {}
-    if (rangeHeader) headers.Range = rangeHeader
-    upstream = await fetch(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`, {
-      headers,
-    })
+  const parsedSyntax = parseByteRange(rangeHeader)
+  if (!parsedSyntax.valid) {
+    return {
+      status: 416,
+      headers: {
+        'Content-Range': 'bytes */*',
+        'Accept-Ranges': 'bytes',
+      },
+      stream: null,
+    }
   }
 
-  if (!upstream || (!upstream.ok && upstream.status !== 206)) {
-    const status = upstream?.status || 502
+  const accessToken = await getAccessToken()
+
+  if (method === 'HEAD') {
+    const meta = await getDriveVideoMetadata(fileId, resourceKey)
+    const total = meta.size || 0
+    if (rangeHeader) {
+      const resolved = parseByteRange(rangeHeader, total)
+      if (!resolved.valid) {
+        return {
+          status: 416,
+          headers: {
+            'Content-Range': `bytes */${total}`,
+            'Accept-Ranges': 'bytes',
+          },
+          stream: null,
+        }
+      }
+      const chunkLen = resolved.end - resolved.start + 1
+      return {
+        status: 206,
+        headers: {
+          'Content-Type': meta.mimeType || 'video/mp4',
+          'Content-Length': String(chunkLen),
+          'Content-Range': `bytes ${resolved.start}-${resolved.end}/${total}`,
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'private, max-age=300',
+        },
+        stream: null,
+      }
+    }
+    return {
+      status: 200,
+      headers: {
+        'Content-Type': meta.mimeType || 'video/mp4',
+        ...(total > 0 ? { 'Content-Length': String(total) } : {}),
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'private, max-age=300',
+      },
+      stream: null,
+    }
+  }
+
+  const upstreamHeaders = buildDriveHeaders(accessToken, fileId, resourceKey, {
+    ...(rangeHeader ? { Range: rangeHeader } : {}),
+  })
+
+  const upstream = await fetch(
+    `${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+    { headers: upstreamHeaders, signal }
+  )
+
+  if (upstream.status === 416) {
+    return {
+      status: 416,
+      headers: {
+        'Content-Range': upstream.headers.get('content-range') || 'bytes */*',
+        'Accept-Ranges': 'bytes',
+      },
+      stream: null,
+    }
+  }
+
+  if (!upstream.ok && upstream.status !== 206) {
+    const status = upstream.status
+    if (status === 401) {
+      const err = new Error('Google Drive authorization expired. Reconnect Google Drive in Admin.')
+      err.status = 401
+      err.code = 'DRIVE_AUTH_EXPIRED'
+      throw err
+    }
+    if (status === 403) {
+      const err = new Error('Insufficient permissions to stream this Google Drive video.')
+      err.status = 403
+      err.code = 'DRIVE_PERMISSION_DENIED'
+      throw err
+    }
+    if (status === 404) {
+      const err = new Error('Video file not found in connected Google Drive.')
+      err.status = 404
+      err.code = 'DRIVE_FILE_NOT_FOUND'
+      throw err
+    }
     const err = new Error(`Google Drive stream returned HTTP ${status}`)
-    err.status = status
+    err.status = status >= 400 ? status : 502
+    err.code = 'DRIVE_STREAM_FAILED'
     throw err
   }
 
-  const contentType = upstream.headers.get('content-type') || 'video/mp4'
+  const rawType = upstream.headers.get('content-type') || 'video/mp4'
+  const contentType = rawType === 'application/octet-stream' ? 'video/mp4' : rawType
+
   return {
     status: upstream.status,
     headers: {
-      'Content-Type': contentType === 'application/octet-stream' ? 'video/mp4' : contentType,
+      'Content-Type': contentType,
       ...(upstream.headers.get('content-length') ? { 'Content-Length': upstream.headers.get('content-length') } : {}),
       ...(upstream.headers.get('content-range') ? { 'Content-Range': upstream.headers.get('content-range') } : {}),
       'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': 'private, max-age=300',
     },
     stream: upstream.body ? Readable.fromWeb(upstream.body) : null,
   }
@@ -466,16 +812,13 @@ export async function deleteFromGoogleDrive(fileId) {
   if (!fileId || !isGoogleDriveConfigured()) return { result: 'skipped' }
   try {
     const accessToken = await getAccessToken()
-    const res = await fetch(`${DRIVE_FILES_URL}/${fileId}`, {
+    const res = await fetch(`${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}?supportsAllDrives=true`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${accessToken}` },
     })
-    if (res.status === 204 || res.ok) {
-      return { result: 'ok' }
-    }
-    return { result: 'error', status: res.status }
+    return { result: res.ok ? 'ok' : `http_${res.status}` }
   } catch (err) {
-    console.warn(`[GoogleDrive Delete Warning] ${fileId}:`, err.message)
-    return { result: 'error', error: err.message }
+    console.warn('[GoogleDrive Delete Warning]:', err.message)
+    return { result: 'error', message: err.message }
   }
 }

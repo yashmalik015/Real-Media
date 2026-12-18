@@ -1,6 +1,6 @@
 import { lazy, useState } from 'react';
 import { ArrowUpRight, ExternalLink, Globe, Play, Smartphone } from 'lucide-react';
-import { mediaUrl } from '../../api.js';
+import { getProductDemoVideoUrl } from '../../api.js';
 import { FuturisticVideoPlayer } from '../ui/FuturisticVideoPlayer.jsx';
 import { MagneticButton, TechnicalTag } from './AWPrimitives.jsx';
 import { ScrollShowcaseShell } from './ScrollShowcaseShell.jsx';
@@ -151,7 +151,7 @@ export function SoftwareProductsSection({ products = [], onOpenProductsPage }) {
               )}
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {active.videoUrl && (
+                {getProductDemoVideoUrl(active) && (
                   <button
                     type="button"
                     onClick={() => setVideoItem(active)}
@@ -315,7 +315,7 @@ export function SoftwareProductsSection({ products = [], onOpenProductsPage }) {
             </div>
             <div style={{ aspectRatio: '16 / 9', backgroundColor: '#000' }}>
               <FuturisticVideoPlayer
-                src={mediaUrl(videoItem.videoUrl || '')}
+                src={getProductDemoVideoUrl(videoItem)}
                 title={videoItem.name}
                 autoPlay
               />
