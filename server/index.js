@@ -1179,11 +1179,34 @@ app.use((err, _req, res, next) => {
 
 async function startServer() {
   const server = http.createServer(app)
-  const io = new SocketIOServer(server, { cors: { origin: '*' } })
-  
+  const io = new SocketIOServer(server, { cors: { origin: ALLOWED_ORIGINS, credentials: true } })
+
+  io.use(async (socket, next) => {
+    try {
+      const authHeader = String(socket.handshake.headers?.authorization || '')
+      const rawToken = socket.handshake.auth?.token || (authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '')
+      if (!rawToken || !JWT_SECRET) {
+        socket.user = null
+        return next()
+      }
+      const payload = jwt.verify(rawToken, JWT_SECRET)
+      const user = repository ? await repository.findUserById(payload.sub) : null
+      socket.user = user || (payload?.sub ? { id: payload.sub, role: payload.role } : null)
+      return next()
+    } catch {
+      socket.user = null
+      return next()
+    }
+  })
+
   io.on('connection', (socket) => {
-    console.log('Client connected:', socket.id)
-    socket.on('disconnect', () => console.log('Client disconnected:', socket.id))
+    if (socket.user?.id) {
+      socket.join(`user:${socket.user.id}`)
+      if (socket.user.role === 'team') {
+        socket.join('role:team')
+      }
+    }
+    socket.on('disconnect', () => {})
   })
 
   try {

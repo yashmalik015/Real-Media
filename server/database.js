@@ -132,6 +132,8 @@ export async function createDatabase() {
     skills.createIndex({ category: 1 }),
     // Client Chat Index
     clientChatMessages.createIndex({ user_id: 1, created_at: 1 }),
+    clientChatMessages.createIndex({ user_id: 1, sender_role: 1, read_by_admin: 1 }),
+    clientChatMessages.createIndex({ user_id: 1, sender_role: 1, read_by_client: 1 }),
     // Products & Categories Index
     products.createIndex({ division: 1, display_order: 1, created_at: -1 }),
     products.createIndex({ slug: 1 }, { sparse: true }),
@@ -950,13 +952,17 @@ function makeRepository(client, collections) {
       return list.map(clientChatRow)
     },
     addClientChatMessage: async (msg) => {
+      const senderRole = msg.senderRole || 'client'
+      const readByClient = msg.readByClient !== undefined ? Boolean(msg.readByClient) : (senderRole === 'client')
+      const readByAdmin = msg.readByAdmin !== undefined ? Boolean(msg.readByAdmin) : (senderRole !== 'client')
       const payload = {
         ...msg,
         _id: msg.id,
         user_id: msg.userId,
+        recipient_id: msg.recipientId || (senderRole === 'client' ? 'team' : msg.userId),
         sender_id: msg.senderId,
         sender_name: msg.senderName,
-        sender_role: msg.senderRole || 'client',
+        sender_role: senderRole,
         text: msg.text || '',
         file_url: msg.fileUrl || null,
         file_name: msg.fileName || null,
@@ -964,14 +970,126 @@ function makeRepository(client, collections) {
         audio_url: msg.audioUrl || null,
         is_voice: Boolean(msg.isVoice),
         voice_duration: msg.voiceDuration || null,
-        read: Boolean(msg.read),
+        read: senderRole === 'client' ? readByAdmin : readByClient,
+        read_by_client: readByClient,
+        read_by_admin: readByAdmin,
         created_at: msg.createdAt || now(),
       }
       await clientChatMessages.insertOne(payload)
       return clientChatRow(await clientChatMessages.findOne({ id: msg.id }))
     },
-    markClientChatRead: async (userId) => {
-      await clientChatMessages.updateMany({ user_id: userId, sender_role: { $ne: 'client' } }, { $set: { read: true } })
+    markClientChatRead: async (userId, viewerRole = 'client') => {
+      if (!userId) return 0
+      if (viewerRole === 'team') {
+        const res = await clientChatMessages.updateMany(
+          { user_id: userId, sender_role: 'client', read_by_admin: { $ne: true } },
+          { $set: { read_by_admin: true, read_at_admin: now() } }
+        )
+        return Number(res?.modifiedCount || 0)
+      }
+      const res = await clientChatMessages.updateMany(
+        { user_id: userId, sender_role: { $ne: 'client' }, $or: [{ read_by_client: { $ne: true } }, { read: { $ne: true } }] },
+        { $set: { read_by_client: true, read: true, read_at_client: now() } }
+      )
+      return Number(res?.modifiedCount || 0)
+    },
+    getClientChatUnreadCount: async (user) => {
+      if (!user) return 0
+      if (user.role === 'team') {
+        return clientChatMessages.countDocuments({ sender_role: 'client', read_by_admin: { $ne: true } })
+      }
+      return clientChatMessages.countDocuments({
+        user_id: user.id,
+        sender_role: { $ne: 'client' },
+        read_by_client: { $ne: true },
+      })
+    },
+    getClientChatThreads: async ({ search = '', filter = 'all', includeEmpty = false } = {}) => {
+      const [allMsgsRaw, allUsersRaw] = await Promise.all([
+        clientChatMessages.find().sort({ created_at: 1 }).toArray(),
+        users.find().toArray(),
+      ])
+      const usersById = new Map()
+      for (const u of allUsersRaw) {
+        const mapped = userRow(u)
+        if (mapped?.id) usersById.set(mapped.id, mapped)
+      }
+
+      const grouped = new Map()
+      for (const rawMsg of allMsgsRaw) {
+        const m = clientChatRow(rawMsg)
+        if (!m?.userId) continue
+        if (!grouped.has(m.userId)) grouped.set(m.userId, [])
+        grouped.get(m.userId).push(m)
+      }
+
+      if (includeEmpty) {
+        for (const u of allUsersRaw) {
+          const mapped = userRow(u)
+          if (mapped?.id && mapped.role !== 'team' && !grouped.has(mapped.id)) {
+            grouped.set(mapped.id, [])
+          }
+        }
+      }
+
+      const threads = []
+      let unreadTotal = 0
+
+      for (const [uidKey, msgs] of grouped.entries()) {
+        const uInfo = usersById.get(uidKey) || {}
+        const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null
+        const unreadAdminCount = msgs.filter((m) => m.senderRole === 'client' && !m.readByAdmin).length
+        const unreadClientCount = msgs.filter((m) => m.senderRole !== 'client' && !m.readByClient).length
+        unreadTotal += unreadAdminCount
+
+        const thread = {
+          userId: uidKey,
+          name: uInfo.name || msgs.find((m) => m.senderRole === 'client')?.senderName || 'Client User',
+          email: uInfo.email || '',
+          phone: uInfo.phone || '',
+          avatar: uInfo.avatar || null,
+          role: uInfo.role || 'client',
+          clientStatus: uInfo.clientStatus || 'Active',
+          lastMessage: lastMsg
+            ? {
+                id: lastMsg.id,
+                text: lastMsg.text || (lastMsg.fileName ? `Attachment: ${lastMsg.fileName}` : ''),
+                senderRole: lastMsg.senderRole,
+                senderName: lastMsg.senderName,
+                fileUrl: lastMsg.fileUrl,
+                fileName: lastMsg.fileName,
+                createdAt: lastMsg.createdAt,
+              }
+            : null,
+          lastMessageAt: lastMsg?.createdAt || uInfo.createdAt || null,
+          totalMessages: msgs.length,
+          unreadAdminCount,
+          unreadClientCount,
+        }
+        threads.push(thread)
+      }
+
+      threads.sort((a, b) => {
+        if (b.unreadAdminCount !== a.unreadAdminCount && (!a.lastMessageAt || !b.lastMessageAt)) {
+          return b.unreadAdminCount - a.unreadAdminCount
+        }
+        const tA = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0
+        const tB = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0
+        return tB - tA
+      })
+
+      const q = String(search || '').trim().toLowerCase()
+      const filtered = threads.filter((t) => {
+        if (filter === 'unread' && t.unreadAdminCount === 0) return false
+        if (filter === 'read' && t.unreadAdminCount > 0) return false
+        if (q) {
+          const hay = `${t.name} ${t.email} ${t.phone} ${t.lastMessage?.text || ''}`.toLowerCase()
+          if (!hay.includes(q)) return false
+        }
+        return true
+      })
+
+      return { threads: filtered, allCount: threads.length, unreadTotal }
     },
 
     // ── Settings (V2) ──
@@ -3067,12 +3185,20 @@ function teamChatRow(doc) {
 
 function clientChatRow(doc) {
   if (!doc) return null
+  const senderRole = doc.sender_role || doc.senderRole || 'client'
+  const readByClient = doc.read_by_client !== undefined
+    ? Boolean(doc.read_by_client)
+    : (senderRole === 'client' ? true : Boolean(doc.read))
+  const readByAdmin = doc.read_by_admin !== undefined
+    ? Boolean(doc.read_by_admin)
+    : (senderRole !== 'client')
   return {
     id: doc.id || doc._id,
     userId: doc.user_id || doc.userId,
+    recipientId: doc.recipient_id || doc.recipientId || (senderRole === 'client' ? 'team' : (doc.user_id || doc.userId)),
     senderId: doc.sender_id || doc.senderId,
     senderName: doc.sender_name || doc.senderName,
-    senderRole: doc.sender_role || doc.senderRole || 'client',
+    senderRole,
     text: doc.text || '',
     fileUrl: doc.file_url || doc.fileUrl || null,
     fileName: doc.file_name || doc.fileName || null,
@@ -3080,7 +3206,9 @@ function clientChatRow(doc) {
     audioUrl: doc.audio_url || doc.audioUrl || null,
     isVoice: Boolean(doc.is_voice || doc.isVoice),
     voiceDuration: doc.voice_duration || doc.voiceDuration || null,
-    read: Boolean(doc.read),
+    read: senderRole === 'client' ? readByAdmin : readByClient,
+    readByClient,
+    readByAdmin,
     createdAt: doc.created_at || doc.createdAt || null,
   }
 }

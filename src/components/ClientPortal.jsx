@@ -6,7 +6,7 @@ import {
   Clock, Layers, User, ShoppingBag,
 } from 'lucide-react';
 import { io } from 'socket.io-client';
-import { api, mediaUrl } from '../api.js';
+import { api, getToken, mediaUrl } from '../api.js';
 import { ArchitecturalCard, MagneticButton, TechnicalTag } from './aw/AWPrimitives.jsx';
 import { formatInrFromPaise } from '../../shared/pricingCalculator.js';
 import { loadRazorpaySdk } from '../utils/commerceHelpers.js';
@@ -41,6 +41,7 @@ export function ClientPortal({
 
   // Real-time Chat state
   const [chatMessages, setChatMessages] = useState([]);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [chatInput, setChatInput] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -50,6 +51,11 @@ export function ClientPortal({
   const recordingTimerRef = useRef(null);
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
+  const activeTabRef = useRef(activeTab);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
 
   // Profile avatar
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -82,10 +88,11 @@ export function ClientPortal({
     }
   }, []);
 
-  const loadChat = useCallback(async () => {
+  const loadChat = useCallback(async ({ markRead = false } = {}) => {
     try {
-      const res = await api.getClientChat();
+      const res = await api.getClientChat('', { markRead });
       setChatMessages(res?.messages || []);
+      setUnreadChatCount(Number(res?.unreadCount || 0));
     } catch {
       // ignore initial chat error
     }
@@ -94,27 +101,52 @@ export function ClientPortal({
   useEffect(() => {
     const t = setTimeout(() => {
       loadAll();
-      loadChat();
+      loadChat({ markRead: activeTabRef.current === 'chat' });
     }, 0);
     return () => clearTimeout(t);
   }, [loadAll, loadChat]);
 
   useEffect(() => {
-    const socket = io(window.location.origin);
+    if (!user?.id) return undefined;
+    const token = getToken();
+    const socket = io(window.location.origin, {
+      auth: token ? { token } : undefined,
+    });
     socket.on('clientChatMessage', (msg) => {
+      if (!msg || msg.userId !== user.id) return;
       setChatMessages((prev) => {
         if (prev.some((m) => m.id === msg.id)) return prev;
         return [...prev, msg];
       });
+      if (msg.senderRole !== 'client') {
+        if (activeTabRef.current === 'chat') {
+          api.markClientChatRead().catch(() => {});
+          setUnreadChatCount(0);
+        } else {
+          setUnreadChatCount((c) => c + 1);
+        }
+      }
+    });
+    socket.on('clientChatRead', (evt) => {
+      if (evt?.userId === user.id && evt.readerRole !== 'team') {
+        setUnreadChatCount(0);
+      }
     });
     return () => socket.disconnect();
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     if (activeTab === 'chat') {
       chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const t = setTimeout(() => {
+        api.markClientChatRead()
+          .then((r) => setUnreadChatCount(Number(r?.unreadCount || 0)))
+          .catch(() => {});
+      }, 0);
+      return () => clearTimeout(t);
     }
-  }, [chatMessages, activeTab]);
+    return undefined;
+  }, [chatMessages.length, activeTab]);
 
   const loadRazorpay = () =>
     new Promise((resolve) => {
@@ -194,7 +226,10 @@ export function ClientPortal({
     if (!chatInput.trim()) return;
     setSendingMsg(true);
     try {
-      await api.sendClientChatMessage({ text: chatInput.trim() });
+      const res = await api.sendClientChatMessage({ text: chatInput.trim() });
+      if (res?.message) {
+        setChatMessages((prev) => (prev.some((m) => m.id === res.message.id) ? prev : [...prev, res.message]));
+      }
       setChatInput('');
     } catch {
       notify('Could not send message.');
@@ -380,7 +415,7 @@ export function ClientPortal({
     { id: 'projects', label: `Projects & Orders (${projects.length})`, icon: FolderGit2 },
     { id: 'payments', label: `Payments & Invoices (${invoices.length})`, icon: Receipt },
     { id: 'deliverables', label: `Deliverables (${DELIVERABLES.length})`, icon: Download },
-    { id: 'chat', label: 'Team Chat', icon: MessageSquare },
+    { id: 'chat', label: `Team Chat${unreadChatCount > 0 ? ` (${unreadChatCount})` : ''}`, icon: MessageSquare },
     { id: 'notifications', label: `Alerts${unreadNotifs ? ` (${unreadNotifs})` : ''}`, icon: Bell },
     { id: 'profile', label: 'Profile', icon: User },
   ];
@@ -917,6 +952,9 @@ export function ClientPortal({
             <div style={{ height: 360, overflowY: 'auto', padding: 14, borderRadius: 8, background: '#07070A', border: '1px solid rgba(255,255,255,0.08)', marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
               {chatMessages.map((m) => {
                 const mine = m.senderRole === 'client' || m.senderId === user?.id;
+                const timeLabel = m.createdAt
+                  ? new Date(m.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+                  : '';
                 return (
                   <div
                     key={m.id}
@@ -929,8 +967,26 @@ export function ClientPortal({
                       border: mine ? '1px solid rgba(255,23,79,0.35)' : '1px solid rgba(255,255,255,0.08)',
                     }}
                   >
-                    <div style={{ fontSize: '0.72rem', color: '#92929B', marginBottom: 4 }}>{m.senderName || (mine ? 'You' : 'Assets Weber')}</div>
-                    <div style={{ color: '#fff', fontSize: '0.9rem' }}>{m.text}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontSize: '0.72rem', color: mine ? '#FF7096' : '#34D399', marginBottom: 4 }}>
+                      <span>{m.senderName || (mine ? 'You' : 'Assets Weber')}</span>
+                      {timeLabel && <span style={{ color: '#787886', fontSize: '0.66rem' }}>{timeLabel}</span>}
+                    </div>
+                    {m.text && <div style={{ color: '#fff', fontSize: '0.9rem', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{m.text}</div>}
+                    {m.fileUrl && (
+                      <div style={{ marginTop: 8 }}>
+                        {m.fileType === 'image' ? (
+                          <a href={mediaUrl(m.fileUrl)} target="_blank" rel="noreferrer">
+                            <img src={mediaUrl(m.fileUrl)} alt={m.fileName || 'Attachment'} style={{ maxWidth: 240, maxHeight: 160, borderRadius: 6 }} />
+                          </a>
+                        ) : m.fileType === 'audio' || m.isVoice ? (
+                          <audio controls src={mediaUrl(m.audioUrl || m.fileUrl)} style={{ maxWidth: '100%' }} />
+                        ) : (
+                          <a href={mediaUrl(m.fileUrl)} target="_blank" rel="noreferrer" style={{ color: '#34D399', fontSize: '0.8rem' }}>
+                            📎 {m.fileName || 'Download File'}
+                          </a>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}

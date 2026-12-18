@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LayoutDashboard, Users, Inbox, FolderKanban, Receipt, Package,
-  Briefcase, GraduationCap, BookOpen, MessageSquare, Image as ImageIcon,
+  Briefcase, GraduationCap, BookOpen, MessageSquare, MessagesSquare, Image as ImageIcon,
   Settings, ArrowLeft, Menu, X, Send, Paperclip, ShieldCheck, Plus, Layers,
 } from 'lucide-react';
 import { io } from 'socket.io-client';
-import { api, mediaUrl } from '../../api.js';
+import { api, getToken, mediaUrl } from '../../api.js';
 import { LOGO_URL } from '../../data/siteData.js';
 import { DashboardOverview } from './pages/DashboardOverview.jsx';
 import { ClientsManager } from './pages/ClientsManager.jsx';
+import { ClientMessagesManager } from './pages/ClientMessagesManager.jsx';
 import { EnquiriesQuotationsManager } from './pages/EnquiriesQuotationsManager.jsx';
 import { ProjectsManager } from './pages/ProjectsManager.jsx';
 import { OrdersPaymentsManager } from './pages/OrdersPaymentsManager.jsx';
@@ -23,6 +24,7 @@ import { WorkspaceRegistryManager } from './pages/WorkspaceRegistryManager.jsx';
 
 const MENU_ITEMS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'client-messages', label: 'Client Messages', icon: MessagesSquare },
   { id: 'software-catalogue', label: 'Software Catalogue', icon: Layers },
   { id: 'creative-workspace', label: 'Creative Workspace', icon: Package },
   { id: 'clients', label: 'Clients CRM', icon: Users },
@@ -47,6 +49,8 @@ export function TeamDashboard({
 }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [selectedChatClientId, setSelectedChatClientId] = useState('');
+  const [clientChatUnread, setClientChatUnread] = useState(0);
 
   const [orders, setOrders] = useState([]);
   const [portfolio, setPortfolio] = useState([]);
@@ -67,7 +71,7 @@ export function TeamDashboard({
   const [asgInstructions, setAsgInstructions] = useState('');
 
   const loadAll = useCallback(async () => {
-    const [projRes, workRes, prodRes, courseRes, testRes, setRes, chatRes, asgRes] = await Promise.all([
+    const [projRes, workRes, prodRes, courseRes, testRes, setRes, chatRes, asgRes, unreadChatRes] = await Promise.all([
       api.getProjects().catch(() => ({ projects: [] })),
       api.getWork().catch(() => []),
       api.getProductsByDivision('', true).catch(() => ({ products: [] })),
@@ -76,6 +80,7 @@ export function TeamDashboard({
       api.getSettings().catch(() => ({ settings: {} })),
       api.getTeamChatMessages().catch(() => ({ messages: [] })),
       api.getAssignments().catch(() => ({ assignments: [] })),
+      api.getClientChatUnreadCount().catch(() => ({ unreadCount: 0 })),
     ]);
 
     setOrders(projRes?.projects || []);
@@ -89,6 +94,7 @@ export function TeamDashboard({
     setSettings(setRes?.settings || {});
     setChatMessages(chatRes?.messages || []);
     setAssignments(asgRes?.assignments || []);
+    setClientChatUnread(Number(unreadChatRes?.unreadCount || 0));
   }, [asgCourseId]);
 
   useEffect(() => {
@@ -99,9 +105,26 @@ export function TeamDashboard({
   }, [loadAll]);
 
   useEffect(() => {
-    const socket = io(window.location.origin);
+    const token = getToken();
+    const socket = io(window.location.origin, {
+      auth: token ? { token } : undefined,
+    });
     socket.on('teamChatMessage', (msg) => {
       setChatMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    });
+    socket.on('clientChatMessage', (msg) => {
+      if (msg?.senderRole === 'client') {
+        api.getClientChatUnreadCount()
+          .then((r) => setClientChatUnread(Number(r?.unreadCount || 0)))
+          .catch(() => {});
+      }
+    });
+    socket.on('clientChatRead', (evt) => {
+      if (evt?.readerRole === 'team') {
+        api.getClientChatUnreadCount()
+          .then((r) => setClientChatUnread(Number(r?.unreadCount || 0)))
+          .catch(() => {});
+      }
     });
     return () => socket.disconnect();
   }, []);
@@ -216,7 +239,27 @@ export function TeamDashboard({
                   }}
                 >
                   <Icon size={16} color={active ? '#FF174F' : '#92929B'} />
-                  <span>{item.label}</span>
+                  <span style={{ flex: 1 }}>{item.label}</span>
+                  {item.id === 'client-messages' && clientChatUnread > 0 && (
+                    <span
+                      data-testid="admin-chat-unread-badge"
+                      style={{
+                        minWidth: 20,
+                        height: 20,
+                        padding: '0 6px',
+                        borderRadius: 999,
+                        background: '#FF174F',
+                        color: '#fff',
+                        fontFamily: 'monospace',
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        display: 'grid',
+                        placeItems: 'center',
+                      }}
+                    >
+                      {clientChatUnread}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -290,6 +333,14 @@ export function TeamDashboard({
             <DashboardOverview showToast={showToast} onSwitchTab={setActiveTab} />
           )}
 
+          {activeTab === 'client-messages' && (
+            <ClientMessagesManager
+              initialClientId={selectedChatClientId}
+              showToast={showToast}
+              onUnreadTotalChange={setClientChatUnread}
+            />
+          )}
+
           {activeTab === 'software-catalogue' && (
             <SoftwareCatalogueManager
               showToast={showToast}
@@ -303,7 +354,13 @@ export function TeamDashboard({
           )}
 
           {activeTab === 'clients' && (
-            <ClientsManager showToast={showToast} />
+            <ClientsManager
+              showToast={showToast}
+              onOpenClientChat={(clientId) => {
+                setSelectedChatClientId(clientId);
+                setActiveTab('client-messages');
+              }}
+            />
           )}
 
           {activeTab === 'enquiries' && (

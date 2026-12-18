@@ -514,7 +514,24 @@ export const api = {
 
   // ── Persona Mode Switch & WhatsApp Client Chat ──
   switchMode: (targetRole) => request('/api/auth/switch-mode', { method: 'POST', body: { targetRole } }),
-  getClientChat: (userId) => request(`/api/client-chat${userId ? `?userId=${userId}` : ''}`),
+  getClientChat: (userId, { markRead = true } = {}) => {
+    const qs = new URLSearchParams()
+    if (userId) qs.set('userId', userId)
+    if (!markRead) qs.set('markRead', 'false')
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request(`/api/client-chat${suffix}`)
+  },
+  getAdminClientChats: (params = {}) => {
+    const qs = new URLSearchParams()
+    if (params.search) qs.set('search', params.search)
+    if (params.filter && params.filter !== 'all') qs.set('filter', params.filter)
+    if (params.includeEmpty) qs.set('includeEmpty', 'true')
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request(`/api/admin/client-chats${suffix}`)
+  },
+  getClientChatUnreadCount: () => request('/api/client-chat/unread-count'),
+  markClientChatRead: (targetUserId = '') =>
+    request('/api/client-chat/read', { method: 'POST', body: targetUserId ? { targetUserId } : {} }),
   sendClientChatMessage: (payload) => request('/api/client-chat', { method: 'POST', body: payload }),
   uploadClientChatFile: (formData) => request('/api/client-chat/upload', { method: 'POST', body: formData }),
 

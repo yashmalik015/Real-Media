@@ -1924,14 +1924,102 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     }
   })
 
-  // ── Client WhatsApp-Style Live Chat ──
+  // ── Client ↔ Admin Two-Way Live Chat ──
+  const emitClientChatRoomEvent = (chatUserId, eventName, payload) => {
+    if (!io || !chatUserId) return
+    io.to(`user:${chatUserId}`).to('role:team').emit(eventName, payload)
+  }
+
+  app.get('/api/admin/client-chats', requireAuth, async (req, res) => {
+    if (req.user.role !== 'team') {
+      return res.status(403).json({ success: false, message: 'Team access required.' })
+    }
+    try {
+      const result = await repository.getClientChatThreads({
+        search: req.query.search || '',
+        filter: req.query.filter || 'all',
+        includeEmpty: req.query.includeEmpty === 'true',
+      })
+      res.json({ success: true, ...result })
+    } catch (err) {
+      res.status(500).json({ success: false, message: err.message })
+    }
+  })
+
+  app.get('/api/client-chat/unread-count', requireAuth, async (req, res) => {
+    try {
+      const unreadCount = await repository.getClientChatUnreadCount(req.user)
+      res.json({ success: true, unreadCount })
+    } catch (err) {
+      res.status(500).json({ success: false, message: err.message })
+    }
+  })
+
+  app.post('/api/client-chat/read', requireAuth, async (req, res) => {
+    try {
+      const currentUserId = req.user.sub || req.user.id
+      const isTeam = req.user.role === 'team'
+      const targetUserId = isTeam ? String(req.body?.targetUserId || req.body?.userId || '').trim() : currentUserId
+      if (!targetUserId) {
+        return res.status(400).json({ success: false, message: 'targetUserId is required.' })
+      }
+      const modified = await repository.markClientChatRead(targetUserId, isTeam ? 'team' : 'client')
+      const unreadCount = await repository.getClientChatUnreadCount(req.user)
+      if (modified > 0) {
+        emitClientChatRoomEvent(targetUserId, 'clientChatRead', {
+          userId: targetUserId,
+          readerRole: isTeam ? 'team' : 'client',
+          modified,
+          at: now(),
+        })
+      }
+      res.json({ success: true, modified, unreadCount })
+    } catch (err) {
+      res.status(500).json({ success: false, message: err.message })
+    }
+  })
+
   app.get('/api/client-chat', requireAuth, async (req, res) => {
     try {
       const userId = req.user.sub || req.user.id
-      const targetUserId = req.user.role === 'team' && req.query.userId ? req.query.userId : userId
-      const messages = await repository.clientChatMessages(targetUserId)
-      await repository.markClientChatRead(targetUserId)
-      res.json({ success: true, messages })
+      const isTeam = req.user.role === 'team'
+      if (req.query.userId && req.query.userId !== userId && !isTeam) {
+        return res.status(403).json({ success: false, message: 'Not authorized to access another user conversation.' })
+      }
+      const targetUserId = isTeam && req.query.userId ? String(req.query.userId) : userId
+      const markRead = req.query.markRead !== 'false'
+      let modified = 0
+      if (markRead) {
+        modified = await repository.markClientChatRead(targetUserId, isTeam ? 'team' : 'client')
+      }
+      const [messages, unreadCount, targetClient] = await Promise.all([
+        repository.clientChatMessages(targetUserId),
+        repository.getClientChatUnreadCount(req.user),
+        isTeam ? repository.findUserById(targetUserId) : Promise.resolve(null),
+      ])
+      if (modified > 0) {
+        emitClientChatRoomEvent(targetUserId, 'clientChatRead', {
+          userId: targetUserId,
+          readerRole: isTeam ? 'team' : 'client',
+          modified,
+          at: now(),
+        })
+      }
+      res.json({
+        success: true,
+        messages,
+        unreadCount,
+        client: targetClient
+          ? {
+              id: targetClient.id,
+              name: targetClient.name,
+              email: targetClient.email,
+              phone: targetClient.phone,
+              avatar: targetClient.avatar,
+              clientStatus: targetClient.clientStatus,
+            }
+          : null,
+      })
     } catch (err) {
       res.status(500).json({ success: false, message: err.message })
     }
@@ -1942,7 +2030,16 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const { text = '', isVoice = false, voiceDuration = null, audioUrl = null, targetUserId = null } = req.body
       const currentUserId = req.user.sub || req.user.id
       const isTeam = req.user.role === 'team'
-      const chatUserId = isTeam && targetUserId ? targetUserId : currentUserId
+      if (isTeam && !targetUserId) {
+        return res.status(400).json({ success: false, message: 'targetUserId is required when sending an admin reply.' })
+      }
+      const chatUserId = isTeam ? String(targetUserId) : currentUserId
+      if (isTeam) {
+        const targetClient = await repository.findUserById(chatUserId)
+        if (!targetClient) {
+          return res.status(404).json({ success: false, message: 'Target client user not found.' })
+        }
+      }
       const senderRole = isTeam ? 'team' : 'client'
       const senderName = req.user.name || (isTeam ? 'Assets Weber Studio' : 'Client')
 
@@ -1953,6 +2050,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const msg = await repository.addClientChatMessage({
         id: id('cmsg'),
         userId: chatUserId,
+        recipientId: isTeam ? chatUserId : 'team',
         senderId: currentUserId,
         senderName,
         senderRole,
@@ -1960,56 +2058,35 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         audioUrl,
         isVoice,
         voiceDuration,
-        read: isTeam ? false : true,
+        readByClient: !isTeam,
+        readByAdmin: isTeam,
+        read: !isTeam,
         createdAt: now(),
       })
 
-      // Intelligent instant auto-responses for quick client actions
-      let autoReply = null
-      const lowerText = text.toLowerCase()
-      if (!isTeam) {
-        if (lowerText.includes('status') || lowerText.includes('track') || lowerText.includes('order')) {
-          const userProjects = await repository.visibleProjects({ id: chatUserId, role: 'client' })
-          const activeProj = userProjects.find((p) => p.projectState === 'active')
-          const replyText = activeProj
-            ? `👋 Hi ${req.user.name}! Your order "${activeProj.title}" (${activeProj.service}) is currently: ${activeProj.status}. Our team is working on your deliverables.`
-            : `👋 Hi ${req.user.name}! You have no active orders in production. Browse our Skill Store or click "Start Project" to launch your order!`
-          autoReply = await repository.addClientChatMessage({
-            id: id('cmsg'),
-            userId: chatUserId,
-            senderId: 'assetsweber_bot',
-            senderName: 'Assets Weber Studio Support',
-            senderRole: 'system',
-            text: replyText,
-            createdAt: now(),
-          })
-        } else if (lowerText.includes('call') || lowerText.includes('contact') || lowerText.includes('number') || lowerText.includes('phone')) {
-          autoReply = await repository.addClientChatMessage({
-            id: id('cmsg'),
-            userId: chatUserId,
-            senderId: 'assetsweber_bot',
-            senderName: 'Assets Weber Studio Support',
-            senderRole: 'system',
-            text: '📞 You can connect with our studio lead directly on WhatsApp or Call: +91 94160 85060 (24/7 dedicated client line).',
-            createdAt: now(),
-          })
-        } else if (lowerText.includes('revision') || lowerText.includes('change')) {
-          autoReply = await repository.addClientChatMessage({
-            id: id('cmsg'),
-            userId: chatUserId,
-            senderId: 'assetsweber_bot',
-            senderName: 'Assets Weber Studio Support',
-            senderRole: 'system',
-            text: '✏️ Revision request logged! Please send any reference links, timestamps, or specific notes here so our lead editor/developer can apply them right away.',
-            createdAt: now(),
-          })
-        }
+      if (isTeam) {
+        await repository.notify(
+          chatUserId,
+          null,
+          'New Reply from Assets Weber',
+          `${senderName}: ${text.trim().slice(0, 110)}`
+        ).catch(() => {})
+      } else {
+        const teamUsers = await repository.allTeamUsers().catch(() => [])
+        await Promise.all(
+          teamUsers.slice(0, 8).map((tm) =>
+            repository.notify(
+              tm.id,
+              null,
+              `New Message from ${senderName}`,
+              text.trim().slice(0, 110)
+            ).catch(() => {})
+          )
+        )
       }
-      if (io) {
-        io.emit('clientChatMessage', msg)
-        if (autoReply) io.emit('clientChatMessage', autoReply)
-      }
-      res.status(201).json({ success: true, message: msg, autoReply })
+
+      emitClientChatRoomEvent(chatUserId, 'clientChatMessage', msg)
+      res.status(201).json({ success: true, message: msg })
     } catch (err) {
       res.status(500).json({ success: false, message: err.message })
     }
@@ -2020,7 +2097,10 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const currentUserId = req.user.sub || req.user.id
       const isTeam = req.user.role === 'team'
       const targetUserId = req.body.targetUserId
-      const chatUserId = isTeam && targetUserId ? targetUserId : currentUserId
+      if (isTeam && !targetUserId) {
+        return res.status(400).json({ success: false, message: 'targetUserId is required when uploading an admin attachment.' })
+      }
+      const chatUserId = isTeam ? String(targetUserId) : currentUserId
       const senderRole = isTeam ? 'team' : 'client'
       const senderName = req.user.name || (isTeam ? 'Assets Weber Studio' : 'Client')
 
@@ -2037,6 +2117,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const msg = await repository.addClientChatMessage({
         id: id('cmsg'),
         userId: chatUserId,
+        recipientId: isTeam ? chatUserId : 'team',
         senderId: currentUserId,
         senderName,
         senderRole,
@@ -2046,11 +2127,13 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         fileType,
         audioUrl: fileType === 'audio' ? uploaded.url : null,
         isVoice: fileType === 'audio',
-        read: isTeam ? false : true,
+        readByClient: !isTeam,
+        readByAdmin: isTeam,
+        read: !isTeam,
         createdAt: now(),
       })
 
-      if (io) io.emit('clientChatMessage', msg)
+      emitClientChatRoomEvent(chatUserId, 'clientChatMessage', msg)
       res.status(201).json({ success: true, message: msg })
     } catch (err) {
       res.status(500).json({ success: false, message: err.message })

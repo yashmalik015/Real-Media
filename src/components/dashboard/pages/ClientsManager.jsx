@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Search, Users, X, IndianRupee, FolderKanban, FileSpreadsheet, Save } from 'lucide-react';
+import { Search, Users, X, IndianRupee, FolderKanban, FileSpreadsheet, Save, MessageSquare } from 'lucide-react';
 import { api } from '../../../api.js';
 
 const CLIENT_STATUSES = ['New', 'Active', 'Inactive', 'VIP'];
 
-export function ClientsManager({ showToast }) {
+export function ClientsManager({ showToast, onOpenClientChat }) {
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -216,14 +216,29 @@ export function ClientsManager({ showToast }) {
                 <label style={{ display: 'block', marginBottom: 6, fontSize: '0.7rem', fontFamily: 'monospace', color: '#92929B' }}>INTERNAL NOTES</label>
                 <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} style={{ width: '100%', padding: 10, borderRadius: 6, background: '#111116', border: '1px solid rgba(255,255,255,0.12)', color: '#fff', boxSizing: 'border-box' }} />
               </div>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleSaveClient}
-                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '10px 18px', borderRadius: 6, border: 'none', background: '#FF174F', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
-              >
-                <Save size={14} /> {saving ? 'Saving...' : 'Save CRM Record'}
-              </button>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleSaveClient}
+                  style={{ flex: 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '10px 18px', borderRadius: 6, border: 'none', background: '#FF174F', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <Save size={14} /> {saving ? 'Saving...' : 'Save CRM Record'}
+                </button>
+                {onOpenClientChat && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cid = selectedClient.id;
+                      setSelectedClient(null);
+                      onOpenClientChat(cid);
+                    }}
+                    style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '10px 16px', borderRadius: 6, border: '1px solid rgba(255,23,79,0.45)', background: 'rgba(255,23,79,0.12)', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    <MessageSquare size={14} /> Message Client
+                  </button>
+                )}
+              </div>
             </div>
 
             <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
