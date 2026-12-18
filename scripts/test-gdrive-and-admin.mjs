@@ -457,20 +457,102 @@ test('3. OAuth CSRF state protection & Drive link validation (including resource
   assert.ok(authUrlData.url.includes('access_type=offline'));
   assert.ok(authUrlData.url.includes('drive.file'));
 
-  // Reject tampered CSRF callback state
-  const badCbRes = await originalFetch(`${baseUrl}/api/storage/drive/callback?code=abc&state=tampered`);
+  // Verify strict cookie security attributes
+  const setCookieHeader = authUrlRes.headers.get('set-cookie') || '';
+  assert.ok(setCookieHeader.includes('aw_drive_oauth_session='));
+  assert.ok(/httponly/i.test(setCookieHeader));
+  assert.ok(/samesite=lax/i.test(setCookieHeader));
+  assert.ok(/path=\//i.test(setCookieHeader));
+  assert.ok(/secure/i.test(setCookieHeader));
+
+  // Extract browser session cookie value cleanly (strip Domain/Secure for local HTTP test fetch)
+  const sessionCookie = setCookieHeader.match(/aw_drive_oauth_session=([^;]+)/)?.[0] || '';
+  assert.ok(sessionCookie);
+  const stateParam = new URL(authUrlData.url).searchParams.get('state');
+
+  // 1) Reject tampered state
+  const badCbRes = await originalFetch(`${baseUrl}/api/storage/drive/callback?code=abc&state=tampered`, {
+    headers: { Cookie: sessionCookie },
+  });
   assert.equal(badCbRes.status, 400);
 
-  // Extract state and simulate valid callback once; second replay must fail
-  const stateParam = new URL(authUrlData.url).searchParams.get('state');
-  const setCookie = authUrlRes.headers.get('set-cookie')?.split(';')[0] || '';
-  const goodCbRes = await originalFetch(`${baseUrl}/api/storage/drive/callback?code=authcode1&state=${encodeURIComponent(stateParam)}`, {
-    headers: setCookie ? { Cookie: setCookie } : {},
-  });
-  assert.equal(goodCbRes.status, 200);
+  // 2) Reject missing browser session cookie (even with valid state)
+  const missingCookieCbRes = await originalFetch(
+    `${baseUrl}/api/storage/drive/callback?code=authcode1&state=${encodeURIComponent(stateParam)}`
+  );
+  assert.equal(missingCookieCbRes.status, 400);
 
-  const replayCbRes = await originalFetch(`${baseUrl}/api/storage/drive/callback?code=authcode1&state=${encodeURIComponent(stateParam)}`);
+  // 3) Reject different browser session trying to use another browser's state (fresh unconsumed state!)
+  const hijackInitRes = await originalFetch(`${baseUrl}/api/storage/drive/auth-url`, {
+    headers: { Authorization: `Bearer ${adminToken}`, Cookie: sessionCookie },
+  });
+  const hijackState = new URL((await hijackInitRes.json()).url).searchParams.get('state');
+  const hijackCbRes = await originalFetch(
+    `${baseUrl}/api/storage/drive/callback?code=authcode1&state=${encodeURIComponent(hijackState)}`,
+    { headers: { Cookie: 'aw_drive_oauth_session=000000000000000000000000000000000000000000000000' } }
+  );
+  assert.equal(hijackCbRes.status, 400);
+  const hijackHtml = await hijackCbRes.text();
+  assert.ok(hijackHtml.includes('session validation failed'));
+
+  // 3b) Reject expired state record in DB
+  const expiredNonce = crypto.randomBytes(32).toString('hex');
+  const expiredJwt = jwt.sign({ purpose: 'drive_oauth', nonce: expiredNonce }, process.env.JWT_SECRET, { expiresIn: '10m' });
+  await repository.createOAuthState({
+    nonce: expiredNonce,
+    purpose: 'drive_oauth',
+    redirectUri: 'https://assetsweber.com/api/storage/drive/callback',
+    browserSidHash: crypto.createHash('sha256').update(sessionCookie.split('=')[1]).digest('hex'),
+    ttlMs: -5000,
+  });
+  const expCbRes = await originalFetch(
+    `${baseUrl}/api/storage/drive/callback?code=authcode_exp&state=${encodeURIComponent(expiredJwt)}`,
+    { headers: { Cookie: sessionCookie } }
+  );
+  assert.equal(expCbRes.status, 400);
+
+  // 4) Start a second OAuth tab in the SAME browser session — must NOT invalidate Tab 1, and both complete cleanly!
+  const tab1Res = await originalFetch(`${baseUrl}/api/storage/drive/auth-url`, {
+    headers: { Authorization: `Bearer ${adminToken}`, Cookie: sessionCookie },
+  });
+  assert.equal(tab1Res.status, 200);
+  const tab1State = new URL((await tab1Res.json()).url).searchParams.get('state');
+
+  const tab2Res = await originalFetch(`${baseUrl}/api/storage/drive/auth-url`, {
+    headers: { Authorization: `Bearer ${adminToken}`, Cookie: sessionCookie },
+  });
+  assert.equal(tab2Res.status, 200);
+  const tab2State = new URL((await tab2Res.json()).url).searchParams.get('state');
+
+  const tab1CbRes = await originalFetch(
+    `${baseUrl}/api/storage/drive/callback?code=authcode1&state=${encodeURIComponent(tab1State)}`,
+    { headers: { Cookie: sessionCookie } }
+  );
+  assert.equal(tab1CbRes.status, 200);
+
+  const tab2CbRes = await originalFetch(
+    `${baseUrl}/api/storage/drive/callback?code=authcode2&state=${encodeURIComponent(tab2State)}`,
+    { headers: { Cookie: sessionCookie } }
+  );
+  assert.equal(tab2CbRes.status, 200);
+
+  // 5) Replaying consumed state must fail
+  const replayCbRes = await originalFetch(
+    `${baseUrl}/api/storage/drive/callback?code=authcode1&state=${encodeURIComponent(tab1State)}`,
+    { headers: { Cookie: sessionCookie } }
+  );
   assert.equal(replayCbRes.status, 400);
+
+  // 6) Duplicate cookie header (e.g. stale + fresh) still matches valid session securely
+  const dupTabRes = await originalFetch(`${baseUrl}/api/storage/drive/auth-url`, {
+    headers: { Authorization: `Bearer ${adminToken}`, Cookie: sessionCookie },
+  });
+  const dupState = new URL((await dupTabRes.json()).url).searchParams.get('state');
+  const dupCbRes = await originalFetch(
+    `${baseUrl}/api/storage/drive/callback?code=authcode3&state=${encodeURIComponent(dupState)}`,
+    { headers: { Cookie: `aw_drive_oauth_session=staleoldcookievalue; ${sessionCookie}` } }
+  );
+  assert.equal(dupCbRes.status, 200);
 
   // Extract Drive fileId & resourceKey across sharing URL variants
   assert.deepEqual(

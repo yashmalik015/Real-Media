@@ -518,14 +518,14 @@ export const api = {
   uploadClientChatFile: (formData) => request('/api/client-chat/upload', { method: 'POST', body: formData }),
 
   // ── Cloud / Google Drive Storage Integrations ──
-  saveGoogleDriveConfig: (payload) => request('/api/storage/gdrive/config', { method: 'POST', body: payload }),
-  clearGoogleDriveConfig: () => request('/api/storage/gdrive/config', { method: 'DELETE' }),
+  saveGoogleDriveConfig: (payload) => request('/api/storage/drive/config', { method: 'POST', body: payload }),
+  clearGoogleDriveConfig: () => request('/api/storage/drive/config', { method: 'DELETE' }),
   getGoogleDriveAuthUrl: () => request('/api/storage/drive/auth-url'),
   checkDriveCallbackHealth: () => request('/api/storage/drive/callback/health'),
-  getDrivePickerConfig: () => request('/api/storage/gdrive/picker-config'),
+  getDrivePickerConfig: () => request('/api/storage/drive/picker-config'),
   validateDriveVideoLink: (url, resourceKey = '') =>
-    request('/api/storage/gdrive/validate-link', { method: 'POST', body: { url, resourceKey } }),
-  testGoogleDriveConnection: () => request('/api/storage/gdrive/test', { method: 'POST' }),
+    request('/api/storage/drive/validate-link', { method: 'POST', body: { url, resourceKey } }),
+  testGoogleDriveConnection: () => request('/api/storage/drive/test', { method: 'POST' }),
   getProductVideoAudit: () => request('/api/admin/products/video-audit'),
   migrateProductVideos: () => request('/api/admin/products/migrate-videos', { method: 'POST' }),
 

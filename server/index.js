@@ -113,7 +113,10 @@ app.use(cookieParser())
 app.use('/api', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 2000,
-  skip: (req) => req.path.startsWith('/storage/gdrive/stream/') || /\/products\/[^/]+\/demo-video\/stream/i.test(req.path),
+  skip: (req) =>
+    req.path.startsWith('/storage/drive/stream/') ||
+    req.path.startsWith('/storage/gdrive/stream/') ||
+    /\/products\/[^/]+\/demo-video\/stream/i.test(req.path),
   standardHeaders: true,
   legacyHeaders: false,
 }))

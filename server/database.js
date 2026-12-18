@@ -68,6 +68,7 @@ export async function createDatabase() {
   const assignments = db.collection('assignments')
   const certificates = db.collection('certificates')
   const auditLogs = db.collection('audit_logs')
+  const oauthStates = db.collection('oauth_states')
 
   // Automatic migration for outdated team_id_1_role_1 index & data backfill
   try {
@@ -143,6 +144,8 @@ export async function createDatabase() {
     certificates.createIndex({ certificate_code: 1 }, { unique: true }),
     certificates.createIndex({ user_id: 1, course_id: 1 }),
     auditLogs.createIndex({ created_at: -1 }),
+    oauthStates.createIndex({ nonce: 1, purpose: 1 }, { unique: true }),
+    oauthStates.createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
   ])
 
   await seedDefaultSettings(siteSettings)
@@ -184,6 +187,7 @@ export async function createDatabase() {
     assignments,
     certificates,
     auditLogs,
+    oauthStates,
   })
 
   return {
@@ -402,6 +406,7 @@ function makeRepository(client, collections) {
     assignments,
     certificates,
     auditLogs,
+    oauthStates,
   } = collections
 
   async function hydrateProject(row) {
@@ -1016,6 +1021,25 @@ function makeRepository(client, collections) {
     clearDriveIntegration: async () => {
       await siteSettings.deleteOne({ id: 'gdrive_integration' })
       return true
+    },
+    createOAuthState: async ({ nonce, purpose = 'drive_oauth', adminId = '', redirectUri = '', browserSidHash = '', ttlMs = 10 * 60 * 1000 }) => {
+      const nowDate = new Date()
+      const expiresAt = new Date(nowDate.getTime() + ttlMs)
+      const doc = {
+        nonce: String(nonce),
+        purpose: String(purpose),
+        admin_id: String(adminId || ''),
+        redirect_uri: String(redirectUri || ''),
+        browser_sid_hash: String(browserSidHash || ''),
+        created_at: nowDate,
+        expires_at: expiresAt,
+      }
+      await oauthStates.insertOne(doc)
+      return doc
+    },
+    consumeOAuthState: async (nonce, purpose = 'drive_oauth') => {
+      const res = await oauthStates.findOneAndDelete({ nonce: String(nonce), purpose: String(purpose) })
+      return res?.value !== undefined ? res.value : res
     },
 
     // ── Learner Profiles (V2) ──

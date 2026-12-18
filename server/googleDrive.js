@@ -11,7 +11,6 @@ const OAUTH_USERINFO_URL = 'https://www.googleapis.com/oauth2/v2/userinfo'
 
 export const PRODUCT_DEMO_VIDEOS_FOLDER = 'Products/Demo Videos'
 export const DRIVE_CALLBACK_PATH = '/api/storage/drive/callback'
-export const LEGACY_DRIVE_CALLBACK_PATH = '/api/storage/gdrive/callback'
 export const PRODUCTION_DRIVE_REDIRECT_URI = 'https://assetsweber.com/api/storage/drive/callback'
 
 let runtimeDriveConfig = null
