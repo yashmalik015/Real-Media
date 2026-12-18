@@ -1689,8 +1689,16 @@ function makeRepository(client, collections) {
       const pStatus = ['draft', 'published', 'archived'].includes(data.publishStatus)
         ? data.publishStatus
         : (data.published === false ? 'draft' : 'published')
-      const pricingObj = data.pricing && typeof data.pricing === 'object'
-        ? data.pricing
+      const rawPricing = Array.isArray(data.pricing)
+        ? (data.pricing.find((item) => item && typeof item === 'object' && !Array.isArray(item)) || null)
+        : data.pricing
+      const pricingObj = rawPricing && typeof rawPricing === 'object'
+        ? {
+            ...rawPricing,
+            packages: Array.isArray(rawPricing.packages)
+              ? rawPricing.packages
+              : (Array.isArray(data.plans) ? data.plans : []),
+          }
         : {
             type: data.pricingType || 'custom_quote',
             currency: 'INR',
@@ -1784,7 +1792,18 @@ function makeRepository(client, collections) {
         : data.published !== undefined
           ? (data.published ? 'published' : 'draft')
           : (existing.publish_status || (existing.published !== false ? 'published' : 'draft'))
-      const existingPricing = existing.pricing || {
+      const sanitizePricingObject = (raw) => {
+        const unwrapped = Array.isArray(raw)
+          ? raw.find((item) => item && typeof item === 'object' && !Array.isArray(item))
+          : raw
+        if (!unwrapped || typeof unwrapped !== 'object') return null
+        const clean = {}
+        for (const [k, v] of Object.entries(unwrapped)) {
+          if (!/^\d+$/.test(k)) clean[k] = v
+        }
+        return clean
+      }
+      const existingPricing = sanitizePricingObject(existing.pricing) || {
         type: existing.pricing_type || 'custom_quote',
         currency: 'INR',
         currentPrice: Number(String(existing.price || '').replace(/[^0-9.]/g, '')) || 0,
@@ -1794,8 +1813,15 @@ function makeRepository(client, collections) {
         gstNote: 'Exclusive of 18% GST',
         packages: existing.plans || [],
       }
-      const nextPricing = data.pricing && typeof data.pricing === 'object'
-        ? { ...existingPricing, ...data.pricing }
+      const incomingPricing = data.pricing !== undefined ? sanitizePricingObject(data.pricing) : null
+      const nextPricing = incomingPricing
+        ? {
+            ...existingPricing,
+            ...incomingPricing,
+            packages: Array.isArray(incomingPricing.packages)
+              ? incomingPricing.packages
+              : (Array.isArray(data.plans) ? data.plans : (existingPricing.packages || [])),
+          }
         : {
             ...existingPricing,
             ...(data.pricingType !== undefined ? { type: data.pricingType } : {}),
@@ -1833,7 +1859,7 @@ function makeRepository(client, collections) {
         faqs: data.faqs !== undefined ? data.faqs : (existing.faqs || []),
         seo: data.seo !== undefined ? data.seo : (existing.seo || { title: existing.name, description: existing.short_description || '' }),
         specs: data.specs !== undefined ? data.specs : (existing.specs || []),
-        plans: nextPricing.packages || (existing.plans || []),
+        plans: Array.isArray(nextPricing.packages) ? nextPricing.packages : (existing.plans || []),
         pricing: nextPricing,
         pricing_type: nextPricing.type || 'custom_quote',
         price: nextPricing.currentPrice ? String(nextPricing.currentPrice) : (data.price !== undefined ? data.price : existing.price),
@@ -3062,8 +3088,14 @@ function productRow(doc, enquiryCount = 0) {
     gstNote: 'Exclusive of 18% GST',
     packages: doc.plans || [],
   }
-  const pricingObj = doc.pricing && typeof doc.pricing === 'object'
-    ? { ...defaultPricing, ...doc.pricing }
+  const rawDocPricing = Array.isArray(doc.pricing)
+    ? doc.pricing.find((item) => item && typeof item === 'object' && !Array.isArray(item))
+    : doc.pricing
+  const cleanedDocPricing = rawDocPricing && typeof rawDocPricing === 'object'
+    ? Object.fromEntries(Object.entries(rawDocPricing).filter(([k]) => !/^\d+$/.test(k)))
+    : null
+  const pricingObj = cleanedDocPricing
+    ? { ...defaultPricing, ...cleanedDocPricing }
     : defaultPricing
 
   return {

@@ -144,12 +144,16 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
       plusSuffix: Boolean(p.plusSuffix),
       billingCycle: p.billingCycle || 'one_time',
       gstNote: p.gstNote ?? 'Exclusive of 18% GST',
-      packages: rawPackages.map((pk) => ({
-        name: pk.name || '',
-        price: pk.price || '',
-        description: pk.description || '',
-        features: Array.isArray(pk.features) ? pk.features : [],
-      })),
+      packages: rawPackages.map((pk) => {
+        const featList = Array.isArray(pk.features) ? pk.features : [];
+        return {
+          name: pk.name || '',
+          price: pk.price || '',
+          description: pk.description || '',
+          features: featList,
+          featuresText: featList.join('\n'),
+        };
+      }),
       published: item.published !== false && item.publishStatus !== 'draft' && item.publishStatus !== 'archived',
       productUrl: item.productUrl || '',
       appStoreUrl: item.appStoreUrl || '',
@@ -227,6 +231,19 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
       const numericOrig = normalizedPricingType === 'custom_quote'
         ? null
         : (Number(String(form.originalPrice || '').replace(/[^0-9.]/g, '')) || null);
+      const normalizedPackages = (Array.isArray(form.packages) ? form.packages : [])
+        .map((pk) => {
+          const features = typeof pk.featuresText === 'string'
+            ? pk.featuresText.split('\n').map((s) => s.trim()).filter(Boolean)
+            : (Array.isArray(pk.features) ? pk.features : []);
+          return {
+            name: String(pk.name || '').trim(),
+            price: String(pk.price || '').trim(),
+            description: String(pk.description || '').trim(),
+            features,
+          };
+        })
+        .filter((pk) => pk.name || pk.price || pk.description || pk.features.length > 0);
       const pricingPayload = {
         ...(editingItem?.pricing || {}),
         type: normalizedPricingType,
@@ -236,9 +253,10 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
         plusSuffix: Boolean(form.plusSuffix),
         billingCycle: form.billingCycle || 'one_time',
         gstNote: form.gstNote.trim(),
-        packages: Array.isArray(form.packages) ? form.packages : (editingItem?.pricing?.packages || []),
+        packages: normalizedPackages,
       };
       fd.append('pricing', JSON.stringify(pricingPayload));
+      fd.append('plans', JSON.stringify(normalizedPackages));
       fd.append('pricingType', normalizedPricingType);
       fd.append('price', numericPrice > 0 ? String(numericPrice) : '0');
       fd.append('publishStatus', form.published !== false ? 'published' : 'draft');
@@ -992,12 +1010,63 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
               </div>
             )}
 
-            {Array.isArray(form.packages) && form.packages.length > 0 && (
-              <div style={{ paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                <div style={{ ...labelStyle, marginBottom: 8 }}>Package Tiers ({form.packages.length})</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
+            <div style={{ paddingTop: 8, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 10 }}>
+                <div style={{ ...labelStyle, marginBottom: 0 }}>
+                  Package Tiers ({Array.isArray(form.packages) ? form.packages.length : 0})
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({
+                    ...f,
+                    packages: [
+                      ...(Array.isArray(f.packages) ? f.packages : []),
+                      { name: '', price: '', description: '', features: [], featuresText: '' },
+                    ],
+                  }))}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: 6,
+                    backgroundColor: 'rgba(255,23,79,0.12)',
+                    border: '1px solid rgba(255,23,79,0.35)',
+                    color: '#FF7096',
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  + Add Tier
+                </button>
+              </div>
+              {Array.isArray(form.packages) && form.packages.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
                   {form.packages.map((pk, idx) => (
                     <div key={idx} style={{ padding: 10, borderRadius: 8, backgroundColor: '#0A0A0E', border: '1px solid rgba(255,255,255,0.08)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.64rem', color: 'rgba(255,255,255,0.45)' }}>
+                          TIER 0{idx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setForm((f) => ({
+                            ...f,
+                            packages: f.packages.filter((_, i) => i !== idx),
+                          }))}
+                          title="Remove tier"
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#FF7096',
+                            cursor: 'pointer',
+                            fontSize: '0.78rem',
+                            lineHeight: 1,
+                            padding: '2px 4px',
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
                       <input
                         type="text"
                         value={pk.name}
@@ -1005,7 +1074,7 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                           ...f,
                           packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, name: e.target.value } : itemPk)),
                         }))}
-                        placeholder="Tier Name"
+                        placeholder="Tier Name (e.g. Basic)"
                         style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.8rem' }}
                       />
                       <input
@@ -1015,14 +1084,34 @@ export function ProductsManager({ products = [], onLoad, showToast, onProductsCh
                           ...f,
                           packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, price: e.target.value } : itemPk)),
                         }))}
-                        placeholder="e.g. ₹14,999"
+                        placeholder="Price (e.g. ₹14,999)"
                         style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.8rem' }}
+                      />
+                      <input
+                        type="text"
+                        value={pk.description || ''}
+                        onChange={(e) => setForm((f) => ({
+                          ...f,
+                          packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, description: e.target.value } : itemPk)),
+                        }))}
+                        placeholder="Short tier summary"
+                        style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.78rem' }}
+                      />
+                      <textarea
+                        rows={3}
+                        value={pk.featuresText !== undefined ? pk.featuresText : (Array.isArray(pk.features) ? pk.features.join('\n') : '')}
+                        onChange={(e) => setForm((f) => ({
+                          ...f,
+                          packages: f.packages.map((itemPk, i) => (i === idx ? { ...itemPk, featuresText: e.target.value } : itemPk)),
+                        }))}
+                        placeholder="Features (one per line)"
+                        style={{ ...inputStyle, padding: '6px 9px', fontSize: '0.76rem', resize: 'vertical' }}
                       />
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           {form.division === 'creative' && (

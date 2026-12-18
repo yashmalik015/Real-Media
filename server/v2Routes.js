@@ -50,6 +50,26 @@ function parseJsonSafely(val, fallback = []) {
   }
 }
 
+function parseJsonObjectSafely(val, fallback = null) {
+  if (val === undefined || val === null || val === '') return fallback
+  let target = val
+  if (typeof val === 'string') {
+    try {
+      target = JSON.parse(val)
+    } catch {
+      return fallback
+    }
+  }
+  if (Array.isArray(target)) {
+    const firstObj = target.find((item) => item && typeof item === 'object' && !Array.isArray(item))
+    return firstObj || fallback
+  }
+  if (target && typeof target === 'object') {
+    return target
+  }
+  return fallback
+}
+
 const ALLOWED_VIDEO_EXTENSIONS = new Set(['.mp4', '.m4v', '.webm', '.mov', '.mkv', '.avi'])
 const DRIVE_OAUTH_SESSION_COOKIE = 'aw_drive_oauth_session'
 const LEGACY_DRIVE_STATE_COOKIE = 'aw_gdrive_state'
@@ -2338,6 +2358,10 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
     .get(handleProductDemoVideoStream)
     .head(handleProductDemoVideoStream)
 
+  app.route('/api/public/products/:productId/demo-video')
+    .get(handleProductDemoVideoStream)
+    .head(handleProductDemoVideoStream)
+
   app.get('/api/products/:productId/thumbnail', async (req, res) => {
     const product = await repository.productById(req.params.productId)
     if (!product) return res.status(404).end()
@@ -2443,8 +2467,12 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
       const existingGalleryUrls = parseJsonSafely(req.body.gallery || req.body.screenshots, [])
       const combinedGallery = [...existingGalleryUrls, ...uploadedShots.map((s) => s.url)]
 
-      const parsedPricing = parseJsonSafely(req.body.pricing, null)
-      const parsedSeo = parseJsonSafely(req.body.seo, null)
+      const parsedPricing = parseJsonObjectSafely(req.body.pricing, null)
+      const parsedSeo = parseJsonObjectSafely(req.body.seo, null)
+      const parsedPlans = req.body.plans !== undefined ? parseJsonSafely(req.body.plans, []) : null
+      const syncedPlans = Array.isArray(parsedPricing?.packages)
+        ? parsedPricing.packages
+        : (Array.isArray(parsedPlans) ? parsedPlans : [])
 
       const product = await repository.createProduct({
         id: productId,
@@ -2472,9 +2500,9 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
           title: String(req.body.seoTitle || name).trim(),
           description: String(req.body.seoDescription || req.body.shortDescription || '').trim(),
         },
-        pricing: parsedPricing,
+        pricing: parsedPricing ? { ...parsedPricing, packages: syncedPlans } : null,
         specs: parseJsonSafely(req.body.specs, []),
-        plans: parseJsonSafely(req.body.plans, []),
+        plans: syncedPlans,
         pricingType: String(req.body.pricingType || parsedPricing?.type || 'starting_from').trim(),
         price: String(req.body.price || parsedPricing?.currentPrice || '').trim(),
         docsUrl: normalizeExternalUrl(req.body.docsUrl),
@@ -2565,15 +2593,19 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         : (existing.gallery || existing.screenshots || [])
       const nextGallery = [...baseGallery, ...uploadedShots.map((s) => s.url)]
 
-      const parsedPricing = req.body.pricing !== undefined ? parseJsonSafely(req.body.pricing, existing.pricing) : undefined
+      const parsedPricing = req.body.pricing !== undefined ? parseJsonObjectSafely(req.body.pricing, existing.pricing) : undefined
       const parsedSeo = req.body.seo !== undefined
-        ? parseJsonSafely(req.body.seo, existing.seo)
+        ? parseJsonObjectSafely(req.body.seo, existing.seo)
         : (req.body.seoTitle !== undefined || req.body.seoDescription !== undefined
             ? {
                 title: req.body.seoTitle !== undefined ? String(req.body.seoTitle).trim() : (existing.seo?.title || existing.name),
                 description: req.body.seoDescription !== undefined ? String(req.body.seoDescription).trim() : (existing.seo?.description || ''),
               }
             : undefined)
+      const parsedPlans = req.body.plans !== undefined ? parseJsonSafely(req.body.plans, []) : undefined
+      const syncedPlans = Array.isArray(parsedPricing?.packages)
+        ? parsedPricing.packages
+        : (parsedPlans !== undefined ? parsedPlans : existing.plans)
 
       const updated = await repository.updateProduct(req.params.id, {
         name: req.body.name !== undefined ? String(req.body.name).trim() : existing.name,
@@ -2601,7 +2633,7 @@ export function registerV2Routes(app, { repository, v2, upload, requireAuth, has
         seo: parsedSeo,
         pricing: parsedPricing,
         specs: req.body.specs !== undefined ? parseJsonSafely(req.body.specs, []) : existing.specs,
-        plans: req.body.plans !== undefined ? parseJsonSafely(req.body.plans, []) : existing.plans,
+        plans: syncedPlans,
         pricingType: req.body.pricingType !== undefined ? String(req.body.pricingType).trim() : undefined,
         price: req.body.price !== undefined ? String(req.body.price).trim() : undefined,
         docsUrl: req.body.docsUrl !== undefined ? normalizeExternalUrl(req.body.docsUrl) : existing.docsUrl,

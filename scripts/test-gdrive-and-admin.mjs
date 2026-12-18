@@ -840,4 +840,91 @@ test('6. Cross-worker DB auto-sync, public playback, 2 MiB Range windowing, toke
   assert.equal(thumbRes.status, 200);
   assert.equal(thumbRes.headers.get('content-type'), 'image/jpeg');
   assert.ok((thumbRes.headers.get('cache-control') || '').includes('public'));
+
+  // Verify public alias /api/public/products/:slug/demo-video (HEAD + GET Range)
+  const aliasHead = await originalFetch(`${baseUrl}/api/public/products/fast-start-showcase/demo-video`, {
+    method: 'HEAD',
+  });
+  assert.equal(aliasHead.status, 200);
+  assert.equal(aliasHead.headers.get('accept-ranges'), 'bytes');
+
+  const aliasRange = await originalFetch(`${baseUrl}/api/public/products/fast-start-showcase/demo-video`, {
+    headers: { Range: 'bytes=0-1023' },
+  });
+  assert.equal(aliasRange.status, 206);
+  const aliasBytes = Buffer.from(await aliasRange.arrayBuffer());
+  assert.ok(aliasBytes.equals(largeVideoBytes.subarray(0, 1024)));
+});
+
+test('7. Admin package tier edits persist to both pricing.packages and plans via PUT /api/products/:id', async () => {
+  const adminToken = globalThis.__adminToken;
+  // Seed a product whose pricing was previously corrupted with a numeric '0' key (from legacy array wrapping)
+  const pkgProd = await repository.createProduct({
+    id: id('prod'),
+    name: 'Editable Package Product',
+    slug: 'editable-package-product',
+    division: 'software',
+    publishStatus: 'published',
+    published: true,
+    pricing: {
+      type: 'fixed',
+      currency: 'INR',
+      currentPrice: 6000,
+      packages: [
+        { name: 'Basic', price: '₹14,999', description: 'Old desc', features: ['Old feat'] },
+        { name: 'Professional', price: '₹24,999', description: 'Old pro', features: ['Pro feat'] },
+      ],
+      0: { type: 'fixed', currentPrice: 9999, packages: [{ name: 'Corrupt', price: '₹1' }] },
+    },
+    plans: [
+      { name: 'Basic', price: '₹14,999', description: 'Old desc', features: ['Old feat'] },
+    ],
+  });
+
+  // Update packages + price using FormData just like ProductsManager.jsx
+  const fd = new FormData();
+  fd.append('name', 'Editable Package Product');
+  fd.append('pricingType', 'starting_from');
+  fd.append('price', '12000');
+  const updatedPackages = [
+    { name: 'Starter', price: '₹9,999', description: 'Updated starter', features: ['Custom Hero', 'SEO'] },
+    { name: 'Growth', price: '₹19,999', description: 'Updated growth', features: ['Multi Page', 'Motion'] },
+    { name: 'Scale', price: '₹49,999', description: 'Full suite', features: ['CRM', 'Priority Support'] },
+  ];
+  fd.append(
+    'pricing',
+    JSON.stringify({
+      type: 'starting_from',
+      currency: 'INR',
+      currentPrice: 12000,
+      originalPrice: 18000,
+      billingCycle: 'one_time',
+      gstNote: 'Exclusive of 18% GST',
+      packages: updatedPackages,
+    })
+  );
+  fd.append('plans', JSON.stringify(updatedPackages));
+
+  const putRes = await originalFetch(`${baseUrl}/api/products/${encodeURIComponent(pkgProd.id)}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${adminToken}` },
+    body: fd,
+  });
+  assert.equal(putRes.status, 200);
+  const putBody = await putRes.json();
+
+  assert.equal(Array.isArray(putBody.product.pricing), false);
+  assert.equal(putBody.product.pricing['0'], undefined);
+  assert.equal(putBody.product.pricing.type, 'starting_from');
+  assert.equal(putBody.product.pricing.currentPrice, 12000);
+  assert.deepEqual(putBody.product.pricing.packages, updatedPackages);
+  assert.deepEqual(putBody.product.plans, updatedPackages);
+
+  // Re-fetch via public endpoint to confirm persistence in MongoDB
+  const getRes = await originalFetch(`${baseUrl}/api/products/editable-package-product`);
+  assert.equal(getRes.status, 200);
+  const getBody = await getRes.json();
+  assert.deepEqual(getBody.product.pricing.packages, updatedPackages);
+  assert.deepEqual(getBody.product.plans, updatedPackages);
+  assert.equal(getBody.product.price, '12000');
 });
